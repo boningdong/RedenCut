@@ -6,6 +6,9 @@ node_modules
 .worktrees/
 .harness-runs/
 
+# ── Agentic coding sessions ───────────────────────────────────────────────────
+.agent-workspace/
+
 # ── Build output (electron-vite) ──────────────────────────────────────────────
 out/
 dist/
