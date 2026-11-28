@@ -7,11 +7,13 @@ export function RangeSelectionHandles({
   pxPerSec,
   duration,
   onCommit,
+  onEditingDrag,
 }: {
   selection: EditorSelection
   pxPerSec: number
   duration: number
   onCommit?(next: EditorSelection, original: EditorSelection): boolean
+  onEditingDrag?(): void
 }) {
   const { t } = useTranslation()
   const commitRef = useRef(onCommit)
@@ -19,6 +21,7 @@ export function RangeSelectionHandles({
   const gesture = useRef<{
     edge: 'start' | 'end'
     x: number
+    moved: boolean
     scale: number
     duration: number
     original: EditorSelection
@@ -36,13 +39,19 @@ export function RangeSelectionHandles({
     const move = (event: PointerEvent) => {
       const active = gesture.current
       if (!active) return
+      const deltaX = event.clientX - active.x
+      if (!active.moved) {
+        if (deltaX === 0) return
+        active.moved = true
+        onEditingDrag?.()
+      }
       useEditorStore
         .getState()
         .setSelection(
           resized(
             active.original,
             active.edge,
-            active.original[active.edge] + (event.clientX - active.x) / active.scale,
+            active.original[active.edge] + deltaX / active.scale,
             active.duration,
           ),
         )
@@ -84,7 +93,7 @@ export function RangeSelectionHandles({
       window.removeEventListener('blur', cancel)
       window.removeEventListener('keydown', key, true)
     }
-  }, [])
+  }, [onEditingDrag])
   return (
     <>
       {(['start', 'end'] as const).map((edge) => (
@@ -105,6 +114,7 @@ export function RangeSelectionHandles({
             gesture.current = {
               edge,
               x: event.clientX,
+              moved: false,
               scale: pxPerSec,
               duration,
               original: selection,

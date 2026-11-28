@@ -34,6 +34,7 @@ export function RedactionCrossfadeOverlay({
   editing,
   anchor,
   onClose,
+  onEditingDrag,
 }: {
   clip: Clip
   redaction: ClipRedaction
@@ -41,6 +42,7 @@ export function RedactionCrossfadeOverlay({
   editing: boolean
   anchor: RefObject<HTMLElement | null>
   onClose(): void
+  onEditingDrag?(): void
 }) {
   const { t } = useTranslation()
   const tracks = useTimelineStore((s) => s.tracks)
@@ -48,6 +50,7 @@ export function RedactionCrossfadeOverlay({
   const [draft, setDraft] = useState<CrossfadeSettings | null>(null)
   const gesture = useRef<{
     x: number
+    moved: boolean
     direction: number
     original: CrossfadeSettings
     value: CrossfadeSettings
@@ -201,6 +204,7 @@ export function RedactionCrossfadeOverlay({
                   e.currentTarget.setPointerCapture(e.pointerId)
                   gesture.current = {
                     x: e.clientX,
+                    moved: false,
                     direction: side === 'left' ? -1 : 1,
                     original: settings,
                     value: settings,
@@ -211,6 +215,12 @@ export function RedactionCrossfadeOverlay({
                   const current = gesture.current
                   if (!current) return
                   e.stopPropagation()
+                  const deltaX = e.clientX - current.x
+                  if (!current.moved) {
+                    if (deltaX === 0) return
+                    current.moved = true
+                    onEditingDrag?.()
+                  }
                   current.value = {
                     ...current.original,
                     durationMs: Math.max(
@@ -218,7 +228,7 @@ export function RedactionCrossfadeOverlay({
                       Math.min(
                         MAX_CROSSFADE_DURATION_MS,
                         current.original.durationMs +
-                          ((current.direction * (e.clientX - current.x)) / pxPerSec) * 1000,
+                          ((current.direction * deltaX) / pxPerSec) * 1000,
                       ),
                     ),
                   }

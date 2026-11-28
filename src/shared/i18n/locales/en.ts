@@ -325,6 +325,10 @@ export const englishResources = {
     darkTheme: 'Switch to dark theme',
   },
   waveform: {
+    playbackNavigation: 'Timeline playback navigation',
+    followPlayback: 'Follow playback',
+    jumpToPlayhead: 'Jump to playhead',
+    followPlaybackOff: 'Follow playback off',
     timelinePan: 'Pan timeline',
     effects: 'Effects',
     normalize: 'Auto Level',

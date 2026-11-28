@@ -51,6 +51,12 @@ The margin is one third of the longest imported source duration: one hour of aud
 Moving clips changes the timeline extent but does not enlarge this margin; reopening a project derives the same margin from its source metadata.
 Reaching this overview returns the visible start to zero; additional trailing scroll space remains available for pointer-anchored zoom and dragging clips beyond the visible blank area.
 The horizontal scrollbar stays at the bottom of the audio viewport while tracks scroll vertically; dragging it and horizontal trackpad gestures pan the same timeline.
+At the waveform's bottom-right, **Jump to playhead** centers the current timeline playhead as far as the scroll limits allow, even when it is already visible or playback is paused.
+**Follow playback** starts off and is independent of Transcript Follow; enabling it immediately reveals an offscreen playhead.
+During playback, Audio stays still until the playhead leaves the inner viewport band, then pans to put it near the left edge of the band.
+Pausing keeps Follow on without automatically panning.
+Manually panning Audio or starting an editing drag turns Audio Follow off and briefly displays “Follow playback off”; zoom and Jump leave it on.
+These buttons change only the horizontal view, using the ruler's editing time in Preview as well as ordinary playback.
 Timeline zoom reaches up to 1,000 pixels per second independently of recording duration; exceptionally long timelines lower this ceiling to keep their full extent within browser layout limits.
 Zoom keeps the pointer time anchored for wheel gestures and the viewport center anchored for toolbar buttons.
 At close zoom, the ruler shows fractional-second labels and intermediate ticks, rendering only the visible range.

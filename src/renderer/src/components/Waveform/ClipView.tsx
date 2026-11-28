@@ -25,6 +25,7 @@ interface Props {
   onClick(event: React.MouseEvent, clip: Clip): void
   onTrimKey(event: React.KeyboardEvent<HTMLElement>, clip: Clip, edge: 'start' | 'end'): void
   onFocusTimeline(): void
+  onEditingDrag(): void
 }
 export function ClipView({
   clip,
@@ -44,6 +45,7 @@ export function ClipView({
   onClick,
   onTrimKey,
   onFocusTimeline,
+  onEditingDrag,
 }: Props) {
   const { t } = useTranslation()
   const visible =
@@ -127,6 +129,7 @@ export function ClipView({
             redaction={redaction}
             pxPerSec={pxPerSec}
             onFocusTimeline={onFocusTimeline}
+            onEditingDrag={onEditingDrag}
           />
         ))}
       {!readOnly &&

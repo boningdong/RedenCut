@@ -7,6 +7,7 @@ interface Options {
   pxPerSec: number
   duration: number
   focusTimeline(): void
+  onEditingDrag(): void
 }
 interface RangeGesture {
   pointerId: number
@@ -18,7 +19,7 @@ interface RangeGesture {
   moved: boolean
 }
 
-export function useRangeSelection({ pxPerSec, duration, focusTimeline }: Options) {
+export function useRangeSelection({ pxPerSec, duration, focusTimeline, onEditingDrag }: Options) {
   const gesture = useRef<RangeGesture | null>(null)
   const suppressClick = useRef(false)
 
@@ -39,7 +40,10 @@ export function useRangeSelection({ pxPerSec, duration, focusTimeline }: Options
       const active = gesture.current
       if (!active || event.pointerId !== active.pointerId) return
       if (!active.moved && Math.abs(event.clientX - active.startClientX) < 3) return
-      if (!active.moved) useTimelineStore.getState().setSelectedClipIds([])
+      if (!active.moved) {
+        onEditingDrag()
+        useTimelineStore.getState().setSelectedClipIds([])
+      }
       active.moved = true
       const time = Math.max(
         0,
@@ -112,7 +116,7 @@ export function useRangeSelection({ pxPerSec, duration, focusTimeline }: Options
       window.removeEventListener('blur', cancel)
       window.removeEventListener('keydown', key, true)
     }
-  }, [])
+  }, [onEditingDrag])
 
   const isActive = useCallback(() => gesture.current !== null, [])
   return {
