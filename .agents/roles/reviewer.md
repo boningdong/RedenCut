@@ -24,6 +24,7 @@ If you cannot reproduce the candidate, record `BLOCKED`.
 
 Review the code against the shared standards and run the agreed checks independently.
 Choose how to run the checks, probe relevant edge cases, and record the evidence.
+For UI changes, follow the workflow's [implemented UI review](../../docs/agent-development-workflow.md#review-the-implemented-ui) and record screenshot evidence on the handed-off app.
 
 In the review records, write findings and decisions only for the candidate you checked.
 Leave product fixes to the implementer.

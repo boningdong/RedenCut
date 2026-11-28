@@ -43,6 +43,13 @@ For tasks with a planner, the planner discusses requirements with the user over 
 The planner summarizes the current spec and waits for the user to explicitly confirm that the requirements are clear and implementation can proceed.
 Answering the last open question does not count as a go-ahead.
 
+For work that changes the UI design, keep the visual reference in the task directory and link it from `product-spec.md` for the user to review before sign-off.
+Use a mockup, prototype, or annotated screenshot, and identify the surfaces and states it covers.
+Name an HTML mock `ui-mock.html` when no label is needed, or `ui-mock-<label>.html` to distinguish mocks, for example `ui-mock-timeline.html`.
+
+The reference guides the visual implementation; `product-spec.md` governs the intended behavior.
+Keep earlier approved references available when revising the design, and get fresh approval if the intended design materially changes.
+
 After confirmation, the planner saves a numbered `product-spec-approval` entry in `history/` with the spec path, the approved spec's SHA-256 hash, and a link to or quote of the user's confirmation.
 The planner updates `review-state.yaml` to the `contract` stage, sets the implementer as the next actor, clears `wait_condition`, and sends the implementer and reviewer the spec and approval entry.
 The task stays in `requirements` until this handoff, and the implementer verifies the approval hash before drafting the contract.
@@ -56,6 +63,7 @@ Scale the detail to the size of the change.
 
 The implementer also proposes one acceptance check per independently testable outcome.
 For user-visible changes, propose scenarios for the reviewer to exercise, including the starting state, user actions, expected results, and evidence.
+When the task has a UI reference, link it from the contract and identify which visual details and states the reviewer should compare.
 Link to existing scenario checkpoints where they cover the agreed behavior.
 Together, the technical approach and acceptance checks define what the implementer will build and how success will be verified.
 
@@ -111,6 +119,21 @@ If the candidate cannot be reproduced, the reviewer records `BLOCKED`.
 The reviewer inspects the diff, chooses how to run the agreed checks, runs them independently, and probes relevant edge cases.
 The reviewer alone records separate code quality and acceptance verdicts for the candidate they checked and links to the exact handoff.
 
+### Review the implemented UI
+
+For changes that affect visible UI, the reviewer operates the handed-off app and inspects screenshots as part of acceptance.
+Compare the changed UI with both the task's visual reference, when present, and comparable controls in the existing app.
+Use the [UI consistency and interaction scenario](../e2e/scenarios/ui-consistency-workflow.md) for the checks and evidence, including these visual criteria:
+
+| Criterion                          | What to compare                                                                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Layout and hierarchy               | Placement, order, spacing, alignment, and readability at normal and narrow supported widths.                           |
+| UI consistency and design elements | Control sizes, typography, icons, borders, and interaction states compared with the reference and existing app patterns. |
+| Color and themes                   | Color roles, contrast, and state legibility across supported themes. Use app theme conventions for themes the mock omits. |
+
+Record expected versus observed results for applicable criteria and link screenshots of the implemented states.
+Record material mismatches as findings with the affected state, reference, and evidence so the implementer can fix them and the reviewer can recheck them.
+
 ### Verify user-visible changes in Docker
 
 Before final delivery of a user-visible change, the reviewer runs the baseline and changed-behavior checks through Docker MCP and links the report from the [agent-testing skill](../.agents/skills/agent-testing/SKILL.md).
@@ -165,6 +188,7 @@ Use one increasing sequence across all history file types.
 ```text
 .agent-workspace/<task-name>/
 ├── product-spec.md                  # Three-role tasks
+├── ui-mock.html                     # Example visual reference for UI design work
 ├── contract.md
 ├── handoff.yaml                     # Code version and verification setup
 ├── review-state.yaml                # Current stage, decisions, and next action
@@ -201,7 +225,7 @@ If evidence or the candidate is missing, record the blocker and ask its author t
 
 The task directory is removed with its worktree.
 If the user wants to retain the history, the coordinator copies the task directory and any needed candidate snapshots and test evidence outside the worktree before removal.
-Check that candidate references and evidence links still resolve from the archive.
+Check that visual references, candidate references, and evidence links still resolve from the archive.
 
 ### Task file contents
 

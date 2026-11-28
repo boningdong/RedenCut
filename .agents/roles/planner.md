@@ -9,6 +9,7 @@ Use the task's worktree and task directory.
 
 Draft `product-spec.md` with the user goal, expected behavior, scope, and agreed product decisions.
 Discuss unresolved choices directly with the user over as many rounds as needed and update `product-spec.md` as decisions are made.
+For UI design work, keep the visual reference in the task directory and link it from `product-spec.md` for sign-off.
 Summarize the current spec and wait for the user to explicitly confirm the requirements are clear and implementation can proceed.
 An answer to an open question, silence, or a request to keep discussing does not count as that confirmation.
 
