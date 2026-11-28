@@ -14,11 +14,13 @@ All roles follow [AGENTS.md](../AGENTS.md), the [coding standards](coding-standa
 
 ### Set up the worktree and sessions
 
+The main conversation with the user owns coordination.
+When the task needs a planner, that same session takes the planner role and stays the user's point of contact through sign-off, any later product questions, and final delivery.
 The coordinator creates a worktree using the workspace rules.
 The task directory is `<worktree>/.agent-workspace/<task-name>/`, the folder containing `contract.md`, `review-state.yaml`, and `history/` for that task.
 Initialize `review-state.yaml` there with the request and first actor.
 
-The coordinator starts each role in its own session and gives each agent its role file, absolute worktree and task paths, and the original request or a link.
+The coordinator starts the implementer and reviewer in separate sessions and gives each agent its role file, absolute worktree and task paths, and the original request or a link.
 If the agent tool cannot load local files, the coordinator forwards the contents of the role file when bootstrapping the agents.
 Each role reads its instructions, this workflow, and existing task records on startup.
 
@@ -27,11 +29,13 @@ Each role reads its instructions, this workflow, and existing task records on st
 For a fix with a clear expected result, start the implementer and reviewer.
 The original request defines the requirement, so the implementer drafts the contract directly from it.
 
-If either role flags a product choice, the coordinator pauses the affected work and takes the choice to the user or adds a planner when the scope or expected behavior needs a spec.
+If either role flags a product choice, the coordinator pauses the affected work and takes the choice to the user.
+If the scope or expected behavior needs a spec, the main session takes the planner role and follows the three-role path.
 
 ### Three roles
 
-For a feature or a change with product decisions to make, start the planner, implementer, and reviewer.
+For a feature or a change with product decisions to make, the main session reads the planner role file and leads requirements discussion directly with the user.
+The implementer and reviewer wait for the requirements handoff in their separate sessions.
 
 ### Confirm requirements with the user
 
@@ -111,7 +115,7 @@ The reviewer alone records separate code quality and acceptance verdicts for the
 
 Before final delivery of a user-visible change, the reviewer runs the baseline and changed-behavior checks through Docker MCP and links the report from the [agent-testing skill](../.agents/skills/agent-testing/SKILL.md).
 
-If the agreed scenarios reveal a gap in the repository's reusable scenario coverage, the reviewer relays the gap and a proposed update to the planner or coordinator to share with the user.
+If the agreed scenarios reveal a gap in the repository's reusable scenario coverage, the reviewer relays the gap and a proposed update to the main session to share with the user.
 The reviewer still runs the agreed task-specific checks where possible and records `BLOCKED` for any required check they cannot run.
 
 The reviewer may reuse a Docker container if it is reachable through MCP, is compatible with the checks, and its startup copy matches the candidate.
@@ -143,8 +147,9 @@ Either role flags the disagreement in the task record.
 A round consists of a written response to the finding and the reviewer's follow-up review.
 After two rounds on the same unresolved finding, the reviewer records the options, evidence, and decision needed and alerts the coordinator.
 
-The coordinator routes product questions to the planner or follows the two-role product choice rule above.
-The planner applies the agreed spec or asks the user for a new decision.
+The main session handles product questions.
+On the three-role path, it acts as planner: it applies the agreed spec or asks the user for a new decision.
+On the two-role path, it follows the product choice rule above.
 
 For technical disagreements, the coordinator helps the implementer and reviewer resolve the finding using the agreed requirements and the evidence.
 If they cannot resolve it, record the technical blocker and what would let them resume.
@@ -172,7 +177,7 @@ Use one increasing sequence across all history file types.
 ```
 
 Save each numbered entry before updating `review-state.yaml` and notifying the next actor with the entry link.
-The coordinator starts or resumes that actor if needed.
+The coordinator starts or resumes the implementer or reviewer session if needed.
 
 Preserve earlier entries and include the author, date, change or decision, exact entry answered, evidence links, and next actor or resume trigger in each new entry.
 

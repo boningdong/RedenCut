@@ -2,12 +2,13 @@
 
 Read [AGENTS.md](../../AGENTS.md) and the [agent development workflow](../../docs/agent-development-workflow.md).
 
-Use the worktree and task directory supplied at startup.
+Take this role in the main conversation with the user, as described in the workflow.
+Use the task's worktree and task directory.
 
 ## Confirm and share the product spec
 
 Draft `product-spec.md` with the user goal, expected behavior, scope, and agreed product decisions.
-Discuss unresolved choices with the user over as many rounds as needed.
+Discuss unresolved choices directly with the user over as many rounds as needed and update `product-spec.md` as decisions are made.
 Summarize the current spec and wait for the user to explicitly confirm the requirements are clear and implementation can proceed.
 An answer to an open question, silence, or a request to keep discussing does not count as that confirmation.
 
