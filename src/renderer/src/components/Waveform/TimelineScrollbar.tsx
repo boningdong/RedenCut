@@ -7,18 +7,24 @@ export function TimelineScrollbar({
   contentWidth,
   viewportWidth,
   headerWidth,
+  onManualPan,
 }: {
   viewport: RefObject<HTMLDivElement | null>
   contentWidth: number
   viewportWidth: number
   headerWidth: number
+  onManualPan?(): void
 }) {
   const { t } = useTranslation()
   const scrollbar = useRef<HTMLDivElement>(null)
+  const mirroredLeft = useRef<number | null>(null)
   useEffect(() => {
     const element = viewport.current
     const sync = () => {
-      if (scrollbar.current && element) scrollbar.current.scrollLeft = element.scrollLeft
+      if (!scrollbar.current || !element || scrollbar.current.scrollLeft === element.scrollLeft)
+        return
+      scrollbar.current.scrollLeft = element.scrollLeft
+      mirroredLeft.current = scrollbar.current.scrollLeft
     }
     sync()
     element?.addEventListener('scroll', sync)
@@ -51,11 +57,20 @@ export function TimelineScrollbar({
             'PageDown',
             ' ',
           ].includes(event.key)
-        )
+        ) {
           event.stopPropagation()
+          if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) onManualPan?.()
+        }
       }}
       onScroll={(event) => {
-        if (viewport.current) viewport.current.scrollLeft = event.currentTarget.scrollLeft
+        const element = viewport.current
+        const left = event.currentTarget.scrollLeft
+        const mirrored = mirroredLeft.current
+        mirroredLeft.current = null
+        // A delayed event from mirroring must not stop Follow or overwrite a newer viewport move.
+        if (!element || left === mirrored || left === element.scrollLeft) return
+        onManualPan?.()
+        element.scrollLeft = left
       }}
     >
       <div style={{ width: contentWidth, height: 1 }} />

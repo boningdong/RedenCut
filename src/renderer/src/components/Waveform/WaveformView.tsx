@@ -1,5 +1,6 @@
 import { WaveformPreparationStatus } from './WaveformPreparationStatus'
 import { TimelineScrollbar } from './TimelineScrollbar'
+import { TimelinePlaybackControls } from './TimelinePlaybackControls'
 import { getMixRangeState, isExactMixReplacement } from './MixRangeState'
 import { RangeSelectionHandles } from './RangeSelectionHandles'
 import { LinkedClipWaveform } from './LinkedClipWaveform'
@@ -59,6 +60,7 @@ import { useTrackWaveformDisplays } from './UseTrackWaveformDisplays'
 import { useWaveformDisplayStore, fittedWaveformScale } from './WaveformDisplayState'
 import { getTimelineContentWidth } from './TimelineViewportGeometry'
 import { useTimelineZoom } from './UseTimelineZoom'
+import { useTimelinePlaybackNavigation } from './UseTimelinePlaybackNavigation'
 
 interface WaveformViewProps {
   workspaceControls?: React.ReactNode
@@ -290,7 +292,7 @@ export function WaveformView({
   // basePxPerSec: fills viewport at zoom=1. Falls back to 100 when duration unknown.
   const basePxPerSec =
     fitBasis.duration > 0 && viewport.width > 0 ? viewport.width / fitBasis.duration : 100
-  const handleZoomScroll = useCallback((scrollLeft: number) => {
+  const updateViewportScroll = useCallback((scrollLeft: number) => {
     setViewport((current) =>
       current.scrollLeft === scrollLeft ? current : { ...current, scrollLeft },
     )
@@ -304,41 +306,32 @@ export function WaveformView({
       0,
     ),
     viewportWidth: viewport.width,
-    onScrollChange: handleZoomScroll,
+    onScrollChange: updateViewportScroll,
   })
   const pxPerSec = basePxPerSec * zoomLevel
 
-  useEffect(
-    () =>
-      usePlaybackStore.subscribe((state, previous) => {
-        const request = state.timelineRevealRequest
-        const viewport = scrollViewportRef.current
-        if (
-          !request ||
-          request === previous.timelineRevealRequest ||
-          !viewport ||
-          viewport.clientWidth <= 0
-        )
-          return
-        const x = request.time * pxPerSec
-        const left = viewport.scrollLeft
-        if (x >= left && x < left + viewport.clientWidth - 2) return
-        viewport.scrollLeft = Math.max(
-          0,
-          Math.min(viewport.scrollWidth - viewport.clientWidth, x - viewport.clientWidth / 2),
-        )
-        handleZoomScroll(viewport.scrollLeft)
-      }),
-    [pxPerSec, handleZoomScroll],
+  const navigation = useTimelinePlaybackNavigation(
+    scrollViewportRef,
+    pxPerSec,
+    projectGeneration,
+    maxClipEnd > 0,
+    updateViewportScroll,
   )
+  const { stopFollowing } = navigation
 
   const interaction = useClipInteraction({
     containerRef: audioPanel,
     viewportRef: scrollViewportRef,
     pxPerSec,
     focusTimeline,
+    onEditingDrag: stopFollowing,
   })
-  const rangeInteraction = useRangeSelection({ pxPerSec, duration, focusTimeline })
+  const rangeInteraction = useRangeSelection({
+    pxPerSec,
+    duration,
+    focusTimeline,
+    onEditingDrag: stopFollowing,
+  })
   const isClipActive = interaction.isActive
   const isRangeActive = rangeInteraction.isActive
   const isInteracting = useCallback(
@@ -363,7 +356,10 @@ export function WaveformView({
         return
       }
       // Horizontal trackpad swipe — let native overflow-x:auto handle pan
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        stopFollowing()
+        return
+      }
       // Vertical scroll / pinch → zoom
       e.preventDefault()
       if (e.deltaY === 0) return
@@ -372,7 +368,7 @@ export function WaveformView({
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [isInteracting, zoomBy])
+  }, [isInteracting, stopFollowing, zoomBy])
 
   // ── Shared playhead position ──────────────────────────────────────────────
   const playheadLeft = currentTime * pxPerSec
@@ -818,6 +814,7 @@ export function WaveformView({
                           onClick={interaction.clickClip}
                           onTrimKey={interaction.trimKey}
                           onFocusTimeline={focusTimeline}
+                          onEditingDrag={stopFollowing}
                         />
                       )
                     })}
@@ -844,6 +841,7 @@ export function WaveformView({
                         selection={selection}
                         pxPerSec={pxPerSec}
                         duration={duration}
+                        onEditingDrag={stopFollowing}
                         onCommit={(next) => {
                           const original = editingReplacement
                           const state = getMixRangeState(track, original.start, original.end)
@@ -971,11 +969,15 @@ export function WaveformView({
           {t('waveform.addTrack')}
         </button>
       </div>
+      <div className="timeline-playback-anchor" style={{ marginLeft: HEADER_WIDTH }}>
+        <TimelinePlaybackControls {...navigation} />
+      </div>
       <TimelineScrollbar
         viewport={scrollViewportRef}
         contentWidth={duration > 0 ? contentWidth : viewport.width}
         viewportWidth={viewport.width}
         headerWidth={HEADER_WIDTH}
+        onManualPan={stopFollowing}
       />
       {mixDialogTrack && (
         <MixLinkDialog

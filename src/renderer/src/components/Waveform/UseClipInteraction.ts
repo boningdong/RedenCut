@@ -20,6 +20,7 @@ interface Options {
   viewportRef: RefObject<HTMLDivElement | null>
   pxPerSec: number
   focusTimeline(): void
+  onEditingDrag(): void
 }
 export interface ClipPreview {
   tracks: Track[]
@@ -58,6 +59,7 @@ export function useClipInteraction({
   viewportRef,
   pxPerSec,
   focusTimeline,
+  onEditingDrag,
 }: Options) {
   const gesture = useRef<Gesture | null>(null)
   const suppressClick = useRef(false)
@@ -83,6 +85,7 @@ export function useClipInteraction({
       active.lastX = x
       active.lastY = y
       if (!active.moved && Math.hypot(x - active.x, y - active.y) < 3) return
+      if (!active.moved) onEditingDrag()
       active.moved = true
       const scrollDelta = (viewportRef.current?.scrollLeft ?? 0) - active.scroll
       const delta = (x - active.x + scrollDelta) / active.scale
@@ -241,7 +244,7 @@ export function useClipInteraction({
       window.removeEventListener('blur', cancel)
       window.removeEventListener('keydown', key, true)
     }
-  }, [containerRef, viewportRef])
+  }, [containerRef, onEditingDrag, viewportRef])
 
   const select = (clip: Clip, additive: boolean) => {
     focusTimeline()

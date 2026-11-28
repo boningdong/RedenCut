@@ -10,9 +10,16 @@ interface Props {
   redaction: ClipRedaction
   pxPerSec: number
   onFocusTimeline(): void
+  onEditingDrag?(): void
 }
 
-export function ClipRedactionOverlay({ clip, redaction, pxPerSec, onFocusTimeline }: Props) {
+export function ClipRedactionOverlay({
+  clip,
+  redaction,
+  pxPerSec,
+  onFocusTimeline,
+  onEditingDrag,
+}: Props) {
   const { t } = useTranslation()
   const selection = useTimelineStore((s) => s.timelineSelection)
   const selected =
@@ -51,6 +58,7 @@ export function ClipRedactionOverlay({ clip, redaction, pxPerSec, onFocusTimelin
   const [preview, setPreview] = useState<ClipRedaction | null>(null)
   const drag = useRef<{
     edge: 'sourceStart' | 'sourceEnd' | 'move'
+    moved?: boolean
     x: number
     clip: Clip
     original: ClipRedaction
@@ -134,14 +142,19 @@ export function ClipRedactionOverlay({ clip, redaction, pxPerSec, onFocusTimelin
       onPointerMove={(e) => {
         if (!drag.current) return
         e.stopPropagation()
-        const { edge, original, x } = drag.current
+        const { edge, original, x, moved } = drag.current
+        const deltaX = e.clientX - x
+        if (!moved) {
+          if (edge === 'move' ? Math.abs(deltaX) < 3 : deltaX === 0) return
+          drag.current.moved = true
+          onEditingDrag?.()
+        }
         if (edge === 'move') {
-          if (Math.abs(e.clientX - x) < 3 && !preview) return
           const visibleStart = Math.max(clip.sourceStart, original.sourceStart)
           const visibleEnd = Math.min(clip.sourceEnd, original.sourceEnd)
           const delta = Math.max(
             clip.sourceStart - visibleStart,
-            Math.min(clip.sourceEnd - visibleEnd, (e.clientX - x) / pxPerSec),
+            Math.min(clip.sourceEnd - visibleEnd, deltaX / pxPerSec),
           )
           drag.current.value = {
             ...original,
@@ -155,7 +168,7 @@ export function ClipRedactionOverlay({ clip, redaction, pxPerSec, onFocusTimelin
           edge === 'sourceStart'
             ? Math.max(clip.sourceStart, original.sourceStart)
             : Math.min(clip.sourceEnd, original.sourceEnd)
-        const seconds = visibleEdge + (e.clientX - x) / pxPerSec
+        const seconds = visibleEdge + deltaX / pxPerSec
         const bounded =
           edge === 'sourceStart'
             ? Math.max(
@@ -215,6 +228,7 @@ export function ClipRedactionOverlay({ clip, redaction, pxPerSec, onFocusTimelin
         editing={editing}
         anchor={anchor}
         onClose={closeEditor}
+        onEditingDrag={onEditingDrag}
       />
       {menu && selected && (
         <RedactionContextMenu

@@ -360,6 +360,7 @@ summary:focus-visible,
   color: var(--color-text-secondary);
 }
 .audio-panel-view {
+  container: audio-panel / size;
   position: relative;
   height: 100%;
   min-height: 0;
@@ -840,6 +841,37 @@ summary:focus-visible,
 }
 .audio-timeline-viewport::-webkit-scrollbar {
   display: none;
+}
+.timeline-playback-anchor {
+  position: relative;
+  height: 0;
+  flex-shrink: 0;
+  container-type: inline-size;
+  z-index: 32;
+}
+.timeline-playback-controls {
+  pointer-events: none;
+}
+.timeline-playback-controls button {
+  pointer-events: auto;
+}
+@container audio-panel (max-height: 170px) {
+  .timeline-playback-controls {
+    bottom: 2px;
+    gap: 2px;
+  }
+  .timeline-playback-controls button {
+    width: 30px;
+    height: clamp(14px, calc((100cqh - 88px) / 2), 30px);
+    padding: 0;
+  }
+  .timeline-playback-controls button:focus-visible {
+    outline-offset: -2px;
+  }
+  .timeline-playback-controls svg {
+    width: 14px;
+    height: 14px;
+  }
 }
 .audio-horizontal-scrollbar {
   flex-shrink: 0;

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 
 import React from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RendererAudioSource } from '@shared/session.types'
 import { useEditorStore } from '../../stores/editor.store'
 import { useTranscriptStore } from '../../stores/transcript.store'
 import { useTimelineStore } from '../../stores/TimelineStore'
+import { usePlaybackStore } from '../../stores/PlaybackStore'
 import type { WaveformDataProvider } from './WaveformDataProvider'
 import { WaveformView } from './WaveformView'
 import { TranscriptPanel } from '../Transcript/TranscriptPanel'
@@ -49,6 +50,7 @@ describe('WaveformView managed providers', () => {
     useTranscriptStore.getState().reset()
     canvasSpy.mockClear()
     useTimelineStore.getState().reset()
+    usePlaybackStore.getState().reset()
     Object.defineProperty(globalThis, 'ResizeObserver', {
       configurable: true,
       value: class {
@@ -56,6 +58,58 @@ describe('WaveformView managed providers', () => {
         disconnect() {}
       },
     })
+  })
+
+  it('jumps and follows the editing-time playhead without treating its scroll as manual pan', () => {
+    useTimelineStore.getState().initFromAudioSource(source)
+    const playback = usePlaybackStore.getState()
+    playback.setDuration(10, 8)
+    playback.setCurrentTime(4, 2)
+    const { container } = render(
+      <WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />,
+    )
+    const controls = within(screen.getByRole('group', { name: 'Timeline playback navigation' }))
+    const follow = controls.getByRole('button', { name: 'Follow playback' })
+    const jump = controls.getByRole('button', { name: 'Jump to playhead' })
+    const viewport = container.querySelector<HTMLElement>('.audio-timeline-viewport')!
+    const scrollbar = screen.getByRole('region', { name: 'Pan timeline' })
+    Object.defineProperties(viewport, { clientWidth: { value: 200 }, scrollWidth: { value: 800 } })
+
+    fireEvent.click(jump)
+    expect(viewport.scrollLeft).toBe(220)
+    expect(usePlaybackStore.getState().outputCurrentTime).toBe(2)
+    expect(follow.getAttribute('aria-pressed')).toBe('false')
+    act(() => playback.setCurrentTime(0.5))
+    fireEvent.click(jump)
+    expect(viewport.scrollLeft).toBe(0)
+    act(() => playback.setCurrentTime(10))
+    fireEvent.click(jump)
+    expect(viewport.scrollLeft).toBe(600)
+
+    act(() => playback.setCurrentTime(4))
+    fireEvent.click(follow)
+    expect(viewport.scrollLeft).toBe(284)
+    act(() => {
+      playback.setPlaying(true)
+      playback.setCurrentTime(5.5)
+    })
+    expect(viewport.scrollLeft).toBe(284)
+    act(() => playback.setCurrentTime(6))
+    expect(viewport.scrollLeft).toBe(444)
+    fireEvent.scroll(viewport)
+    fireEvent.scroll(scrollbar)
+    expect(follow.getAttribute('aria-pressed')).toBe('true')
+
+    act(() => playback.setPlaying(false))
+    act(() => playback.setCurrentTime(1))
+    expect(viewport.scrollLeft).toBe(444)
+    act(() => playback.setPlaying(true))
+    expect(viewport.scrollLeft).toBe(44)
+    act(() => playback.setCurrentTime(0.1))
+    expect(viewport.scrollLeft).toBe(0)
+    fireEvent.wheel(viewport, { deltaX: 20, deltaY: 1 })
+    expect(follow.getAttribute('aria-pressed')).toBe('false')
+    expect(controls.getByRole('status').textContent).toBe('Follow playback off')
   })
 
   it('shows linked recordings read-only and collapses their lanes', () => {

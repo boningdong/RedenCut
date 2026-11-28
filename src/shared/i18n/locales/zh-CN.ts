@@ -306,6 +306,10 @@ export const simplifiedChineseResources = {
     darkTheme: '切换到深色主题',
   },
   waveform: {
+    playbackNavigation: '时间轴播放位置导航',
+    followPlayback: '跟随播放',
+    jumpToPlayhead: '跳转到播放头',
+    followPlaybackOff: '跟随播放已关闭',
     timelinePan: '水平滚动时间线',
     effects: '效果',
     normalize: '人声均衡',

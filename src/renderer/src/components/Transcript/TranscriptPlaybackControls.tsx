@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from '../../i18n/useTranslation'
 import { useTranscriptStore } from '../../stores/transcript.store'
+import { PlaybackNavigationIcon } from '../ui/PlaybackNavigationIcon'
 
 type Control = 'follow' | 'jump'
 type Feedback = 'followOn' | 'followOff' | 'jumped' | 'noPosition'
@@ -36,7 +37,7 @@ export function TranscriptPlaybackControls({ onJump }: { onJump: () => boolean }
   }
   return (
     <div
-      className="transcript-playback-controls"
+      className="transcript-playback-controls playback-navigation"
       role="group"
       aria-label={t('transcript.playbackNavigation')}
     >
@@ -45,7 +46,7 @@ export function TranscriptPlaybackControls({ onJump }: { onJump: () => boolean }
           control === 'follow' ? 'transcript.followPlayback' : 'transcript.jumpToPlayhead',
         )
         return (
-          <div className="transcript-playback-control" key={control}>
+          <div className="playback-navigation-control" key={control}>
             <button
               type="button"
               aria-label={label}
@@ -69,40 +70,17 @@ export function TranscriptPlaybackControls({ onJump }: { onJump: () => boolean }
                 } else notify(control, onJump() ? 'jumped' : 'noPosition')
               }}
             >
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                {control === 'follow' ? (
-                  <>
-                    <path d="M4 5h16M4 11h8M4 17h5" />
-                    <path d="m15 11 6 4-6 4z" />
-                  </>
-                ) : (
-                  <>
-                    <circle cx="12" cy="12" r="7" />
-                    <path d="M12 2v5m0 10v5M2 12h5m10 0h5" />
-                    <circle cx="12" cy="12" r="1" />
-                  </>
-                )}
-              </svg>
+              <PlaybackNavigationIcon control={control} />
             </button>
             {tooltip === control && !feedback && (
-              <span className="transcript-playback-hint" role="tooltip" id={`${id}-${control}`}>
+              <span className="playback-navigation-hint" role="tooltip" id={`${id}-${control}`}>
                 {label}
               </span>
             )}
             <span
               role={feedback?.control === control ? 'status' : undefined}
               aria-live="polite"
-              className={feedback?.control === control ? 'transcript-playback-hint' : undefined}
+              className={feedback?.control === control ? 'playback-navigation-hint' : undefined}
             >
               {feedback?.control === control ? t(`transcript.${feedback.message}`) : ''}
             </span>
