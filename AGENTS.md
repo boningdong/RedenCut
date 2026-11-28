@@ -36,6 +36,7 @@ When an authoritative repository file defines a policy or contract, link to it i
 ## Working Agreement
 
 - Confirm open questions about what the feature or fix should do with the user.
+- For tasks with a planner, keep discussing requirements until the user explicitly confirms the current product spec and says to proceed.
 - Once the requirements are clear, use the [agent development workflow](docs/agent-development-workflow.md) for technical proposals and reviews.
   Pause for user approval of the reviewed contract only when the user explicitly requests it.
 - Keep explanations concise and name unfamiliar concepts so they can be researched independently.

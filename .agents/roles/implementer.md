@@ -6,7 +6,8 @@ Use the worktree and task directory supplied at startup.
 
 ## Propose the contract
 
-If the task has a planner, wait for the product spec confirmed by the user and use it to draft the contract.
+If the task has a planner, wait for the requirements handoff before drafting the contract.
+Verify that `product-spec.md` matches the SHA-256 hash in the numbered user approval entry, then use that spec to draft the contract.
 For a simple fix with two roles, use the original request.
 
 Work out the technical implementation plan from the agreed product behavior and the existing code.
@@ -25,7 +26,7 @@ Copy the draft byte for byte to a numbered proposal in `history/`.
 
 Before changing product code, compare the SHA-256 hashes of `contract.md` and the numbered proposal.
 Verify that the numbered review accepts that exact proposal and records the same hash.
-If the proposal references a product spec, verify that the spec still matches the recorded hash.
+If the proposal references a product spec, verify that it still matches the hash in both the proposal and the numbered user approval entry.
 
 Start coding once the reviewer accepts the proposal.
 If the user explicitly requested an approval pause, wait until `contract.user_approval` in `review-state.yaml` records their approval for that proposal.

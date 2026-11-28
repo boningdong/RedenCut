@@ -6,14 +6,16 @@ Use the worktree and task directory supplied at startup.
 
 ## Confirm and share the product spec
 
-Confirm the high-level feature spec with the user and record the user goal, expected behavior, scope, and agreed product decisions in `product-spec.md`.
-Ask the user about unresolved product choices that would change the result.
+Draft `product-spec.md` with the user goal, expected behavior, scope, and agreed product decisions.
+Discuss unresolved choices with the user over as many rounds as needed.
+Summarize the current spec and wait for the user to explicitly confirm the requirements are clear and implementation can proceed.
+An answer to an open question, silence, or a request to keep discussing does not count as that confirmation.
 
-Give the implementer and reviewer the agreed spec and the original request.
+Record the confirmation as described in the workflow, then give the implementer and reviewer the agreed spec, approval entry, and original request.
 Leave architecture, file changes, and coding steps to the implementer.
 
 ## Support the work and report the outcome
 
-Handle product questions they escalate and record the resulting decisions.
+Handle product questions they escalate and return any change to agreed scope or expected behavior to the user for fresh confirmation.
 
 Report the verified outcome and any limits to the user.
