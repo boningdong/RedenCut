@@ -40,19 +40,25 @@ The implementer and reviewer wait for the requirements handoff in their separate
 ### Confirm requirements with the user
 
 For tasks with a planner, the planner discusses requirements with the user over as many rounds as needed and updates `product-spec.md` as decisions are made.
-The planner summarizes the current spec and waits for the user to explicitly confirm that the requirements are clear and implementation can proceed.
+The planner and user can revise the spec and UI mocks together throughout those rounds.
+When ready for sign-off, the planner presents the current spec and any UI mocks or other visual references together.
+The user explicitly approves them as one package and confirms implementation can proceed.
 Answering the last open question does not count as a go-ahead.
 
-For work that changes the UI design, keep the visual reference in the task directory and link it from `product-spec.md` for the user to review before sign-off.
+For work that changes the UI design, keep the working visual reference in the task directory beside `product-spec.md` and link it from the spec.
 Use a mockup, prototype, or annotated screenshot, and identify the surfaces and states it covers.
 Name an HTML mock `ui-mock.html` when no label is needed, or `ui-mock-<label>.html` to distinguish mocks, for example `ui-mock-timeline.html`.
 
 The reference guides the visual implementation; `product-spec.md` governs the intended behavior.
-Keep earlier approved references available when revising the design, and get fresh approval if the intended design materially changes.
+Get fresh approval if the intended design materially changes.
 
-After confirmation, the planner saves a numbered `product-spec-approval` entry in `history/` with the spec path, the approved spec's SHA-256 hash, and a link to or quote of the user's confirmation.
+After confirmation, the planner creates one numbered product approval directory in `history/`, such as `001-product-approval/`.
+Keep `approval.md` and byte-for-byte copies of the approved spec, visual references, and any local assets required to render them together in that directory.
+In `approval.md`, link to or quote the user's confirmation and record each file's task-relative working path, retained copy, and SHA-256 hash.
+The copies let the implementer and reviewer verify the agreed version and let later reviews recover the exact spec and design after the working files change.
+Keep prior approval directories intact when revising the working files.
 The planner updates `review-state.yaml` to the `contract` stage, sets the implementer as the next actor, clears `wait_condition`, and sends the implementer and reviewer the spec and approval entry.
-The task stays in `requirements` until this handoff, and the implementer verifies the approval hash before drafting the contract.
+The task stays in `requirements` until this handoff, and the implementer verifies the current spec and UI reference files against the approval hashes before drafting the contract.
 
 ## Agree on the contract
 
@@ -60,6 +66,7 @@ The task stays in `requirements` until this handoff, and the implementer verifie
 
 The implementer proposes the technical approach in `contract.md`, outlining which parts of RedenCut will change and how.
 Scale the detail to the size of the change.
+Explain how the approach fits the existing architecture, what it reuses, and why any new abstraction, state, or dependency is needed.
 
 The implementer also proposes one acceptance check per independently testable outcome.
 For user-visible changes, propose scenarios for the reviewer to exercise, including the starting state, user actions, expected results, and evidence.
@@ -68,7 +75,7 @@ Link to existing scenario checkpoints where they cover the agreed behavior.
 Together, the technical approach and acceptance checks define what the implementer will build and how success will be verified.
 
 `product-spec.md` is the source of truth for scope and expected behavior on three-role tasks.
-The contract links to the confirmed spec and records its SHA-256 hash.
+The contract links to the confirmed spec and its numbered approval entry, and records the spec's SHA-256 hash.
 
 For a two-role fix, the contract links to the original request or records the requirement if that request has no durable link.
 
@@ -78,18 +85,24 @@ The implementer copies `contract.md` byte for byte to a numbered proposal in `hi
 
 The reviewer reads the numbered proposal and computes its SHA-256 hash with `shasum -a 256` on that file.
 The reviewer reads the referenced requirements and checks whether the proposed approach fits the agreed scope and expected behavior.
-When the proposal references a product spec, the reviewer verifies the spec against the hashes in the proposal and the latest numbered product spec approval.
+The reviewer checks whether a simpler approach using existing code would meet the same requirements without losing correctness or maintainability.
+When the proposal references a product spec, the reviewer verifies the spec against the proposal hash for that spec and the latest numbered approval.
+Verify that the proposal links to that approval and that its UI reference files match the hashes in the entry.
 The reviewer also checks whether material decisions are settled.
 The reviewer also checks whether the acceptance checks can be run independently and whether the proposed evidence can prove each outcome.
 
 Before coding, the implementer and reviewer agree on which scenarios the reviewer will exercise.
 The reviewer proposes additions or changes when the scenarios or checks leave gaps, and the implementer records the agreed scenarios in the contract.
+During contract review, the reviewer checks the availability of required verification tools, runtime, and fixtures for those scenarios.
+For a missing prerequisite, record the affected checks, who will restore it, and how to confirm readiness.
+The implementation review still marks any required check that cannot be run `BLOCKED`.
 The reviewer records `ACCEPT` or `CHANGES_REQUESTED` with the exact proposal link and hash.
+Use the [contract review rubric and template](templates/contract-review.md) for the numbered review.
 
 ### Start coding after acceptance
 
 Before coding, the implementer compares the SHA-256 hashes of `contract.md` and the numbered proposal and verifies that the numbered review accepts that proposal with the same hash.
-If the proposal references a product spec, verify that it still matches the hash in both the proposal and the latest numbered product spec approval.
+If the proposal references a product spec, verify that it still matches the hash in both the proposal and the latest numbered approval, and that the approved UI reference files still match that approval's hashes.
 Once those checks pass, the implementer starts coding.
 
 If the user explicitly requests an approval pause, the coordinator presents the accepted proposal before coding and records the user's approval for that exact proposal in `review-state.yaml`.
@@ -118,11 +131,13 @@ If the candidate cannot be reproduced, the reviewer records `BLOCKED`.
 
 The reviewer inspects the diff, chooses how to run the agreed checks, runs them independently, and probes relevant edge cases.
 The reviewer alone records separate code quality and acceptance verdicts for the candidate they checked and links to the exact handoff.
+Use the [implementation review rubric and template](templates/implementation-review.md) for the numbered review.
 
 ### Review the implemented UI
 
 For changes that affect visible UI, the reviewer operates the handed-off app and inspects screenshots as part of acceptance.
-Compare the changed UI with both the task's visual reference, when present, and comparable controls in the existing app.
+Compare the changed UI with both the approved visual reference from the contract's numbered approval, when present, and comparable controls in the existing app.
+Verify the reference against the recorded hash before using it as review evidence.
 Use the [UI consistency and interaction scenario](../e2e/scenarios/ui-consistency-workflow.md) for the checks and evidence, including these visual criteria:
 
 | Criterion                          | What to compare                                                                                                         |
@@ -155,6 +170,12 @@ The reviewer checks fixes and affected behavior and records each finding's outco
 Finish when the reviewer approves code quality and records passing evidence for every required acceptance check on the same candidate.
 
 The planner reports the outcome and verification limits on the three-role path, and the implementer reports them on the two-role path.
+
+### Reopen after delivery
+
+If the user requests a change to the agreed behavior or visual design after delivery, return the task to `requirements` and keep the prior approval, proposal, handoff, reviews, and evidence.
+The planner revises the working spec and any UI references with the user, obtains explicit approval of the new versions, and records a new numbered approval before the next contract and implementation cycle.
+Continue the existing history sequence so each cycle can be traced to the requirements and design the user approved.
 
 ## Resolve a blocked check or disagreement
 
@@ -193,7 +214,10 @@ Use one increasing sequence across all history file types.
 ├── handoff.yaml                     # Code version and verification setup
 ├── review-state.yaml                # Current stage, decisions, and next action
 └── history/
-    ├── 001-product-spec-approval.md  # Three-role tasks
+    ├── 001-product-approval/        # One user sign-off, including the approved files
+    │   ├── approval.md
+    │   ├── product-spec.md
+    │   └── ui-mock.html             # When included in the approval
     ├── 002-contract-proposal.md
     ├── 003-contract-review.md
     ├── 004-implementation-handoff.md
@@ -212,8 +236,10 @@ Save snapshots and evidence under the task directory or link to them from the nu
 On return, compare `review-state.yaml` with numbered history, which takes precedence if the state is stale or missing.
 Rebuild the state from the latest entry and its links to the exact proposal, handoff, and review it depends on.
 If no entries exist, the coordinator can restore the initial state from the original request.
-On tasks with a planner, verify the current spec against the latest numbered product spec approval before resuming contract drafting or coding.
-If that approval is missing or its hash does not match the current spec, return the task to `requirements` for the planner to obtain explicit confirmation of the current spec.
+On tasks with a planner, verify the current spec and UI reference files against the latest numbered approval before resuming contract drafting or coding.
+If the approval is missing or any of those files no longer match, return the task to `requirements`.
+If an approved file was lost or changed unintentionally, recover the exact approved version from the retained copy.
+If the differences are intended, get explicit user approval of the revised version before proceeding.
 
 The author can resume from any unpublished draft and submit it through the usual review gate.
 Only numbered review entries establish the reviewer's approval of an exact proposal or handoff.
@@ -279,7 +305,7 @@ Add `wait_condition` only while work is paused.
 #### Requirements stage
 
 While the planner is waiting for the user's explicit confirmation of the current spec, set `stage: requirements`, `next_actor: user`, and a `wait_condition` describing the confirmation needed.
-Use the numbered product spec approval entry to verify the handoff when resuming the task.
+Use the `approval.md` entry in the numbered product approval directory to verify the handoff when resuming the task.
 
 #### Contract stage
 
