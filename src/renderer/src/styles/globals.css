@@ -429,7 +429,8 @@ summary:focus-visible,
   flex-shrink: 0;
 }
 .transport-options .transport-preview,
-.transport-options .transport-settings {
+.transport-options .transport-settings,
+.transport-options .transport-bookmarks {
   border-color: var(--color-border);
   color: var(--color-text-secondary);
   white-space: nowrap;

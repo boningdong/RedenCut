@@ -95,6 +95,44 @@ it('maps time notifications and releases the raw subscriptions', async () => {
   expect(raw.destroy).toHaveBeenCalledOnce()
 })
 
+it('keeps a paused bookmark at its editing position inside a Preview cut and beyond audio', () => {
+  const { raw, player } = fixture()
+  player.setTracks(tracks)
+  player.setPlaybackMode('edited')
+  const update = vi.fn()
+  player.onTimeUpdate(update)
+  player.seekTo(0.92, { preserveTimelinePosition: true })
+  expect(player.getOutputCurrentTime()).not.toBe(0.92)
+  expect(update).toHaveBeenLastCalledWith(0.92)
+  player.seekTo(9, { preserveTimelinePosition: true })
+  expect(update).toHaveBeenLastCalledWith(9)
+  expect(raw.seekTo).toHaveBeenLastCalledWith(player.getOutputDuration())
+  expect(player.getDuration()).toBe(2)
+  player.seekTo(0.5)
+  expect(update).toHaveBeenLastCalledWith(0.5)
+})
+
+it('keeps the prepared playback plan when only clip bookmark metadata changes', () => {
+  const { raw, player } = fixture()
+  player.setTracks(tracks)
+  const build = vi.spyOn(renderPlans, 'buildAudioRenderPlan')
+  try {
+    player.setTracks(
+      tracks.map((track) => ({
+        ...track,
+        clips: track.clips.map((clip) => ({
+          ...clip,
+          bookmarks: [{ id: 'bookmark', sourceTime: 1, color: '#a88bd8' }],
+        })),
+      })),
+    )
+    expect(build).not.toHaveBeenCalled()
+    expect(raw.seekTo).not.toHaveBeenCalled()
+  } finally {
+    build.mockRestore()
+  }
+})
+
 it('updates volume on an hour-long track without rebuilding its time map or notifying duration', () => {
   const { raw, player } = fixture()
   const hour = tracks.map((t) => ({ ...t, clips: t.clips.map((c) => ({ ...c, sourceEnd: 3600 })) }))

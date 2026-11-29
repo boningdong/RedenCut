@@ -96,6 +96,154 @@ describe('canonical transcript editability', () => {
     ])
   })
 
+  it.each(['continuous', 'speakers'] as const)(
+    'keeps inline controls out of copied text and redaction ownership in %s mode',
+    async (mode) => {
+      const transcript = useTranscriptStore.getState()
+      const [analysis] = transcript.analyses
+      const prefix = { id: 'prefix' as TranscriptUnitId, text: '先', kind: 'speech' as const }
+      transcript.loadAnalyses([
+        {
+          ...analysis,
+          transcript: { ...analysis.transcript, units: [prefix, ...analysis.transcript.units] },
+          alignment: {
+            ...analysis.alignment,
+            acousticEditUnits: [
+              {
+                ...analysis.alignment.acousticEditUnits[0],
+                id: 'prefix-timed' as AcousticEditUnitId,
+                transcriptUnitIds: [prefix.id],
+                sourceStart: 0,
+                sourceEnd: 0.5,
+              },
+              ...analysis.alignment.acousticEditUnits,
+            ],
+          },
+        },
+      ])
+      transcript.setDisplayMode(mode)
+      const [track] = useTimelineStore.getState().tracks
+      const clip = { ...track.clips[0], muted: false }
+      useTimelineStore.setState({
+        tracks: [{ ...track, clips: [clip, { ...clip, id: 'duplicate', outputStart: 5 }] }],
+      })
+      render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
+      const first = document.querySelector('[data-clip-id="duplicate"][data-unit-id="prefix"]')!
+      const next = document.querySelector('[data-clip-id="duplicate"][data-unit-id="speech"]')!
+      const range = document.createRange()
+      range.setStartBefore(first)
+      range.setEndAfter(next)
+      window.getSelection()?.addRange(range)
+      const copied = window.getSelection()?.toString()
+      act(() => {
+        useTimelineStore.getState().addBookmarks('timeline', 5.75)
+      })
+
+      const marker = next.previousElementSibling!
+      expect(marker.classList.contains('bookmark-inline')).toBe(true)
+      expect(marker.getAttribute('contenteditable')).toBe('false')
+      expect(next.contains(marker)).toBe(false)
+      expect(window.getSelection()?.toString()).toBe(copied)
+      fireEvent.contextMenu(next)
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Redact selection' }))
+      expect(useTimelineStore.getState().tracks[0].clips[0].redactions ?? []).toHaveLength(0)
+      expect(useTimelineStore.getState().tracks[0].clips[1].redactions).toMatchObject([
+        { sourceStart: 0, sourceEnd: 1 },
+      ])
+      await act(() => useTimelineStore.getState().undo())
+      expect(useTimelineStore.getState().tracks[0].clips[1].redactions ?? []).toHaveLength(0)
+    },
+  )
+
+  it.each(['continuous', 'speakers'] as const)(
+    'adds a fixed bookmark after a %s word seek',
+    (mode) => {
+      useTranscriptStore.getState().setDisplayMode(mode)
+      useEditorStore.setState({ session: {} as never })
+      const seekTo = vi.fn((time: number) => usePlaybackStore.getState().setCurrentTime(time))
+      setAudioPlayerInstance({
+        seekTo,
+        getCurrentTime: () => usePlaybackStore.getState().currentTime,
+      } as never)
+      render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
+      const word = document.querySelector('[data-unit-id="speech"]')!
+      fireEvent.click(word)
+      expect(seekTo).toHaveBeenCalledWith(0.5)
+      const host = screen.getByTestId('canonical-transcript')
+      for (const options of [{ isComposing: true }, { repeat: true }, { ctrlKey: true }])
+        fireEvent.keyDown(host, { code: 'KeyB', key: 'b', ...options })
+      expect(useTimelineStore.getState().timelineBookmarks).toHaveLength(0)
+      fireEvent.keyDown(host, { code: 'KeyB', key: 'b' })
+      expect(useTimelineStore.getState().timelineBookmarks).toMatchObject([{ time: 0.5 }])
+      expect(word.textContent).toBe('觉')
+    },
+  )
+
+  it('keeps the empty legacy gutter and places an in-flow mark beside a timed legacy word', () => {
+    useTranscriptStore.getState().loadAnalyses([])
+    const { container } = render(
+      <TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />,
+    )
+    const rail = container.querySelector('.bookmark-gutter-rail')!
+    expect(rail).not.toBeNull()
+    expect(rail.children.length).toBe(0)
+    act(() => {
+      useTranscriptStore.getState().toggleTrackVisibility('track')
+      useTranscriptStore
+        .getState()
+        .setWords([
+          { id: 'old-word', text: 'Old text', start: 0.5, end: 1, muted: false, trackId: 'track' },
+        ])
+      useTimelineStore.getState().addBookmarks('timeline', 0.75)
+    })
+    const word = screen.getByText('Old text')
+    expect(word.previousElementSibling?.classList.contains('bookmark-inline')).toBe(true)
+    expect(container.querySelector('.bookmark-gutter-rail')).toBe(rail)
+  })
+
+  it.each(['canonical', 'legacy'] as const)(
+    'does not cancel input in an inline bookmark editor from the %s transcript',
+    (view) => {
+      if (view === 'legacy') {
+        const transcript = useTranscriptStore.getState()
+        transcript.loadAnalyses([])
+        transcript.toggleTrackVisibility('track')
+        transcript.setWords([
+          { id: 'old-word', text: 'Old text', start: 0.5, end: 1, muted: false, trackId: 'track' },
+        ])
+      }
+      useTimelineStore.getState().addBookmarks('timeline', 0.75)
+      const geometry = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 0, 640, 480))
+      try {
+        const { container } = render(
+          <TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />,
+        )
+        const host = container.querySelector<HTMLElement>('[contenteditable="true"]')!
+        const marker = host.querySelector('.bookmark-inline')!
+        fireEvent.contextMenu(marker)
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Edit bookmark' }))
+        const label = screen.getByRole('textbox', { name: 'Label' })
+        const description = screen.getByRole('textbox', { name: 'Description' })
+        expect(host.contains(label)).toBe(false)
+        for (const field of [label, description]) {
+          // React's beforeinput fallback in jsdom derives character input from keypress.
+          expect(fireEvent.keyPress(field, { key: 'b', charCode: 98, which: 98 })).toBe(true)
+          expect(fireEvent.paste(field)).toBe(true)
+          expect(fireEvent.drop(field)).toBe(true)
+        }
+        expect(fireEvent.keyPress(host, { key: 'b', charCode: 98, which: 98 })).toBe(false)
+        if (view === 'canonical') {
+          expect(fireEvent.paste(host)).toBe(false)
+          expect(fireEvent.drop(host)).toBe(false)
+        }
+      } finally {
+        geometry.mockRestore()
+      }
+    },
+  )
+
   it('redacts selected text from its context menu and restores that overlay from the text', () => {
     render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
     const word = document.querySelector('[data-unit-id="speech"]')!
@@ -310,7 +458,9 @@ describe('canonical transcript editability', () => {
     })
     usePlaybackStore.getState().setCurrentTime(0.75)
     render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
-    const viewport = screen.getByTestId('canonical-transcript')
+    const viewport = screen
+      .getByTestId('canonical-transcript')
+      .closest<HTMLDivElement>('.bookmark-transcript-scroll')!
     const unit = document.querySelector('[data-unit-id="speech"]')!
     vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue({
       top: 0,

@@ -26,6 +26,9 @@ export function toRendererSession(
     }),
     draft: {
       tracks: workspace.project.tracks,
+      ...(workspace.project.timelineBookmarks.length
+        ? { timelineBookmarks: workspace.project.timelineBookmarks }
+        : {}),
       export: workspace.project.export,
     },
     speakerIdentities: reconcileSpeakerIdentities(
@@ -110,6 +113,7 @@ export function mergeProjectDraft(authoritative: ProjectFile, draft: ProjectDraf
   return ProjectFileSchema.parse({
     ...authoritative,
     tracks: draft.tracks,
+    timelineBookmarks: draft.timelineBookmarks ?? authoritative.timelineBookmarks,
     export: draft.export,
   })
 }

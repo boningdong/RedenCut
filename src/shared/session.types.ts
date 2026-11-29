@@ -19,6 +19,7 @@ export interface RendererAudioSource {
 
 export interface ProjectDraft {
   tracks: Track[]
+  timelineBookmarks?: ProjectFile['timelineBookmarks']
   export: ProjectFile['export']
 }
 

@@ -7,6 +7,8 @@ import { useTimelineStore } from '../../stores/TimelineStore'
 import { useTimelineClipboardStore } from '../../stores/TimelineClipboardStore'
 import { useTranslation } from '../../i18n/useTranslation'
 import { EditorContextMenu, type ContextMenuItem } from '../ui/EditorContextMenu'
+import { addBookmarkAtPlayhead, bookmarkPlayhead } from '../../actions/BookmarkActions'
+import { clipsAtBookmarkTime } from '../../domain/TimelineBookmarks'
 
 export function useTimelineContextMenu(focusTimeline: () => void, onFailure: () => void) {
   const { t } = useTranslation()
@@ -22,14 +24,48 @@ export function useTimelineContextMenu(focusTimeline: () => void, onFailure: () 
   const close = useCallback(() => setMenu(null), [])
   const open = (
     event: MouseEvent<HTMLElement>,
-    trackId: string,
+    trackId: string | null,
     additionalItems: ContextMenuItem[] = [],
   ) => {
     event.preventDefault()
     event.stopPropagation()
     const state = useTimelineStore.getState()
     const track = state.tracks.find((track) => track.id === trackId)
-    if (!track) return
+    const valid = () =>
+      useTimelineStore.getState().tracks === state.tracks &&
+      useTimelineStore.getState().projectGeneration === state.projectGeneration
+    const items: ContextMenuItem[] = [...additionalItems]
+    const session = useEditorStore.getState().session
+    if (session) {
+      items.push({
+        id: 'add-timeline-bookmark',
+        label: t('bookmarks.addTimeline'),
+        action: () => {
+          if (valid()) addBookmarkAtPlayhead('timeline')
+        },
+      })
+      if (state.selectedClipIds.length)
+        items.push({
+          id: 'add-clip-bookmarks',
+          label: t('bookmarks.addClips'),
+          disabled: !clipsAtBookmarkTime(state.tracks, state.selectedClipIds, bookmarkPlayhead())
+            .length,
+          action: () => {
+            if (valid() && useTimelineStore.getState().selectedClipIds === state.selectedClipIds)
+              addBookmarkAtPlayhead('clip')
+          },
+        })
+    }
+    const position = {
+      x: event.clientX,
+      y: event.clientY,
+      tracks: state.tracks,
+      generation: state.projectGeneration,
+    }
+    if (!track || !trackId) {
+      if (items.length) setMenu({ ...position, items })
+      return
+    }
     const clipId = (event.target as HTMLElement).closest<HTMLElement>('[data-clip-id]')?.dataset
       .clipId
     const clip = track.clips.find((clip) => clip.id === clipId)
@@ -56,10 +92,6 @@ export function useTimelineContextMenu(focusTimeline: () => void, onFailure: () 
       state.setSelectedClipIds(ids, clip?.id)
     }
     const clips = state.tracks.flatMap((track) => track.clips).filter((c) => ids.includes(c.id))
-    const valid = () =>
-      useTimelineStore.getState().tracks === state.tracks &&
-      useTimelineStore.getState().projectGeneration === state.projectGeneration
-    const items: ContextMenuItem[] = [...additionalItems]
     if (range)
       items.push({
         id: 'redact',
@@ -142,13 +174,7 @@ export function useTimelineContextMenu(focusTimeline: () => void, onFailure: () 
           useEditorStore.getState().setSelection(null)
         },
       })
-    setMenu({
-      x: event.clientX,
-      y: event.clientY,
-      items,
-      tracks: state.tracks,
-      generation: state.projectGeneration,
-    })
+    setMenu({ ...position, items })
   }
   return {
     open,

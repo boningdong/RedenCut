@@ -14,6 +14,7 @@ import { useTimelineStore } from '../stores/TimelineStore'
 function cloneClipMetadata(clip: Clip): Clip {
   return {
     ...clip,
+    bookmarks: clip.bookmarks?.map((bookmark) => ({ ...bookmark })),
     sourceOverrides: clip.sourceOverrides?.map((override) => ({
       ...override,
       stemTrackIds: [...override.stemTrackIds],
@@ -31,6 +32,7 @@ function cloneClipForPaste(clip: Clip, trackId: string): Clip {
     ...cloneClipMetadata(clip),
     id: crypto.randomUUID(),
     trackId,
+    bookmarks: clip.bookmarks?.map((bookmark) => ({ ...bookmark, id: crypto.randomUUID() })),
     sourceOverrides: clip.sourceOverrides?.map((override) => ({
       ...override,
       id: crypto.randomUUID(),

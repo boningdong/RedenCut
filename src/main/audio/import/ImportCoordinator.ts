@@ -187,6 +187,11 @@ export class ImportCoordinator {
               JSON.stringify(latest.tracks) === JSON.stringify(admissionProject.tracks)
                 ? project.tracks
                 : latest.tracks,
+            timelineBookmarks:
+              JSON.stringify(latest.timelineBookmarks) ===
+              JSON.stringify(admissionProject.timelineBookmarks)
+                ? project.timelineBookmarks
+                : latest.timelineBookmarks,
             export:
               JSON.stringify(latest.export) === JSON.stringify(admissionProject.export)
                 ? project.export

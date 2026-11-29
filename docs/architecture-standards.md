@@ -21,6 +21,8 @@
 - Main owns the active temporary or saved `.redencut` workspace, and renderer state uses path-free workspace and cache descriptors.
 - Identify imported media with stable `AudioSourceId` values; never use filesystem paths as clip or transcript identities.
 - Keep app-wide identity and project-extension values in [`src/shared/constants.ts`](../src/shared/constants.ts).
+- Project format version 5 adds fixed bookmarks to the project and source-time bookmarks to their clips. Versions 2–4 open with no new bookmarks; legacy `markers` retain their separate saved representation.
+- Keep clip bookmark changes in the same history entry as their clip edits. Splits partition bookmark points, and trims discard excluded points rather than storing them as hidden clip data. Bookmark metadata does not participate in playback or export composition.
 
 ## Clip Editing
 
@@ -159,13 +161,13 @@ The [transcript processing contract](transcript-processing.md) defines task sele
 - Shared source routing substitutes contributions within the existing frame render plan, preserving envelopes and editing/output time mapping. Child tracks never independently protect redactions or schedule audible contributions.
 - Structural master edits synchronize child source coverage; unsupported or ambiguous edits fail atomically instead of breaking alignment. Association retains current timing and warns for previously edited recordings.
 - Transcript source identity remains independent from master edit ownership. Replacement text uses source-track background color, while its redaction target is the exact master occurrence.
-- Version 4 project writes retain track gain, normalization, links and overrides; versions 2 and 3 migrate explicitly, with no back-writing to older apps.
+- Project writes retain track gain, normalization, links and overrides; earlier managed versions migrate explicitly, with no back-writing to older apps.
 - New Mix link mutations accept at most six independent recordings; existing serialized projects remain readable.
 - Replacement presentation is derived from linked count, selected source identities and available pixel width, never persisted as routing truth. Replacement captions share the top clip-label strip. Up to three selected sources show separate source-colored waveform rows filling the area below, including after processing completes. More than three selected sources retain the combined waveform of the actual processed Mix with source-color dots and a count. These rows visualize routed source provenance, with master Gain applied; they are not a decomposition of nonlinear Mix effects. Prepared composite waveforms draw ordinary master intervals and replacements with more than three sources, using the shared CanvasWaveform renderer and output-time coordinates; and audio processing still applies to the actual complete Mix.
 
 ## Track Loudness Effects
 
-- Track gain and typed Normalize settings are project metadata, version 4; source recordings are never overwritten.
+- Track gain and typed Normalize settings are project metadata supported from version 4; source recordings are never overwritten.
 - `TrackEffects.ts` owns parameter validation and the shared speech-leveling/loudness filter definition; resolve replacements and mix contributions before applying Normalize, then apply manual gain and volume once.
 - Main owns prepared Float32 PCM and FFmpeg processes behind session-scoped leases; renderer requests use source IDs, track metadata and opaque handles, never file paths.
 - Playback preparation uses the current render mode's exact composition; export uses the edited composition and the identical filter sequence. Prepared audio is regenerated after composition changes, not after post-effect gain or volume changes.
@@ -178,4 +180,4 @@ The [transcript processing contract](transcript-processing.md) defines task sele
 - The project-name menu and native File menu route typed commands to the renderer's existing transition queue.
 - Temporary media requires an explicit project destination even when the local draft is clean; derive departure protection from workspace kind and populated content as well as local edits.
 - Native window close and application quit await the protected empty-session transition before teardown. Sender-owned close responses cannot authorize another window; duplicate requests share one decision.
-- Keep project command and close-request types transient; project files remain version 4.
+- Keep project command and close-request types transient.

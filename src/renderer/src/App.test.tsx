@@ -1257,7 +1257,11 @@ describe('App transcription job identity', () => {
     const initial = session(TOKEN_A, 1, SOURCE_A, 'A')
     const saved = session(TOKEN_B, 2, SOURCE_A, 'Saved')
     const { api } = await renderInitialized(initial)
-    act(() => useEditorStore.getState().markEdited())
+    act(() => {
+      useTimelineStore.getState().addBookmarks('timeline', 3)
+    })
+    const timelineBookmarks = useTimelineStore.getState().timelineBookmarks
+    expect(timelineBookmarks).toHaveLength(1)
     api.project.openDialog.mockResolvedValueOnce({
       outcome: 'stayed',
       reason: 'candidate-invalid',
@@ -1273,7 +1277,7 @@ describe('App transcription job identity', () => {
       workspaceToken: TOKEN_A,
       revision: 1,
       isDirty: true,
-      draft: { tracks: initial.draft.tracks, export: initial.draft.export },
+      draft: { tracks: initial.draft.tracks, export: initial.draft.export, timelineBookmarks },
     })
   })
 

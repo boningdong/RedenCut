@@ -19,6 +19,7 @@ import { getAudioPlayerInstance } from '@shared/PlayerTypes'
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
+import { BookmarkManager } from '../Bookmarks/BookmarkList'
 
 function formatTime(seconds: number): string {
   const h = Math.floor(seconds / 3600)
@@ -155,6 +156,7 @@ export function TransportBar({
             <Icon name="preview" />
             {t('transport.previewEdits')}
           </Button>
+          <BookmarkManager />
           <Button
             size="sm"
             className="transport-settings"

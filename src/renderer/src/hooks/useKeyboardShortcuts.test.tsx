@@ -79,6 +79,21 @@ it('retains Space playback on the editor surface', () => {
   expect(player.playPause).toHaveBeenCalledOnce()
 })
 
+it('allows B in Audio without intercepting a real input, repeats or composition', () => {
+  useEditorStore.setState({ session: {} as never })
+  render(<Controls />)
+  const audio = screen.getByText('Audio editor')
+  const input = screen.getByRole('textbox', { name: 'Name' })
+  fireEvent.keyDown(input, { key: 'b', code: 'KeyB' })
+  fireEvent.change(input, { target: { value: 'b' } })
+  fireEvent.keyDown(audio, { key: 'b', code: 'KeyB', repeat: true })
+  fireEvent.keyDown(audio, { key: 'b', code: 'KeyB', isComposing: true })
+  expect(useTimelineStore.getState().timelineBookmarks).toHaveLength(0)
+  fireEvent.keyDown(audio, { key: 'b', code: 'KeyB' })
+  expect(useTimelineStore.getState().timelineBookmarks).toMatchObject([{ time: 2 }])
+  expect((input as HTMLInputElement).value).toBe('b')
+})
+
 beforeEach(() => {
   useEditorStore.getState().reset()
   useTranscriptStore.getState().reset()

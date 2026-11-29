@@ -31,6 +31,7 @@ import {
 } from '../actions/timelineActions'
 import { copyClips, cutClips, duplicateClips, pasteClips } from '../actions/ClipClipboardActions'
 import { getAudioPlayerInstance } from '@shared/PlayerTypes'
+import { addBookmarkAtPlayhead, isBookmarkShortcut } from '../actions/BookmarkActions'
 
 interface Options {
   /** Called when Cmd+S / Ctrl+S is pressed. */
@@ -56,6 +57,14 @@ export function useKeyboardShortcuts({ onSave }: Options = {}) {
       const isMeta = e.metaKey || e.ctrlKey
       if (isMeta && e.altKey) return
       const player = getAudioPlayerInstance()
+      if (
+        isBookmarkShortcut(e) &&
+        !isContentEditable &&
+        !target.closest('select, [role="dialog"], [role="menu"]')
+      ) {
+        if (addBookmarkAtPlayhead(isMeta ? 'clip' : 'timeline')) e.preventDefault()
+        return
+      }
 
       // ── Cmd+S — Save ────────────────────────────────────────────────────
       if (isMeta && !e.shiftKey && e.code === 'KeyS') {

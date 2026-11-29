@@ -1,6 +1,7 @@
 import type { Clip, Track } from '@shared/ProjectTypes'
+import { bookmarksInSourceRange } from './TimelineBookmarks'
 
-const end = (clip: Clip) => clip.outputStart + clip.sourceEnd - clip.sourceStart
+const end = (clip: Clip) => clip.outputStart + (clip.sourceEnd - clip.sourceStart)
 export const linkedMasterForTrack = (tracks: Track[], trackId: string) =>
   tracks.find((track) => track.mixLink?.stemTrackIds.includes(trackId))
 export const isLinkedClip = (tracks: Track[], clipId: string) =>
@@ -161,11 +162,16 @@ export function sliceLinkedClip(
   outputStart = start,
   independent = false,
 ): Clip {
+  const sourceStart =
+    start === clip.outputStart ? clip.sourceStart : clip.sourceStart + (start - clip.outputStart)
+  const sourceEnd =
+    finish === end(clip) ? clip.sourceEnd : clip.sourceStart + (finish - clip.outputStart)
   return {
     ...clip,
     id: independent ? crypto.randomUUID() : clip.id,
-    sourceStart: clip.sourceStart + start - clip.outputStart,
-    sourceEnd: clip.sourceStart + finish - clip.outputStart,
+    sourceStart,
+    sourceEnd,
+    bookmarks: bookmarksInSourceRange(clip.bookmarks, sourceStart, sourceEnd),
     outputStart,
     effects: clip.effects.map((effect) => ({
       ...effect,
@@ -220,9 +226,11 @@ function sourceSegments(master: Track, original: Clip, stem: Track): HiddenSegme
           previous.clip.sourceStart -
           segment.masterSourceStart,
       ) < 1e-8
-    )
+    ) {
       previous.clip.sourceEnd = segment.clip.sourceEnd
-    else merged.push(segment)
+      if (segment.clip.bookmarks?.length)
+        previous.clip.bookmarks = [...(previous.clip.bookmarks ?? []), ...segment.clip.bookmarks]
+    } else merged.push(segment)
   }
   return merged
 }
@@ -352,13 +360,16 @@ export function synchronizeMixEdits(
             hiddenSegments.push({
               masterClipId: clip.id,
               masterSourceStart: start,
-              clip: fragment(start, Math.min(finish, clip.sourceStart)),
+              clip: {
+                ...fragment(start, Math.min(finish, clip.sourceStart)),
+                bookmarks: undefined,
+              },
             })
           if (finish > clip.sourceEnd)
             hiddenSegments.push({
               masterClipId: clip.id,
               masterSourceStart: Math.max(start, clip.sourceEnd),
-              clip: fragment(Math.max(start, clip.sourceEnd), finish),
+              clip: { ...fragment(Math.max(start, clip.sourceEnd), finish), bookmarks: undefined },
             })
         }
       }

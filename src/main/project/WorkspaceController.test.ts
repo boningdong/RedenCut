@@ -33,6 +33,65 @@ import { WorkspaceController } from './WorkspaceController'
 
 const SOURCE_ID = '00000000-0000-4000-8000-000000000001' as AudioSourceId
 
+it.each([2, 3, 4])(
+  'preserves version %i legacy markers when saving a new bookmark',
+  async (version) => {
+    const parent = await mkdtemp(join(tmpdir(), 'redencut-legacy-bookmarks-'))
+    const controller = new WorkspaceController()
+    const legacyBookmarkFixtureMarkers = [
+      {
+        id: 'legacy-jump-cut',
+        time: 2,
+        type: 'jump_cut',
+        label: 'Legacy jump cut',
+        severity: 'high',
+        resolved: true,
+      },
+      {
+        id: 'legacy-note',
+        time: 7,
+        type: 'note',
+        label: 'Legacy note',
+        severity: 'medium',
+        resolved: false,
+      },
+      {
+        id: 'legacy-todo',
+        time: 12,
+        type: 'todo',
+        label: 'Legacy todo',
+        severity: 'low',
+        resolved: true,
+      },
+    ]
+    try {
+      await controller.initialize(parent)
+      const root = await emptyPackage(parent, 'Legacy.redencut')
+      await writeFile(
+        join(root, 'project.json'),
+        JSON.stringify({
+          ...createEmptyProject(),
+          version,
+          markers: legacyBookmarkFixtureMarkers,
+        }),
+      )
+      const session = await controller.open(root)
+      expect(session.draft.timelineBookmarks ?? []).toEqual([])
+      const timelineBookmarks = [{ id: 'new', time: 10, color: '#a88bd8', label: 'New bookmark' }]
+      const saved = await controller.save(request(session, { ...session.draft, timelineBookmarks }))
+      expect(saved.draft.timelineBookmarks).toEqual(timelineBookmarks)
+      const serialized = JSON.parse(await readFile(join(root, 'project.json'), 'utf8'))
+      expect(serialized).toMatchObject({
+        version: 5,
+        markers: legacyBookmarkFixtureMarkers,
+        timelineBookmarks,
+      })
+    } finally {
+      await rm(parent, { recursive: true, force: true })
+    }
+  },
+)
+
 function deferred<T = void>() {
   let resolve!: (value: T | PromiseLike<T>) => void
   let reject!: (reason?: unknown) => void
@@ -295,7 +354,7 @@ describe('WorkspaceController session authority', () => {
 
     expect(second.revision).toBe(3)
     expect(second.workspaceToken).not.toBe(first.workspaceToken)
-    expect(await readFile(join(firstRoot, 'project.json'), 'utf8')).toContain('"version": 4')
+    expect(await readFile(join(firstRoot, 'project.json'), 'utf8')).toContain('"version": 5')
   })
 
   it('rejects Open through a symlink to the same temporary root without changing the session', async () => {
@@ -313,7 +372,7 @@ describe('WorkspaceController session authority', () => {
 
     expect(controller.workspace.root).toBe(temporaryRoot)
     expect(() => controller.assertCurrent(session)).not.toThrow()
-    expect(await readFile(join(temporaryRoot, 'project.json'), 'utf8')).toContain('"version": 4')
+    expect(await readFile(join(temporaryRoot, 'project.json'), 'utf8')).toContain('"version": 5')
   })
 
   it('rejects an Open alias lexically below the temporary root even when it targets an external project', async () => {
@@ -375,7 +434,7 @@ describe('WorkspaceController session authority', () => {
 
     expect(controller.workspace.root).toBe(temporaryRoot)
     expect(() => controller.assertCurrent(session)).not.toThrow()
-    expect(await readFile(join(temporaryRoot, 'project.json'), 'utf8')).toContain('"version": 4')
+    expect(await readFile(join(temporaryRoot, 'project.json'), 'utf8')).toContain('"version": 5')
   })
 
   it('rejects Save As through a symlink to the same temporary root before publication', async () => {
@@ -392,7 +451,7 @@ describe('WorkspaceController session authority', () => {
 
     expect(controller.workspace.root).toBe(temporaryRoot)
     expect(() => controller.assertCurrent(session)).not.toThrow()
-    expect(await readFile(join(temporaryRoot, 'project.json'), 'utf8')).toContain('"version": 4')
+    expect(await readFile(join(temporaryRoot, 'project.json'), 'utf8')).toContain('"version": 5')
   })
 
   it('rejects Save As below the temporary root before publication', async () => {

@@ -1,5 +1,6 @@
 import { linkedMasterForTrack } from './MixLinkEdits'
 import type { Clip, Track } from '@shared/ProjectTypes'
+import { bookmarksInSourceRange } from './TimelineBookmarks'
 
 const clipEnd = (clip: Clip) => clip.outputStart + clip.sourceEnd - clip.sourceStart
 const MINIMUM_CLIP_DURATION = 1 / 48_000
@@ -36,7 +37,7 @@ export function trimClip(
     const earliestOutputStart = Math.max(sourceLimit, precedingEnd)
     if (earliestOutputStart > latestOutputStart) return null
     const nextOutputStart = Math.min(latestOutputStart, Math.max(earliestOutputStart, outputTime))
-    const nextSourceStart = clip.sourceStart + nextOutputStart - clip.outputStart
+    const nextSourceStart = clip.sourceStart + (nextOutputStart - clip.outputStart)
     replacement = { ...clip, sourceStart: nextSourceStart, outputStart: nextOutputStart }
   } else {
     const followingStart = Math.min(
@@ -50,7 +51,7 @@ export function trimClip(
     const nextOutputEnd = Math.max(earliestOutputEnd, Math.min(followingStart, outputTime))
     replacement = {
       ...clip,
-      sourceEnd: clip.sourceStart + nextOutputEnd - clip.outputStart,
+      sourceEnd: clip.sourceStart + (nextOutputEnd - clip.outputStart),
     }
   }
   if (
@@ -59,6 +60,11 @@ export function trimClip(
     replacement.outputStart === clip.outputStart
   )
     return tracks
+  replacement.bookmarks = bookmarksInSourceRange(
+    clip.bookmarks,
+    replacement.sourceStart,
+    replacement.sourceEnd,
+  )
   const nextTracks = [...tracks]
   nextTracks[trackIndex] = {
     ...track,
