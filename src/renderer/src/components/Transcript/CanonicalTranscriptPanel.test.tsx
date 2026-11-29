@@ -201,6 +201,49 @@ describe('canonical transcript editability', () => {
     expect(container.querySelector('.bookmark-gutter-rail')).toBe(rail)
   })
 
+  it.each(['canonical', 'legacy'] as const)(
+    'does not cancel input in an inline bookmark editor from the %s transcript',
+    (view) => {
+      if (view === 'legacy') {
+        const transcript = useTranscriptStore.getState()
+        transcript.loadAnalyses([])
+        transcript.toggleTrackVisibility('track')
+        transcript.setWords([
+          { id: 'old-word', text: 'Old text', start: 0.5, end: 1, muted: false, trackId: 'track' },
+        ])
+      }
+      useTimelineStore.getState().addBookmarks('timeline', 0.75)
+      const geometry = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 0, 640, 480))
+      try {
+        const { container } = render(
+          <TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />,
+        )
+        const host = container.querySelector<HTMLElement>('[contenteditable="true"]')!
+        const marker = host.querySelector('.bookmark-inline')!
+        fireEvent.contextMenu(marker)
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Edit bookmark' }))
+        const label = screen.getByRole('textbox', { name: 'Label' })
+        const description = screen.getByRole('textbox', { name: 'Description' })
+        expect(host.contains(label)).toBe(false)
+        for (const field of [label, description]) {
+          // React's beforeinput fallback in jsdom derives character input from keypress.
+          expect(fireEvent.keyPress(field, { key: 'b', charCode: 98, which: 98 })).toBe(true)
+          expect(fireEvent.paste(field)).toBe(true)
+          expect(fireEvent.drop(field)).toBe(true)
+        }
+        expect(fireEvent.keyPress(host, { key: 'b', charCode: 98, which: 98 })).toBe(false)
+        if (view === 'canonical') {
+          expect(fireEvent.paste(host)).toBe(false)
+          expect(fireEvent.drop(host)).toBe(false)
+        }
+      } finally {
+        geometry.mockRestore()
+      }
+    },
+  )
+
   it('redacts selected text from its context menu and restores that overlay from the text', () => {
     render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
     const word = document.querySelector('[data-unit-id="speech"]')!

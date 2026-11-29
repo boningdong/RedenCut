@@ -42,6 +42,7 @@ import { getWordOutputTime } from '../../utils/wordOutputTime'
 import { trackPresentationColor } from '../../themes/trackColors'
 import { CanonicalTranscriptPanel } from './CanonicalTranscriptPanel'
 import { TranscriptBookmarkDocument } from '../Bookmarks/TranscriptBookmarkDocument'
+import { preventTranscriptTextEdit } from './TranscriptInputBoundary'
 import { BookmarkButton } from '../Bookmarks/BookmarkButton'
 import { handleTranscriptBookmarkShortcut } from '../../actions/BookmarkActions'
 
@@ -484,7 +485,7 @@ function LegacyTranscriptPanel({
               suppressContentEditableWarning
               role="region"
               aria-label={t('transcript.title')}
-              onBeforeInput={(e) => e.preventDefault()}
+              onBeforeInput={preventTranscriptTextEdit}
               onKeyDown={handleKeyDown}
               style={{
                 flex: 1,

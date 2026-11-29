@@ -22,6 +22,7 @@ import type { TranscriptPanelProps } from './TranscriptPanel'
 import { TranscriptDialogue } from './TranscriptDialogue'
 import { CanonicalTranscriptUnit } from './CanonicalTranscriptUnit'
 import { TranscriptBookmarkDocument } from '../Bookmarks/TranscriptBookmarkDocument'
+import { preventTranscriptTextEdit } from './TranscriptInputBoundary'
 import { BookmarkButton } from '../Bookmarks/BookmarkButton'
 import { handleTranscriptBookmarkShortcut } from '../../actions/BookmarkActions'
 import type { PositionedBookmark } from '../../domain/TimelineBookmarks'
@@ -309,9 +310,9 @@ export function CanonicalTranscriptPanel({
                 role="region"
                 aria-label={t('transcript.title')}
                 data-testid="canonical-transcript"
-                onBeforeInput={(e) => e.preventDefault()}
-                onPaste={(e) => e.preventDefault()}
-                onDrop={(e) => e.preventDefault()}
+                onBeforeInput={preventTranscriptTextEdit}
+                onPaste={preventTranscriptTextEdit}
+                onDrop={preventTranscriptTextEdit}
                 onKeyDown={keyDown}
                 onContextMenu={contextMenu.open}
                 className="transcript-document"
