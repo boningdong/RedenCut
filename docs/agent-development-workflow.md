@@ -20,10 +20,8 @@ The coordinator creates a worktree using the workspace rules.
 The task directory is `<worktree>/.agent-workspace/<task-name>/`, the folder containing `contract.md`, `review-state.yaml`, and `history/` for that task.
 Initialize `review-state.yaml` there with the request and first actor.
 
-The coordinator starts separate subagent sessions named **Implementer** and **Reviewer** and gives each agent its role file, absolute worktree and task paths, and the original request or a link.
-If the launch tool has no name field, put the exact role name in its visible label or description, such as the `description` field of OpenCode's subagent tool.
-If the agent tool cannot load local files, the coordinator forwards the contents of the role file when bootstrapping the agents.
-Each role reads its instructions, this workflow, and existing task records on startup.
+The coordinator starts separate sessions visibly identified as **Implementer** and **Reviewer** and gives each agent its role instructions, the worktree and task paths, and the request.
+Each role follows this workflow and uses the existing task records.
 
 ### Two roles
 
@@ -63,24 +61,10 @@ The task stays in `requirements` until this handoff, and the implementer verifie
 
 ## Coordinate work through delivery
 
-The main session coordinates the Implementer and Reviewer from the approved requirements handoff, or from the start of the contract stage for a two-role fix, through final delivery.
-It monitors proposal, review, and implementation handoffs and routes the next action after each one.
+The main session monitors progress and keeps handoffs moving from the approved requirements handoff, or from contract drafting for a two-role fix, through the [final review gate](#fix-findings-and-finish) and delivery.
 
-Use the harness's handoff or session outcome notifications, including idle events, or its native wait when supported and allowed.
-In OpenCode, background subagent callbacks automatically re-enter the parent session when a worker goes idle.
-The coordinator can end the current turn to await a callback without marking the task complete or asking the user to resume it.
-Do not poll for worker status in OpenCode or use polling where the harness forbids it.
-
-On a handoff, session outcome, or recorded resume trigger, read `review-state.yaml` and the [numbered history](#write-the-numbered-history).
-If they disagree, use the numbered history to recover the current stage, next actor, and exact entry for the next action.
-Honor a deliberate pause, such as a requested user approval or a blocked prerequisite, until its recorded `wait_condition` or resume trigger is met.
-
-For a runnable next action, leave any queued or running dispatch in place, even if a notification is repeated.
-If the action has no active dispatch, send it to the recorded next actor.
-Resume that actor's worker session if it went idle unexpectedly and can be resumed.
-If the worker session is missing, ended, or cannot be resumed, recreate it under the same **Implementer** or **Reviewer** name or visible label, with the original role and task context, the relevant numbered entry links, and the next action.
-Handle these recoveries without user intervention.
-An idle session by itself does not establish completion; apply the [final review gate](#fix-findings-and-finish).
+If an agent goes idle unexpectedly or becomes unavailable, use the [task records](#resume-after-an-interruption) to identify what is still pending and resume or replace the agent without waiting for the user to notice.
+Preserve the role and task context, avoid duplicate work, and honor recorded pauses for decisions or prerequisites.
 
 ## Agree on the contract
 
@@ -248,10 +232,7 @@ Use one increasing sequence across all history file types.
     └── 005-implementation-review.md
 ```
 
-Save each numbered entry before updating `review-state.yaml`.
-The author reports the entry link and next action to the coordinator, including any deliberate pause or handoff already sent directly to the next actor.
-When the harness returns a background result to the coordinator, include that information in the worker's result.
-The coordinator routes the handoff if it has not already been dispatched.
+Save each numbered entry before updating `review-state.yaml`, and keep the coordinator informed of the handoff or the condition for resuming work.
 
 Preserve earlier entries and include the author, date, change or decision, exact entry answered, evidence links, and next actor or resume trigger in each new entry.
 
