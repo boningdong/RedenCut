@@ -1,5 +1,9 @@
 # RedenCut Architecture Standards
 
+## Design Principles
+
+- Prefer systematic solutions over special-case patches. Fix shared causes where they arise; add exceptions only when the behavior genuinely differs.
+
 ## Process Boundaries
 
 - Keep main-process code in [`src/main/`](../src/main/), preload code in [`src/preload/`](../src/preload/), cross-process contracts in [`src/shared/`](../src/shared/), and browser UI code in [`src/renderer/`](../src/renderer/).
