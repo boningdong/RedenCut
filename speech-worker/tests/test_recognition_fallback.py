@@ -52,6 +52,34 @@ class RecognitionFallbackTest(unittest.TestCase):
         self.assertEqual([(["1", "2"], .25, .75)], bounds(result))
         self.assertEqual("phrase", result[0]["granularity"])
 
+    def test_rejects_both_individually_valid_token_groups_that_run_backward(self):
+        units = [unit("先", 1), unit("后", 2)]
+        tokens = [evidence("先", 1.25, 1.5), evidence("后", .5, .75)]
+        self.assertEqual([], fallback(units, [], tokens, phrase=(0, 2)))
+
+    def test_rejects_conflicting_groups_without_discarding_ordered_neighbors(self):
+        units = [unit("前", 1), unit("甲", 2), unit("乙", 3), unit("后", 4), unit("续", 5)]
+        tokens = [
+            evidence("前", .1, .4), evidence("甲", 1.25, 1.5), evidence("乙", .5, .75),
+            evidence("后", 2, 2.5), evidence("续", 2.5, 3),
+        ]
+        self.assertEqual(
+            [(["1"], .1, .4), (["4"], 2, 2.5), (["5"], 2.5, 3)],
+            bounds(fallback(units, [], tokens)),
+        )
+
+    def test_uses_independently_anchored_bounds_after_discarding_conflicting_tokens(self):
+        units = [unit("前", 1), unit("甲", 2), unit("乙", 3), unit("后", 4), unit("续", 5)]
+        aligned = [timing(1, 0, .25), timing(4, 1.75, 2)]
+        tokens = [
+            {"text": "前"}, evidence("甲", 1.25, 1.5), evidence("乙", .5, .75),
+            {"text": "后"}, evidence("续", 2.1, 2.5),
+        ]
+        self.assertEqual(
+            [(["2", "3"], .25, 1.75), (["5"], 2.1, 2.5)],
+            bounds(fallback(units, aligned, tokens)),
+        )
+
     def test_mismatched_tokens_can_fall_back_to_a_coarse_middle_gap(self):
         units = [unit("我", 1), unit("就", 2), unit("走", 3)]
         aligned = [timing(1, 0, 1), timing(3, 2, 3)]

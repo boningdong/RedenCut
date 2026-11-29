@@ -51,6 +51,22 @@ def speech_runs(units, unavailable):
             yield list(group)
 
 
+def ordered_token_timings(timings):
+    """Reject both sides of a timing conflict; text order cannot identify which is right."""
+    conflicts = set()
+    next_start = math.inf
+    for timing in reversed(timings):
+        if timing["sourceEnd"] > next_start:
+            conflicts.add(timing["transcriptUnitIds"][0])
+        next_start = min(next_start, timing["sourceStart"])
+
+    previous_end = -math.inf
+    for timing in timings:
+        if previous_end <= timing["sourceStart"] and timing["transcriptUnitIds"][0] not in conflicts:
+            yield timing
+        previous_end = max(previous_end, timing["sourceEnd"])
+
+
 def adjacent_alignments(units, aligned_by_id):
     previous, following = {}, {}
     nearest = None
@@ -97,9 +113,8 @@ def resolve_window(units, recognition, segment, observations, aligned_by_id,
         for unit_id in observation["transcriptUnitIds"]
     }
     unavailable = set(aligned_by_id.keys() & {unit["id"] for unit in units})
-    timings = []
 
-    def accept(run, start, end, limit):
+    def bounded_timing(run, start, end, limit):
         ids = [unit["id"] for unit in run]
         if silence.intersection(ids):
             return
@@ -110,7 +125,6 @@ def resolve_window(units, recognition, segment, observations, aligned_by_id,
         if right is not None:
             end = min(end, right["sourceStart"])
         if (not valid_range(start, end) or overlaps_alignment(start, end)
-                or any(timing["sourceStart"] < end and start < timing["sourceEnd"] for timing in timings)
                 or not supported(start, end, audio, offset, limit)):
             return
         anchors = [unit_id for neighbor in (left, right) if neighbor is not None
@@ -118,20 +132,24 @@ def resolve_window(units, recognition, segment, observations, aligned_by_id,
         granularity = "phrase"
         if len(run) == 1:
             granularity = "character" if len(run[0]["text"]) == 1 else "word"
-        timings.append({
+        return {
             "transcriptUnitIds": ids,
             "sourceStart": start,
             "sourceEnd": end,
             "granularity": granularity,
             "timingOrigin": "whisper-fallback",
             **({"evidenceAnchorTextUnitIds": anchors} if anchors else {}),
-        })
-        unavailable.update(ids)
+        }
 
+    token_timings = []
     for group, start, end in token_groups(units, recognition.get("tokens", [])):
         runs = list(speech_runs(group, unavailable))
         if len(runs) == 1:
-            accept(runs[0], start, end, MAX_FALLBACK_DURATION)
+            timing = bounded_timing(runs[0], start, end, MAX_FALLBACK_DURATION)
+            if timing is not None:
+                token_timings.append(timing)
+    timings = list(ordered_token_timings(token_timings))
+    unavailable.update(unit_id for timing in timings for unit_id in timing["transcriptUnitIds"])
 
     speech = [unit["id"] for unit in units if unit["kind"] == "speech"]
     positions = {unit_id: index for index, unit_id in enumerate(speech)}
@@ -141,6 +159,16 @@ def resolve_window(units, recognition, segment, observations, aligned_by_id,
         right = aligned_by_id.get(speech[last + 1]) if last + 1 < len(speech) else None
         # Without token evidence, never infer a leading run or bridge other
         # unresolved speech in the residual phrase.
-        if left is not None and (right is not None or last == len(speech) - 1):
-            accept(run, left["sourceEnd"], right["sourceStart"] if right else phrase_end, MAX_ANCHOR_GAP)
-    return timings
+        if left is None or (right is None and last != len(speech) - 1):
+            continue
+        timing = bounded_timing(
+            run, left["sourceEnd"], right["sourceStart"] if right else phrase_end, MAX_ANCHOR_GAP
+        )
+        if timing is not None and all(
+            other["sourceEnd"] <= timing["sourceStart"]
+            if positions[other["transcriptUnitIds"][0]] < first
+            else timing["sourceEnd"] <= other["sourceStart"]
+            for other in timings
+        ):
+            timings.append(timing)
+    return sorted(timings, key=lambda timing: positions[timing["transcriptUnitIds"][0]])
