@@ -74,8 +74,8 @@ export interface ITranscriber {
 
   /**
    * Transcribes the given audio file.
-   * Returns ordered verbatim text evidence. Timing evidence is diagnostic input,
-   * not canonical alignment and must never be exposed as editable boundaries.
+   * Returns ordered verbatim text and source timing evidence. Only the worker
+   * may turn bounded, audio-checked evidence into editable intervals.
    * May take minutes for long files — callers should show a progress indicator.
    */
   transcribe(

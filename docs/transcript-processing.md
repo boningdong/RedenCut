@@ -30,6 +30,15 @@ Switching display clears native and editor selections, preserving audio edits an
 The dialog traps focus and handles Escape; its keyboard events do not reach timeline shortcuts.
 Model inventory and preparation belong to the [speech resource contract](speech-models-and-dependencies.md); analysis consumes installed resources without downloading models.
 
+## First-pass timing fallback
+
+The speech worker preserves accepted alignment and tries Whisper token timing for remaining speech.
+Where only phrase timing is available, a middle gap needs aligned bounds on both sides, and a trailing gap needs an aligned start and the original phrase end.
+Candidates must fit the source audio, pass the audio-evidence check, and stay clear of unrelated timed speech.
+An indivisible span keeps one approximate acoustic range; selecting part of it still asks before redacting the additional words.
+Speech without usable timing stays selectable and copyable; use the waveform for audio edits.
+Existing analysis remains readable, and reanalyzing the text can add timing that wasn't previously saved.
+
 ## Verification Scope
 
 Unit tests cover task planning, phase sequencing, missing prerequisites, partial failure, rerun and selection targets.

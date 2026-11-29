@@ -6,6 +6,16 @@ class ProtocolError(ValueError):
     pass
 
 
+def parse_timing_bounds(item, *, allow_empty):
+    for key in ("sourceStart", "sourceEnd"):
+        if key in item and (type(item[key]) not in (int, float)
+                or not math.isfinite(item[key]) or item[key] < 0):
+            raise ProtocolError("invalid recognition timing")
+    start, end = item.get("sourceStart"), item.get("sourceEnd")
+    if start is not None and end is not None and (start > end or (start == end and not allow_empty)):
+        raise ProtocolError("invalid recognition range")
+
+
 def parse_request(value: Any) -> Dict[str, Any]:
     if not isinstance(value, dict):
         raise ProtocolError("request must be an object")
@@ -38,16 +48,18 @@ def parse_request(value: Any) -> Dict[str, Any]:
             raise ProtocolError("alignmentSegments must be an array")
         for segment in value["alignmentSegments"]:
             if (not isinstance(segment, dict) or "text" not in segment
-                    or set(segment) - {"text", "sourceStart", "sourceEnd"}
+                    or set(segment) - {"text", "sourceStart", "sourceEnd", "tokens"}
                     or not isinstance(segment["text"], str)):
                 raise ProtocolError("invalid alignment segment")
-            for key in ("sourceStart", "sourceEnd"):
-                if key in segment and (type(segment[key]) not in (int, float)
-                        or not math.isfinite(segment[key]) or segment[key] < 0):
-                    raise ProtocolError("invalid alignment segment timing")
-            if ("sourceStart" in segment and "sourceEnd" in segment
-                    and segment["sourceStart"] > segment["sourceEnd"]):
-                raise ProtocolError("invalid alignment segment range")
+            parse_timing_bounds(segment, allow_empty=True)
+            tokens = segment.get("tokens", [])
+            if not isinstance(tokens, list):
+                raise ProtocolError("recognition tokens must be an array")
+            for token in tokens:
+                if (not isinstance(token, dict) or not isinstance(token.get("text"), str)
+                        or set(token) - {"text", "sourceStart", "sourceEnd"}):
+                    raise ProtocolError("invalid recognition token")
+                parse_timing_bounds(token, allow_empty=False)
     if not isinstance(value["models"], dict) or (set(value["models"]) - {"diarization"} != (set() if phase == "diarization" else {"alignment"})):
         raise ProtocolError("invalid model selection")
     if not isinstance(value["config"], dict) or (set(value["config"]) - {"speakerRecognitionEnabled"} != {"device"}):

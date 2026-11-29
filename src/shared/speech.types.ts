@@ -74,6 +74,7 @@ export const AlignmentTimingOriginSchema = z.enum([
   'local-realigned',
   'anchor-inferred',
   'group-fallback',
+  'whisper-fallback',
 ])
 
 // Candidate bounds and scores are diagnostics, including rejected ranges and scores.

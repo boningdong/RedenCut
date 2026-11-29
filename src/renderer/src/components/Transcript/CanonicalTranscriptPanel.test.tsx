@@ -711,7 +711,7 @@ describe('canonical transcript editability', () => {
     expect(punctuation.dataset.acousticEditable).toBe('false')
     expect(punctuation.style.textDecoration).not.toBe('line-through')
     expect(unaligned.dataset.acousticEditable).toBe('false')
-    expect(unaligned.title).toContain('could not be aligned')
+    expect(unaligned.title).toContain('Use the waveform')
     expect(screen.queryByRole('button', { name: 'Sync to playhead' })).toBeNull()
   })
 
@@ -1173,7 +1173,43 @@ describe('canonical transcript editability', () => {
       end: 9,
     })
   })
-  it('confirms exact grouped text and limits a partial acoustic edit to its selected occurrence', () => {
+  it('seeks and redacts a single fallback directly, with undo and no confirmation', () => {
+    const analysis = useTranscriptStore.getState().analyses[0]
+    const [acoustic] = analysis.alignment.acousticEditUnits
+    act(() =>
+      useTranscriptStore.getState().loadAnalyses([
+        {
+          ...analysis,
+          alignment: {
+            ...analysis.alignment,
+            acousticEditUnits: [{ ...acoustic, timingOrigin: 'whisper-fallback' }],
+          },
+        },
+      ]),
+    )
+    const seekTo = vi.fn()
+    setAudioPlayerInstance({ seekTo } as never)
+    render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
+    const element = screen.getByText('觉')
+    expect(element.title).toContain('Approximate audio range')
+    window.getSelection()!.removeAllRanges()
+    fireEvent.click(element)
+    expect(seekTo).toHaveBeenCalledWith(0.5)
+
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    window.getSelection()!.addRange(range)
+    fireEvent.keyDown(screen.getByTestId('canonical-transcript'), { key: 'Delete', code: 'Delete' })
+    expect(screen.queryByRole('button', { name: 'Confirm redaction' })).toBeNull()
+    expect(useTimelineStore.getState().tracks[0].clips[0].redactions).toMatchObject([
+      { sourceStart: 0.5, sourceEnd: 1 },
+    ])
+    void act(() => useTimelineStore.getState().undo())
+    expect(useTimelineStore.getState().tracks[0].clips[0].redactions).toBeUndefined()
+    setAudioPlayerInstance(null)
+  })
+
+  it('confirms grouped fallback text and limits a partial acoustic edit to its selected occurrence', () => {
     const track = useTimelineStore.getState().tracks[0]
     const chosen = { ...track.clips[0], sourceStart: 0.75, muted: false }
     const duplicate = { ...chosen, id: 'duplicate' }
@@ -1200,6 +1236,7 @@ describe('canonical transcript editability', () => {
               ...analysis.alignment.acousticEditUnits[0],
               transcriptUnitIds: ['speech' as never, 'second' as never],
               granularity: 'word',
+              timingOrigin: 'whisper-fallback',
             },
           ],
         },

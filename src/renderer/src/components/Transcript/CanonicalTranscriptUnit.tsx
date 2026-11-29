@@ -63,7 +63,8 @@ export const CanonicalTranscriptUnit = memo(function CanonicalTranscriptUnit({
                       u.partial
                         ? 'transcript.partialUnitHint'
                         : u.timingOrigin === 'anchor-inferred' ||
-                            u.timingOrigin === 'group-fallback'
+                            u.timingOrigin === 'group-fallback' ||
+                            u.timingOrigin === 'whisper-fallback'
                           ? 'transcript.estimatedUnitHint'
                           : (u.acousticUnitSize ?? 1) > 1
                             ? 'transcript.groupedUnitHint'

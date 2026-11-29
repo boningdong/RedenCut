@@ -515,7 +515,7 @@ export const simplifiedChineseResources = {
     allSpeakersHidden: '所有说话人均已隐藏',
     reviewHint: '部分文本没有经过验证的音频时间信息。请复核或重新分析后再编辑音频。',
     needsReview: '需要复核',
-    unverifiedHint: '时间信息尚未验证。请重新分析此音源后再通过文本定位或删减音频。',
+    unverifiedHint: '时间信息尚未验证。请重新分析此音源，或在波形中编辑音频。',
 
     batchStopped: '分析已取消，已生成的文本会保留。',
     batchSource: '{{phase}} · {{index}} / {{count}} · {{name}}',
@@ -539,7 +539,7 @@ export const simplifiedChineseResources = {
     partial: '部分',
     partialHint: '片段边界截断了此声学单元；文字作为保留音频的上下文显示',
     punctuationHint: '标点符号没有音频范围',
-    unalignedHint: '语音无法对齐，无法编辑',
+    unalignedHint: '这段语音没有可用的时间信息。请在波形中编辑音频。',
     uncertainHint: '说话人不确定 · 无法分离同一轨道的语音',
     emptyTimeline: '当前时间线中没有转写。',
     statusLabel: '转录状态',
@@ -586,7 +586,7 @@ export const simplifiedChineseResources = {
     expandedRedaction: '删减“{{requested}}”需要包含“{{resolved}}”，以保留声学边界。',
     scopeConflict:
       '所选文本未覆盖同一轨道上的连续音频范围。请包含中间的文本（包括隐藏的说话人），或选择较小的范围。',
-    unalignedSelection: '所选内容包含无法可靠对齐的语音，无法删减。',
+    unalignedSelection: '所选内容没有可用的音频边界。请在波形中删减音频。',
     punctuationSelection: '标点符号没有对应音频，无法单独删减。',
     hiddenSpeaker: '所选说话人已隐藏。请显示其文字后重新选择。',
     changedClip: '所选片段已更改。请重新选择当前文字。',
