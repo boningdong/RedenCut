@@ -19,6 +19,36 @@ interface BookmarkLayout {
   inline?: { left: number; top: number }
 }
 
+function revealBookmarkSelection(
+  scroll: HTMLDivElement,
+  note: HTMLButtonElement,
+  marker: HTMLButtonElement | null,
+) {
+  const viewportTop = scroll.getBoundingClientRect().top + scroll.clientTop
+  const viewportHeight = scroll.clientHeight
+  if (!viewportHeight) return
+
+  const card = note.getBoundingClientRect()
+  const inline = marker?.getBoundingClientRect()
+  const top = Math.min(card.top, inline?.top ?? card.top)
+  const bottom = Math.max(card.bottom, inline?.bottom ?? card.bottom)
+  let target = { top, bottom }
+  if (bottom - top > viewportHeight) {
+    // A long description can extend below the viewport. Keep its title and inline marker
+    // together when possible, otherwise prioritize the card's title.
+    const titleBottom = note.querySelector('strong')?.getBoundingClientRect().bottom ?? card.top
+    const headingBottom = Math.max(titleBottom, inline?.bottom ?? card.top)
+    target =
+      headingBottom - top <= viewportHeight
+        ? { top, bottom: headingBottom }
+        : { top: card.top, bottom: titleBottom }
+  }
+
+  if (target.top < viewportTop) scroll.scrollTop += target.top - viewportTop
+  else if (target.bottom > viewportTop + viewportHeight)
+    scroll.scrollTop += target.bottom - viewportTop - viewportHeight
+}
+
 function TranscriptBookmarkLayer({
   bookmarks,
   speech,
@@ -33,9 +63,16 @@ function TranscriptBookmarkLayer({
   const { t } = useTranslation()
   const selected = useTimelineStore((state) => state.selectedBookmarkId)
   const gutter = useRef<HTMLElement>(null)
-  const [layout, setLayout] = useState<{ notes: BookmarkLayout[]; bottom: number }>({
+  const inlineLayer = useRef<HTMLDivElement>(null)
+  const revealed = useRef<string | null>(null)
+  const [layout, setLayout] = useState<{
+    notes: BookmarkLayout[]
+    bottom: number
+    selectedId: string | null
+  }>({
     notes: [],
     bottom: 0,
+    selectedId: null,
   })
   useLayoutEffect(() => {
     const content = documentRef.current
@@ -106,7 +143,7 @@ function TranscriptBookmarkLayer({
         cursor = top + (byId.get(bookmark.id) ?? 30) + 6
         return { id: bookmark.id, top, inline }
       })
-      const next = { notes, bottom: cursor + 6 }
+      const next = { notes, bottom: cursor + 6, selectedId: selected }
       setLayout((current) => (timelineValuesEqual(current, next) ? current : next))
     }
     measure()
@@ -117,10 +154,27 @@ function TranscriptBookmarkLayer({
     return () => observer?.disconnect()
   }, [bookmarks, speech, selected, elements, documentRef])
 
+  useLayoutEffect(() => {
+    if (!selected) {
+      revealed.current = null
+      return
+    }
+    // Measure the committed positions, after collapsing the previous note.
+    if (layout.selectedId !== selected || revealed.current === selected) return
+    const rail = gutter.current
+    const scroll = rail?.closest<HTMLDivElement>('.bookmark-transcript-scroll')
+    const selectedButton = 'button[aria-pressed="true"]'
+    const note = rail?.querySelector<HTMLButtonElement>(selectedButton)
+    if (!scroll || !note) return
+    const marker = inlineLayer.current?.querySelector<HTMLButtonElement>(selectedButton) ?? null
+    revealBookmarkSelection(scroll, note, marker)
+    revealed.current = selected
+  }, [layout, selected])
+
   const positions = new Map(layout.notes.map((note) => [note.id, note]))
   return (
     <>
-      <div className="bookmark-inline-layer">
+      <div className="bookmark-inline-layer" ref={inlineLayer}>
         {bookmarks.map((bookmark) => {
           const inline = positions.get(bookmark.id)?.inline
           return (
