@@ -76,6 +76,17 @@ class ProtocolTest(unittest.TestCase):
             with self.assertRaises(ProtocolError):
                 parse_request(candidate)
 
+    def test_accepts_optional_recognition_token_evidence(self):
+        candidate = request()
+        tokens = [{"text": "hel", "sourceStart": 0, "sourceEnd": 0.4}, {"text": "lo"}]
+        candidate["alignmentSegments"] = [{"text": "hello", "tokens": tokens}]
+        self.assertEqual(candidate, parse_request(candidate))
+        for start, end in [(1, 1), (2, 1), (-1, 2), (0, float("inf")), (True, 2)]:
+            with self.subTest(start=start, end=end):
+                tokens[0].update(sourceStart=start, sourceEnd=end)
+                with self.assertRaises(ProtocolError):
+                    parse_request(candidate)
+
     def test_alignment_progress_and_library_output_keep_jsonl_clean(self):
         output = io.StringIO()
         def alignment(request, on_progress):

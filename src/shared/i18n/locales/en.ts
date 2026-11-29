@@ -520,7 +520,7 @@ export const englishResources = {
       'Some text has no verified audio timing. Review or re-analyze before editing audio.',
     needsReview: 'Needs review',
     unverifiedHint:
-      'Timing has not been verified. Re-analyze this source before seeking or redacting from text.',
+      'Timing has not been verified. Re-analyze this source to try again, or use the waveform to edit audio.',
 
     batchStopped: 'Analysis cancelled. Published text is retained.',
     batchSource: '{{phase}} · {{index}} of {{count}} · {{name}}',
@@ -546,7 +546,7 @@ export const englishResources = {
     partialHint:
       'Clip boundary cuts this acoustic unit; text is shown as context for the retained audio',
     punctuationHint: 'Punctuation has no audio range',
-    unalignedHint: 'Speech could not be aligned and cannot be edited',
+    unalignedHint: 'No usable timing for this speech. Use the waveform to edit audio.',
     uncertainHint: 'Speaker uncertain · same-track separation unavailable',
     emptyTimeline: 'No transcript in the current timeline.',
     statusLabel: 'Transcription status',
@@ -598,7 +598,7 @@ export const englishResources = {
     scopeConflict:
       'The selected text does not cover a continuous audio range on one track. Include intervening text, including hidden speakers, or select a smaller range.',
     unalignedSelection:
-      'This selection includes speech that cannot be aligned reliably and cannot be redacted.',
+      'This selection has no usable audio boundary. Use the waveform to redact audio.',
     punctuationSelection:
       'Punctuation has no corresponding audio and cannot be redacted on its own.',
     hiddenSpeaker: 'The selected speaker is hidden. Show their text and select it again.',

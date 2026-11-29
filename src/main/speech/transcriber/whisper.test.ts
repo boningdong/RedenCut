@@ -327,12 +327,14 @@ describe('WhisperTranscriber cancellation', () => {
             timestamps: { from: '00:00:00,750', to: '00:00:01,180' },
             offsets: { from: 750, to: 1180 },
             tokens: [
+              { id: 50258, text: '[_BEG_]' },
               {
                 id: 1,
                 text: ' 觉得',
                 p: 0.91,
                 timestamps: { from: '00:00:00,750', to: '00:00:01,180' },
               },
+              { id: 50375, text: '[_TT_118]' },
             ],
           },
         ],
@@ -341,6 +343,7 @@ describe('WhisperTranscriber cancellation', () => {
     )
     const controller = new AbortController()
     const { whisper, transcription } = await advanceToWhisper(controller.signal)
+    expect(mocks.spawn.mock.lastCall?.[1]).toContain('--output-json-full')
     whisper.emit('close', 0)
 
     await expect(transcription).resolves.toMatchObject({
@@ -357,6 +360,41 @@ describe('WhisperTranscriber cancellation', () => {
       ],
       provenance: { engineId: 'whisper.cpp', modelId: 'ggml-base.bin' },
     })
+  })
+
+  it('keeps text from untimed, malformed, empty, and reversed token ranges', async () => {
+    const from = '00:00:01,000'
+    const to = '00:00:01,500'
+    mocks.readFile.mockResolvedValueOnce(
+      JSON.stringify({
+        transcription: [
+          {
+            text: 'abccdd',
+            timestamps: { from, to },
+            tokens: [
+              { text: 'a' },
+              { text: 'b', timestamps: { from, to: 'broken' } },
+              { text: 'c', timestamps: { from, to: from } },
+              { text: 'c', timestamps: { from: to, to: from } },
+              { text: 'd', timestamps: { from: '00:00:01,250', to } },
+              { text: 'd', timestamps: { from: '00:00:60,000', to } },
+            ],
+          },
+        ],
+      }),
+    )
+    const { whisper, transcription } = await advanceToWhisper(new AbortController().signal)
+    whisper.emit('close', 0)
+    const result = await transcription
+    expect(result.text).toBe('abccdd')
+    expect(result.evidence[0].tokens).toEqual([
+      { text: 'a' },
+      { text: 'b' },
+      { text: 'c' },
+      { text: 'c' },
+      { text: 'd', sourceStart: 1.25, sourceEnd: 1.5 },
+      { text: 'd' },
+    ])
   })
   it('keeps credentials out of both native speech subprocesses', async () => {
     vi.stubEnv('HF_TOKEN', 'private-token')

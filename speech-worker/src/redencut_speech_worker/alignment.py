@@ -10,6 +10,7 @@ from .alignment_quality import validate_audio_evidence
 from .alignment_recovery import resolve_alignment, retry_local_alignment
 from .alignment_segments import partition_units, prepare_segments
 from .failures import AlignmentFailure, WorkerFailureCode
+from .recognition_fallback import resolve_recognition_fallback
 
 
 def _normalized(text: str) -> str:
@@ -195,7 +196,8 @@ def align(request: Dict[str, Any], on_progress: Optional[Callable[[float], None]
     )
     normalized = {"units": [], "unalignedTranscriptUnitIds": [], "observations": [], "recoveryVersion": 1}
     results = iter(aligned.get("segments", []))
-    for group in groups:
+    fallback_windows = []
+    for group, recognition in zip(groups, segments or [{}]):
         if not group:
             continue
         segment = next(results, {})
@@ -210,6 +212,19 @@ def align(request: Dict[str, Any], on_progress: Optional[Callable[[float], None]
             if any(unit["id"] in timing["transcriptUnitIds"] and timing["timingOrigin"] == "local-realigned" for timing in part["units"]))
         normalized["units"].extend(part["units"])
         normalized["unalignedTranscriptUnitIds"].extend(part["unalignedTranscriptUnitIds"])
+        if part["unalignedTranscriptUnitIds"] and recognition:
+            fallback_windows.append((group, recognition, segment, part["observations"]))
+    if fallback_windows:
+        fallback = resolve_recognition_fallback(
+            request["transcriptUnits"], fallback_windows, normalized["units"]
+        )
+        recovered_ids = {unit_id for unit in fallback for unit_id in unit["transcriptUnitIds"]}
+        order = {unit["id"]: index for index, unit in enumerate(request["transcriptUnits"])}
+        normalized["units"].extend(fallback)
+        normalized["units"].sort(key=lambda unit: order[unit["transcriptUnitIds"][0]])
+        normalized["unalignedTranscriptUnitIds"] = [
+            unit_id for unit_id in normalized["unalignedTranscriptUnitIds"] if unit_id not in recovered_ids
+        ]
     normalized["validation"] = {"version": 1, "method": "audio-evidence"}
     normalized["provenance"] = {
         "engineId": "whisperx", "engineVersion": "3.8.6",
@@ -219,7 +234,7 @@ def align(request: Dict[str, Any], on_progress: Optional[Callable[[float], None]
         "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
     normalized["recoveryProvenance"] = {
-        "algorithmId": "bounded-alignment-recovery", "algorithmVersion": "1",
+        "algorithmId": "bounded-alignment-recovery", "algorithmVersion": "2",
         "configHash": normalized["provenance"]["configHash"], "artifactSchemaVersion": 1,
         "createdAt": normalized["provenance"]["createdAt"],
     }

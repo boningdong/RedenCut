@@ -57,7 +57,7 @@ it.each(['pending', 'completed', 'skipped-disabled'] as const)(
                     sourceStart: index,
                     sourceEnd: index + 0.8,
                     granularity: 'word',
-                    timingOrigin: index ? 'anchor-inferred' : 'aligned',
+                    timingOrigin: index ? 'whisper-fallback' : 'aligned',
                     ...(index ? { evidenceAnchorTextUnitIds: [ids[0]] } : {}),
                   })),
                   unalignedTranscriptUnitIds: [],
@@ -128,7 +128,7 @@ it.each(['pending', 'completed', 'skipped-disabled'] as const)(
           { reason: 'accepted' },
           { candidateStart: -1, candidateEnd: -2, reason: 'invalid-bounds' },
         ],
-        acousticEditUnits: [{ timingOrigin: 'aligned' }, { timingOrigin: 'anchor-inferred' }],
+        acousticEditUnits: [{ timingOrigin: 'aligned' }, { timingOrigin: 'whisper-fallback' }],
       })
       const store = new SpeechArtifactStore(root)
       const prepared = store.prepare(artifact)

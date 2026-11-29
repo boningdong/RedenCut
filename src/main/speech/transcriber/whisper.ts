@@ -19,10 +19,13 @@ import type {
 
 // ── Timestamp parsing ─────────────────────────────────────────────────────────
 // Whisper outputs timestamps in "HH:MM:SS,mmm" format.
-function parseTimestamp(ts: string): number {
-  const [hms, ms] = ts.split(',')
-  const [h, m, s] = hms.split(':').map(Number)
-  return h * 3600 + m * 60 + s + parseInt(ms || '0') / 1000
+function parseTimestamp(timestamp: string | undefined): number | undefined {
+  if (typeof timestamp !== 'string') return undefined
+  const parts = timestamp.match(/^(\d{2,}):([0-5]\d):([0-5]\d),(\d{3})$/u)
+  if (!parts) return undefined
+  const [, hours, minutes, seconds, milliseconds] = parts.map(Number)
+  const time = hours * 3600 + minutes * 60 + seconds + milliseconds / 1000
+  return Number.isFinite(time) ? time : undefined
 }
 
 // ── Whisper JSON types ────────────────────────────────────────────────────────
@@ -44,6 +47,21 @@ interface WhisperSegment {
 interface WhisperJson {
   transcription: WhisperSegment[]
   result?: { language?: string }
+}
+
+const controlToken =
+  /^\[_(?:(?:BEG|EOT|SOT|TRANSLATE|TRANSCRIBE|SOLM|PREV|NOSP|NOT)_|TT_\d+|LANG_[a-z]+)\]$/u
+
+function tokenEvidence(token: WhisperToken) {
+  const sourceStart = parseTimestamp(token.timestamps?.from)
+  const sourceEnd = parseTimestamp(token.timestamps?.to)
+  return {
+    text: token.text,
+    ...(sourceStart !== undefined && sourceEnd !== undefined && sourceStart < sourceEnd
+      ? { sourceStart, sourceEnd }
+      : {}),
+    confidence: token.p,
+  }
 }
 
 // ── Leading silence detection ─────────────────────────────────────────────────
@@ -204,7 +222,7 @@ export class WhisperTranscriber implements ITranscriber {
         model,
         '-f',
         audioFilePath,
-        '--output-json',
+        '--output-json-full',
         '-of',
         outputPrefix,
         '--print-progress', // whisper-cli prints progress lines to stderr
@@ -279,12 +297,9 @@ export class WhisperTranscriber implements ITranscriber {
           text: segment.text,
           sourceStart: parseTimestamp(segment.timestamps.from),
           sourceEnd: parseTimestamp(segment.timestamps.to),
-          tokens: segment.tokens?.map((token) => ({
-            text: token.text,
-            sourceStart: token.timestamps?.from ? parseTimestamp(token.timestamps.from) : undefined,
-            sourceEnd: token.timestamps?.to ? parseTimestamp(token.timestamps.to) : undefined,
-            confidence: token.p,
-          })),
+          tokens: segment.tokens
+            ?.filter((token) => !controlToken.test(token.text))
+            .map(tokenEvidence),
         })),
         provenance: {
           engineId: 'whisper.cpp',

@@ -23,7 +23,17 @@ describe('SpeechAnalysisCoordinator', () => {
         text: '觉得。',
         detectedLanguage: 'zh',
         verbatimCapability: 'best-effort-verbatim' as const,
-        evidence: [{ text: '觉得。', sourceStart: 0.7, sourceEnd: 1.3 }],
+        evidence: [
+          {
+            text: '觉得。',
+            sourceStart: 0.7,
+            sourceEnd: 1.3,
+            tokens: [
+              { text: '觉得', sourceStart: 0.75, sourceEnd: 1.18, confidence: 0.8 },
+              { text: '。' },
+            ],
+          },
+        ],
         provenance: engine,
       })),
     }
@@ -74,7 +84,14 @@ describe('SpeechAnalysisCoordinator', () => {
     )
 
     expect(worker.run.mock.calls[0][0]).toMatchObject({
-      alignmentSegments: [{ text: '觉得。', sourceStart: 0.7, sourceEnd: 1.3 }],
+      alignmentSegments: [
+        {
+          text: '觉得。',
+          sourceStart: 0.7,
+          sourceEnd: 1.3,
+          tokens: [{ text: '觉得', sourceStart: 0.75, sourceEnd: 1.18 }, { text: '。' }],
+        },
+      ],
     })
     expect(stages).toEqual([
       'transcribing',

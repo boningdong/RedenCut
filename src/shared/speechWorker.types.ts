@@ -15,7 +15,7 @@ export const SpeechWorkerRequestSchema = z
     phase: z.enum(['alignment', 'diarization']).optional(),
     language: z.string().min(1).optional(),
     transcriptUnits: z.array(TranscriptUnitSchema).optional(),
-    // Recognition timing bounds the acoustic search; it is never an edit boundary.
+    // The worker may build validated fallback intervals from recognition evidence.
     alignmentSegments: z
       .array(
         z
@@ -23,6 +23,24 @@ export const SpeechWorkerRequestSchema = z
             text: z.string(),
             sourceStart: z.number().finite().nonnegative().optional(),
             sourceEnd: z.number().finite().nonnegative().optional(),
+            tokens: z
+              .array(
+                z
+                  .object({
+                    text: z.string(),
+                    sourceStart: z.number().finite().nonnegative().optional(),
+                    sourceEnd: z.number().finite().nonnegative().optional(),
+                  })
+                  .strict()
+                  .refine(
+                    (token) =>
+                      token.sourceStart === undefined ||
+                      token.sourceEnd === undefined ||
+                      token.sourceStart < token.sourceEnd,
+                    'Invalid recognition token range',
+                  ),
+              )
+              .optional(),
           })
           .strict()
           .refine(

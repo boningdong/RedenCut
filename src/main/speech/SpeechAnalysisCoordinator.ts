@@ -143,11 +143,22 @@ export class SpeechAnalysisCoordinator {
         audioPath: input.audioPath,
         language,
         transcriptUnits: transcript.units,
-        alignmentSegments: transcription.evidence.map(({ text, sourceStart, sourceEnd }) => ({
-          text,
-          sourceStart,
-          sourceEnd,
-        })),
+        alignmentSegments: transcription.evidence.map(
+          ({ text, sourceStart, sourceEnd, tokens }) => ({
+            text,
+            sourceStart,
+            sourceEnd,
+            ...(tokens?.length
+              ? {
+                  tokens: tokens.map(({ text, sourceStart, sourceEnd }) => ({
+                    text,
+                    sourceStart,
+                    sourceEnd,
+                  })),
+                }
+              : {}),
+          }),
+        ),
         models: {
           alignment:
             input.alignmentModel === 'auto'

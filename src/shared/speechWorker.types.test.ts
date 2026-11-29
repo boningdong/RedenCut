@@ -21,6 +21,20 @@ describe('speech worker protocol', () => {
     expect(() => SpeechWorkerRequestSchema.parse({ ...request, protocolVersion: 2 })).toThrow()
   })
 
+  it('round-trips optional token evidence without accepting invalid timed tokens', () => {
+    const tokens = [{ text: '觉', sourceStart: 0, sourceEnd: 0.4 }, { text: '。' }]
+    const withTokens = (evidence: typeof tokens) => ({
+      ...request,
+      alignmentSegments: [{ text: '觉。', sourceStart: 0, sourceEnd: 1, tokens: evidence }],
+    })
+    expect(SpeechWorkerRequestSchema.parse(withTokens(tokens))).toEqual(withTokens(tokens))
+    expect(
+      SpeechWorkerRequestSchema.safeParse(
+        withTokens([{ text: '觉', sourceStart: 0.4, sourceEnd: 0.4 }]),
+      ).success,
+    ).toBe(false)
+  })
+
   it('accepts correlated lifecycle messages and rejects malformed terminal results', () => {
     expect(
       SpeechWorkerResponseSchema.parse({ protocolVersion: 1, type: 'ready', jobId: 'job-1' }),

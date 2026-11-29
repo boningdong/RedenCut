@@ -144,7 +144,7 @@ class AdapterRecoveryTest(unittest.TestCase):
         self.assertEqual('missing-timing', result['observations'][1]['reason'])
         self.assertEqual('group-fallback', result['units'][1]['timingOrigin'])
         self.assertEqual((0.2, 1), (result['units'][1]['sourceStart'], result['units'][1]['sourceEnd']))
-        self.assertEqual('1', result['recoveryProvenance']['algorithmVersion'])
+        self.assertEqual('2', result['recoveryProvenance']['algorithmVersion'])
         self.assertEqual(['1'], long_result['unalignedTranscriptUnitIds'])
 
     def test_public_normalizer_classifies_raw_invalid_score(self):
