@@ -3,6 +3,8 @@ import type { PositionedBookmark } from '../../domain/TimelineBookmarks'
 import { useBookmarks } from '../../hooks/UseBookmarks'
 import { useTranslation } from '../../i18n/useTranslation'
 import { useTimelineStore } from '../../stores/TimelineStore'
+import { Button } from '../ui/Button'
+import { Icon } from '../ui/Icon'
 import { BookmarkButton, BookmarkGlyph, bookmarkTimeLabel } from './BookmarkButton'
 import { BookmarkPopover } from './BookmarkPopover'
 import './Bookmarks.css'
@@ -12,20 +14,49 @@ function BookmarkList({
   label,
   anchor,
   onClose,
+  canRemove = false,
 }: {
   items: PositionedBookmark[]
   label: string
   anchor: React.RefObject<HTMLButtonElement | null>
   onClose(): void
+  canRemove?: boolean
 }) {
   const { t } = useTranslation()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   return (
     <BookmarkPopover anchor={anchor} label={label} onClose={onClose} keepOpenForBookmarkMenus>
-      <h2>{label}</h2>
-      <div className="bookmark-list">
-        {items.map((bookmark) => (
-          <BookmarkButton key={bookmark.id} bookmark={bookmark} surface="list" />
-        ))}
+      <h2 ref={heading} tabIndex={-1}>
+        {label}
+      </h2>
+      <div className="bookmark-list" ref={list}>
+        {items.map((bookmark, index) => {
+          const entry = <BookmarkButton key={bookmark.id} bookmark={bookmark} surface="list" />
+          if (!canRemove) return entry
+          const remove = t('bookmarks.removeNamed', {
+            label: bookmark.label || t('bookmarks.untitled'),
+          })
+          return (
+            <div key={bookmark.id} className="bookmark-manager-row">
+              {entry}
+              <button
+                className="bookmark-remove"
+                type="button"
+                aria-label={remove}
+                title={remove}
+                onClick={() => {
+                  const buttons =
+                    list.current?.querySelectorAll<HTMLButtonElement>('.bookmark-remove')
+                  if (useTimelineStore.getState().changeBookmark(bookmark.id, null))
+                    (buttons?.[index + 1] ?? buttons?.[index - 1] ?? heading.current)?.focus()
+                }}
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+          )
+        })}
         {!items.length && <p>{t('bookmarks.empty')}</p>}
       </div>
     </BookmarkPopover>
@@ -48,9 +79,10 @@ function BookmarkManagerTrigger() {
   }, [])
   return (
     <>
-      <button
+      <Button
         ref={anchor}
-        className="button transport-bookmarks"
+        size="sm"
+        className="transport-bookmarks"
         type="button"
         aria-label={t('bookmarks.title')}
         title={t('bookmarks.title')}
@@ -58,14 +90,15 @@ function BookmarkManagerTrigger() {
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <BookmarkGlyph />
-      </button>
+        <Icon name="bookmark" size={18} />
+      </Button>
       {open && (
         <BookmarkList
           items={items}
-          label={t('bookmarks.projectTitle')}
+          label={t('bookmarks.title')}
           anchor={anchor}
           onClose={close}
+          canRemove
         />
       )}
     </>

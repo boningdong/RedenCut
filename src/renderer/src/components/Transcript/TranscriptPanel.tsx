@@ -42,6 +42,8 @@ import { getWordOutputTime } from '../../utils/wordOutputTime'
 import { trackPresentationColor } from '../../themes/trackColors'
 import { CanonicalTranscriptPanel } from './CanonicalTranscriptPanel'
 import { TranscriptBookmarkDocument } from '../Bookmarks/TranscriptBookmarkDocument'
+import { BookmarkButton } from '../Bookmarks/BookmarkButton'
+import { handleTranscriptBookmarkShortcut } from '../../actions/BookmarkActions'
 
 export interface TranscriptPanelProps {
   onSaveSpeakerIdentities?: (
@@ -260,9 +262,17 @@ function LegacyTranscriptPanel({
 
   // ── Keyboard handler on the contentEditable container ────────────────────
   const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      const target = e.target as HTMLElement
+      if (
+        e.nativeEvent.isComposing ||
+        target.closest('button, input, select, textarea') ||
+        target.closest('[contenteditable]') !== e.currentTarget
+      )
+        return
       // Let CMD+shortcuts (copy, undo, etc.) pass through to global handlers
       if (e.metaKey || e.ctrlKey) return
+      if (handleTranscriptBookmarkShortcut(e)) return
 
       if (e.code === 'Delete' || e.code === 'Backspace') {
         e.preventDefault()
@@ -456,99 +466,104 @@ function LegacyTranscriptPanel({
         )}
       </div>
       {/* ── Body ────────────────────────────────────────────────────────── */}
-      {!hasAnyWords && tracks.length === 0 ? (
-        <EmptyTranscriptState noTracks />
-      ) : !hasAnyWords ? (
-        <EmptyTranscriptState />
-      ) : (
-        // contentEditable gives a blinking text cursor and native character-
-        // level text selection. onBeforeInput prevents any actual DOM edits.
-        <TranscriptBookmarkDocument
-          speech={bookmarkSpeech}
-          elements={wordEls}
-          documentRef={containerRef}
-        >
-          <div
-            ref={containerRef}
-            contentEditable
-            suppressContentEditableWarning
-            role="region"
-            aria-label={t('transcript.title')}
-            onBeforeInput={(e) => e.preventDefault()}
-            onKeyDown={handleKeyDown}
-            style={{
-              flex: 1,
-              padding: 'var(--space-3)',
-              lineHeight: 1.9,
-              fontSize: 'var(--text-sm)',
-              outline: 'none',
-              cursor: 'text',
-              userSelect: 'text',
-            }}
-          >
-            {visibleWords.map((word) => {
-              const clipState = clipStateMap.get(word.id) ?? 'normal'
-              const isCurrent = clipState === 'normal' && word.id === currentWordId
-              // In merged view (multiple tracks visible), show a colored underline per track
-              const trackColor =
-                visibleSet.size > 1 ? (trackColorMap.get(word.trackId ?? '') ?? null) : null
+      <TranscriptBookmarkDocument
+        speech={bookmarkSpeech}
+        elements={wordEls}
+        documentRef={containerRef}
+        showNotes={hasAnyWords}
+      >
+        {(inlineBookmarks) =>
+          !hasAnyWords ? (
+            <EmptyTranscriptState noTracks={tracks.length === 0} />
+          ) : (
+            // contentEditable gives a blinking text cursor and native character-
+            // level text selection. onBeforeInput prevents any actual DOM edits.
+            <div
+              ref={containerRef}
+              contentEditable
+              suppressContentEditableWarning
+              role="region"
+              aria-label={t('transcript.title')}
+              onBeforeInput={(e) => e.preventDefault()}
+              onKeyDown={handleKeyDown}
+              style={{
+                flex: 1,
+                padding: 'var(--space-3)',
+                lineHeight: 1.9,
+                fontSize: 'var(--text-sm)',
+                outline: 'none',
+                cursor: 'text',
+                userSelect: 'text',
+              }}
+            >
+              {visibleWords.map((word) => {
+                const clipState = clipStateMap.get(word.id) ?? 'normal'
+                const isCurrent = clipState === 'normal' && word.id === currentWordId
+                // In merged view (multiple tracks visible), show a colored underline per track
+                const trackColor =
+                  visibleSet.size > 1 ? (trackColorMap.get(word.trackId ?? '') ?? null) : null
 
-              // Word edits and clip redactions share strikethrough; track mute is not redaction.
-              let bg = 'transparent'
-              let wordColor = 'var(--color-text-primary)'
-              let decoration = 'none'
-              let borderBot = '2px solid transparent'
-              let opacity = 1
+                // Word edits and clip redactions share strikethrough; track mute is not redaction.
+                let bg = 'transparent'
+                let wordColor = 'var(--color-text-primary)'
+                let decoration = 'none'
+                let borderBot = '2px solid transparent'
+                let opacity = 1
 
-              if (isCurrent) {
-                bg = 'var(--color-accent)'
-                wordColor = 'var(--color-text-on-accent)'
-              } else if (clipState === 'redacted') {
-                decoration = 'line-through'
-                opacity = 0.45
-                wordColor = 'var(--color-danger-word)'
-              } else if (clipState === 'clip-muted') {
-                opacity = 0.45
-              } else if (clipState === 'partially-redacted') {
-                borderBot = '2px dashed var(--color-accent)'
-              } else if (clipState === 'no-clip') {
-                // Type c: clip was deleted — word produces no audio at all
-                decoration = 'line-through'
-                opacity = 0.3
-                wordColor = 'var(--color-text-muted)'
-              } else if (trackColor) {
-                // Normal in All view: colored underline per track
-                borderBot = `2px solid ${trackColor}`
-              }
+                if (isCurrent) {
+                  bg = 'var(--color-accent)'
+                  wordColor = 'var(--color-text-on-accent)'
+                } else if (clipState === 'redacted') {
+                  decoration = 'line-through'
+                  opacity = 0.45
+                  wordColor = 'var(--color-danger-word)'
+                } else if (clipState === 'clip-muted') {
+                  opacity = 0.45
+                } else if (clipState === 'partially-redacted') {
+                  borderBot = '2px dashed var(--color-accent)'
+                } else if (clipState === 'no-clip') {
+                  // Type c: clip was deleted — word produces no audio at all
+                  decoration = 'line-through'
+                  opacity = 0.3
+                  wordColor = 'var(--color-text-muted)'
+                } else if (trackColor) {
+                  // Normal in All view: colored underline per track
+                  borderBot = `2px solid ${trackColor}`
+                }
 
-              return (
-                <span
-                  key={word.id}
-                  ref={(el) => {
-                    if (el) wordEls.current.set(word.id, el)
-                    else wordEls.current.delete(word.id)
-                    if (isCurrent) currentWordRef.current = el
-                  }}
-                  onClick={(e) => handleWordClick(e, word)}
-                  style={{
-                    display: 'inline',
-                    marginRight: word.text.match(/[\u2E80-\u9FFF]/) ? '0' : '0.25em',
-                    borderRadius: 2,
-                    padding: '1px 2px',
-                    backgroundColor: bg,
-                    color: wordColor,
-                    textDecoration: decoration,
-                    borderBottom: borderBot,
-                    opacity,
-                  }}
-                >
-                  {word.text}
-                </span>
-              )
-            })}
-          </div>
-        </TranscriptBookmarkDocument>
-      )}
+                return (
+                  <React.Fragment key={word.id}>
+                    {inlineBookmarks.get(word.id)?.map((bookmark) => (
+                      <BookmarkButton key={bookmark.id} bookmark={bookmark} surface="inline" />
+                    ))}
+                    <span
+                      ref={(el) => {
+                        if (el) wordEls.current.set(word.id, el)
+                        else wordEls.current.delete(word.id)
+                        if (isCurrent) currentWordRef.current = el
+                      }}
+                      onClick={(e) => handleWordClick(e, word)}
+                      style={{
+                        display: 'inline',
+                        marginRight: word.text.match(/[\u2E80-\u9FFF]/) ? '0' : '0.25em',
+                        borderRadius: 2,
+                        padding: '1px 2px',
+                        backgroundColor: bg,
+                        color: wordColor,
+                        textDecoration: decoration,
+                        borderBottom: borderBot,
+                        opacity,
+                      }}
+                    >
+                      {word.text}
+                    </span>
+                  </React.Fragment>
+                )
+              })}
+            </div>
+          )
+        }
+      </TranscriptBookmarkDocument>
       <TranscriptStatusFooter
         isGenerating={isGenerating}
         status={generatingStatus}
@@ -566,6 +581,7 @@ function EmptyTranscriptState({ noTracks = false }: { noTracks?: boolean }) {
   const { t } = useTranslation()
   return (
     <div
+      className="transcript-empty"
       style={{
         flex: 1,
         minHeight: 0,

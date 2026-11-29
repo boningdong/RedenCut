@@ -8,7 +8,7 @@ import { ContinuousTranscript } from './ContinuousTranscript'
 import { hasValidatedTiming } from '../../domain/transcriptReliability'
 import { TranscriptStatusFooter } from './TranscriptStatusFooter'
 import { useTranslation } from '../../i18n/useTranslation'
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RendererSpeechAnalysis } from '@shared/speech.types'
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { useTranscriptStore } from '../../stores/transcript.store'
@@ -22,6 +22,9 @@ import type { TranscriptPanelProps } from './TranscriptPanel'
 import { TranscriptDialogue } from './TranscriptDialogue'
 import { CanonicalTranscriptUnit } from './CanonicalTranscriptUnit'
 import { TranscriptBookmarkDocument } from '../Bookmarks/TranscriptBookmarkDocument'
+import { BookmarkButton } from '../Bookmarks/BookmarkButton'
+import { handleTranscriptBookmarkShortcut } from '../../actions/BookmarkActions'
+import type { PositionedBookmark } from '../../domain/TimelineBookmarks'
 import { SpeakerLabels } from './SpeakerLabels'
 import { speakerKey, unassignedSpeakerKey } from '../../domain/speakerPresentation'
 import { useSpeakerColors } from '../../hooks/useSpeakerColors'
@@ -212,10 +215,16 @@ export function CanonicalTranscriptPanel({
         }
       : null
   })
-  const keyDown = (event: React.KeyboardEvent) => {
+  const keyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing) return
-    if ((event.target as HTMLElement).closest('button, input, select, textarea')) return
+    const target = event.target as HTMLElement
+    if (
+      target.closest('button, input, select, textarea') ||
+      target.closest('[contenteditable]') !== event.currentTarget
+    )
+      return
     if (event.metaKey || event.ctrlKey) return
+    if (handleTranscriptBookmarkShortcut(event)) return
     if (event.code === 'Space') {
       event.preventDefault()
       return
@@ -229,24 +238,28 @@ export function CanonicalTranscriptPanel({
       else apply(selected)
     } else if (event.key.length === 1) event.preventDefault()
   }
-  const renderUnit = (u: TranscriptOccurrence) => {
+  const renderUnit = (u: TranscriptOccurrence, bookmarks?: PositionedBookmark[]) => {
     const speaker = u.speakerId ?? u.contextSpeakerId
     return (
-      <CanonicalTranscriptUnit
-        key={u.id}
-        unit={u}
-        elements={elements}
-        color={
-          displayMode === 'speakers' && speaker
-            ? colors.get(speakerKey(u.analysis, speaker))
-            : undefined
-        }
-        highlighted={Boolean(
-          pending?.occurrence.track.id === (u.replacement?.track.id ?? u.track.id) &&
-          pending.clips.some((c) => c.id === (u.replacement?.clip.id ?? u.clip.id)) &&
-          pending.resolvedUnitIds.includes(u.unit.id),
-        )}
-      />
+      <Fragment key={u.id}>
+        {bookmarks?.map((bookmark) => (
+          <BookmarkButton key={bookmark.id} bookmark={bookmark} surface="inline" />
+        ))}
+        <CanonicalTranscriptUnit
+          unit={u}
+          elements={elements}
+          color={
+            displayMode === 'speakers' && speaker
+              ? colors.get(speakerKey(u.analysis, speaker))
+              : undefined
+          }
+          highlighted={Boolean(
+            pending?.occurrence.track.id === (u.replacement?.track.id ?? u.track.id) &&
+            pending.clips.some((c) => c.id === (u.replacement?.clip.id ?? u.clip.id)) &&
+            pending.resolvedUnitIds.includes(u.unit.id),
+          )}
+        />
+      </Fragment>
     )
   }
   const pendingText = (ids: string[]) =>
@@ -285,31 +298,39 @@ export function CanonicalTranscriptPanel({
           documentRef={container}
           scrollRef={scroll}
         >
-          <div
-            ref={container}
-            contentEditable
-            suppressContentEditableWarning
-            role="region"
-            aria-label={t('transcript.title')}
-            data-testid="canonical-transcript"
-            onBeforeInput={(e) => e.preventDefault()}
-            onPaste={(e) => e.preventDefault()}
-            onDrop={(e) => e.preventDefault()}
-            onKeyDown={keyDown}
-            onContextMenu={contextMenu.open}
-            className="transcript-document"
-          >
-            {displayMode === 'continuous' ? (
-              <ContinuousTranscript units={units} tracks={tracks} renderUnit={renderUnit} />
-            ) : (
-              <TranscriptDialogue units={units} tracks={tracks} renderUnit={renderUnit} />
-            )}
-            {!units.length && (
-              <p>
-                {t(allUnits.length ? 'transcript.allSpeakersHidden' : 'transcript.emptyTimeline')}
-              </p>
-            )}
-          </div>
+          {(inlineBookmarks) => {
+            const render = (unit: TranscriptOccurrence) =>
+              renderUnit(unit, inlineBookmarks.get(unit.id))
+            return (
+              <div
+                ref={container}
+                contentEditable
+                suppressContentEditableWarning
+                role="region"
+                aria-label={t('transcript.title')}
+                data-testid="canonical-transcript"
+                onBeforeInput={(e) => e.preventDefault()}
+                onPaste={(e) => e.preventDefault()}
+                onDrop={(e) => e.preventDefault()}
+                onKeyDown={keyDown}
+                onContextMenu={contextMenu.open}
+                className="transcript-document"
+              >
+                {displayMode === 'continuous' ? (
+                  <ContinuousTranscript units={units} tracks={tracks} renderUnit={render} />
+                ) : (
+                  <TranscriptDialogue units={units} tracks={tracks} renderUnit={render} />
+                )}
+                {!units.length && (
+                  <p>
+                    {t(
+                      allUnits.length ? 'transcript.allSpeakersHidden' : 'transcript.emptyTimeline',
+                    )}
+                  </p>
+                )}
+              </div>
+            )
+          }}
         </TranscriptBookmarkDocument>
         <TranscriptPlaybackControls onJump={jumpToPlayhead} />
       </div>

@@ -1,6 +1,6 @@
 import React from 'react'
 
-interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends React.ComponentPropsWithRef<'button'> {
   variant?: 'primary' | 'ghost'
   size?: 'sm' | 'md'
 }

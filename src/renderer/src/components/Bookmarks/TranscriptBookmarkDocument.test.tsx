@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { Fragment } from 'react'
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { TranscriptBookmarkDocument } from './TranscriptBookmarkDocument'
+import { BookmarkButton } from './BookmarkButton'
 
 const bookmarks = [
   { id: 'long', time: 1, label: 'Long note', description: 'Long description', color: '#a88bd8' },
@@ -41,7 +43,12 @@ it.each([180, 300])(
       if (this.classList.contains(scrollClass)) return new DOMRect(0, 0, 600, height)
       const owner = this.closest<HTMLButtonElement>('button')
       if (!owner) return new DOMRect(0, -scrollTop, 440, 180)
-      const top = Number.parseFloat(owner.style.top) - scrollTop
+      const top =
+        (owner.classList.contains('bookmark-inline')
+          ? owner.dataset.bookmarkId === 'long'
+            ? 15
+            : 95
+          : Number.parseFloat(owner.style.top)) - scrollTop
       return new DOMRect(0, top, 14, this === owner ? owner.offsetHeight : 18)
     })
 
@@ -49,28 +56,34 @@ it.each([180, 300])(
     const elements = { current: new Map<string, HTMLSpanElement>() }
     const { container } = render(
       <TranscriptBookmarkDocument speech={speech} elements={elements} documentRef={text}>
-        <div ref={text}>
-          {speech.map(({ id }, index) => (
-            <span
-              key={id}
-              ref={(element) => {
-                if (!element) return
-                elements.current.set(id, element)
-                element.getClientRects = () =>
-                  [
-                    new DOMRect(
-                      20,
-                      20 + index * 80 - (element.closest(`.${scrollClass}`)?.scrollTop ?? 0),
-                      40,
-                      18,
-                    ),
-                  ] as unknown as DOMRectList
-              }}
-            >
-              {id}
-            </span>
-          ))}
-        </div>
+        {(inlineBookmarks) => (
+          <div ref={text}>
+            {speech.map(({ id }, index) => (
+              <Fragment key={id}>
+                {inlineBookmarks.get(id)?.map((bookmark) => (
+                  <BookmarkButton key={bookmark.id} bookmark={bookmark} surface="inline" />
+                ))}
+                <span
+                  ref={(element) => {
+                    if (!element) return
+                    elements.current.set(id, element)
+                    element.getClientRects = () =>
+                      [
+                        new DOMRect(
+                          20,
+                          20 + index * 80 - (element.closest(`.${scrollClass}`)?.scrollTop ?? 0),
+                          40,
+                          18,
+                        ),
+                      ] as unknown as DOMRectList
+                  }}
+                >
+                  {id}
+                </span>
+              </Fragment>
+            ))}
+          </div>
+        )}
       </TranscriptBookmarkDocument>,
     )
     const scroll = container.querySelector<HTMLDivElement>(`.${scrollClass}`)!

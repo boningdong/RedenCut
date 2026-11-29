@@ -1,10 +1,12 @@
 import { useCallback, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { DEFAULT_BOOKMARK_COLOR } from '@shared/ProjectTypes'
 import { seekToBookmark } from '../../actions/BookmarkActions'
 import type { PositionedBookmark } from '../../domain/TimelineBookmarks'
 import { useTranslation } from '../../i18n/useTranslation'
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { trackPresentationColor } from '../../themes/trackColors'
 import { EditorContextMenu } from '../ui/EditorContextMenu'
+import { Icon } from '../ui/Icon'
 import { BookmarkPopover } from './BookmarkPopover'
 
 export function BookmarkGlyph({ clip = false }: { clip?: boolean }) {
@@ -22,6 +24,15 @@ export function bookmarkTimeLabel(time: number): string {
   return `${minutes}:${(rounded % 60).toFixed(2).padStart(5, '0')}`
 }
 
+const bookmarkSwatches = [
+  ['lavender', DEFAULT_BOOKMARK_COLOR],
+  ['rose', '#cb7e96'],
+  ['amber', '#c49753'],
+  ['green', '#69ac8f'],
+  ['teal', '#61aeb1'],
+  ['blue', '#78a7d7'],
+] as const
+
 function BookmarkEditor({
   bookmark,
   anchor,
@@ -37,7 +48,7 @@ function BookmarkEditor({
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     useTimelineStore.getState().changeBookmark(bookmark.id, {
-      color: String(data.get('color')),
+      color,
       label: String(data.get('label')),
       description: String(data.get('description')),
     })
@@ -49,30 +60,38 @@ function BookmarkEditor({
       <form className="bookmark-form" onSubmit={submit}>
         <label>
           {t('bookmarks.label')}
-          <input name="label" defaultValue={bookmark.label ?? ''} />
+          <input
+            name="label"
+            defaultValue={bookmark.label ?? ''}
+            placeholder={t('bookmarks.untitled')}
+          />
         </label>
         <label>
           {t('bookmarks.description')}
           <textarea name="description" rows={4} defaultValue={bookmark.description ?? ''} />
         </label>
-        <div className="bookmark-color-fields">
-          <label>
-            {t('bookmarks.color')}
-            <input
-              name="color"
-              value={color}
-              pattern="#[0-9a-fA-F]{6}"
-              required
-              onChange={(event) => setColor(event.target.value)}
-            />
-          </label>
-          <input
-            type="color"
-            aria-label={t('bookmarks.pickColor')}
-            value={/^#[0-9a-fA-F]{6}$/.test(color) ? color : bookmark.color}
-            onChange={(event) => setColor(event.target.value)}
-          />
-        </div>
+        <fieldset className="bookmark-swatches">
+          <legend>{t('bookmarks.color')}</legend>
+          <div>
+            {bookmarkSwatches.map(([name, fill]) => {
+              const label = t(`bookmarks.${name}`)
+              const active = color.toLowerCase() === fill
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={active}
+                  style={{ '--swatch-fill': fill } as CSSProperties}
+                  onClick={() => setColor(fill)}
+                >
+                  {active && <Icon name="check" size={14} />}
+                </button>
+              )
+            })}
+          </div>
+        </fieldset>
         <footer>
           <button type="button" onClick={onClose}>
             {t('common.cancel')}
@@ -119,6 +138,8 @@ export function BookmarkButton({
         className={`bookmark-button bookmark-${surface}`}
         data-bookmark-id={bookmark.id}
         data-bookmark-kind={bookmark.kind}
+        contentEditable={surface === 'inline' ? false : undefined}
+        draggable={surface === 'inline' ? false : undefined}
         aria-label={summary}
         aria-pressed={selected}
         title={summary}
@@ -153,11 +174,7 @@ export function BookmarkButton({
           revealMenu(bounds.left, bounds.bottom)
         }}
       >
-        {surface === 'inline' ? (
-          <span aria-hidden="true" />
-        ) : (
-          <BookmarkGlyph clip={bookmark.kind === 'clip'} />
-        )}
+        {surface !== 'inline' && <BookmarkGlyph clip={bookmark.kind === 'clip'} />}
         {(surface === 'gutter' || surface === 'list') && (
           <span className="bookmark-row-text">
             <strong>{title}</strong>

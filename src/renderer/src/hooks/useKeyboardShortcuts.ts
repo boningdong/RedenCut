@@ -31,7 +31,7 @@ import {
 } from '../actions/timelineActions'
 import { copyClips, cutClips, duplicateClips, pasteClips } from '../actions/ClipClipboardActions'
 import { getAudioPlayerInstance } from '@shared/PlayerTypes'
-import { addBookmarkAtPlayhead } from '../actions/BookmarkActions'
+import { addBookmarkAtPlayhead, isBookmarkShortcut } from '../actions/BookmarkActions'
 
 interface Options {
   /** Called when Cmd+S / Ctrl+S is pressed. */
@@ -58,11 +58,7 @@ export function useKeyboardShortcuts({ onSave }: Options = {}) {
       if (isMeta && e.altKey) return
       const player = getAudioPlayerInstance()
       if (
-        e.code === 'KeyB' &&
-        !e.defaultPrevented &&
-        !e.repeat &&
-        !e.altKey &&
-        !e.shiftKey &&
+        isBookmarkShortcut(e) &&
         !isContentEditable &&
         !target.closest('select, [role="dialog"], [role="menu"]')
       ) {

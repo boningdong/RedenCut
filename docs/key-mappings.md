@@ -18,7 +18,7 @@ Update the relevant implementation and this document together whenever an intera
 | ---------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Space                              | Play or pause                              | Requires an active player. In preview mode, playback skips redacted sections.                                                                                                                                                                                                                    |
 | S                                  | Split at playhead                          | Requires an active player and exactly one selected clip; the playhead must be strictly inside that clip's output range.                                                                                                                                                                          |
-| B                                  | Add timeline bookmark                      | Marks the current editing playhead in the active project. |
+| B                                  | Add timeline bookmark                      | Marks the current editing playhead in the active project, including after a seek from the read-only Transcript. |
 | Command+B (macOS) or Control+B       | Add bookmarks to selected clips            | Marks each selected editable clip that contains the current editing playhead, in one undoable action. |
 | M                                  | Mute clips or redact selection             | Applies the inverse of the primary clip’s mute state to all selected clips in one edit. Otherwise redacts a waveform range on the selected track. In canonical transcript text, creates overlays in the exact occurrence, asking for confirmation when acoustic boundaries expand the selection. |
 | U                                  | Unmute clips                               | Unmutes all selected clips in one edit, or muted clips overlapping the waveform selection on its owning track; overlays are unchanged.                                                                                                                                                           |
@@ -115,7 +115,7 @@ Other chords, composition events, and key releases restore normal menu shortcut 
 - Save, Undo, and Redo remain project commands while focus is in the read-only transcript surface; they prevent native DOM editing history.
 - Other unmodified keys in content-editable elements remain local to that surface. Canonical transcript M, Delete, and Backspace share occurrence-aware editing and expansion confirmation; S does not split a stale waveform clip from transcript focus.
 - Ignore shortcuts while an input-method composition is in progress.
-- Bookmark shortcuts also stay out of editable transcript text, menus, dialogs and selects, and ignore auto-repeat.
+- Plain B in the read-only Transcript adds a timeline bookmark, including after clicking timed text; it does not insert a character. Bookmark shortcuts stay out of real editable fields, menus, dialogs and selects, and ignore auto-repeat.
 - While canonical text selection is active, document-level S, M, U, Delete, and Backspace must not reinterpret it as a waveform range after focus moves to another control.
 - Clicking or dragging the waveform explicitly transfers keyboard focus to Audio and clears native/canonical text selection; S and M then operate on the selected waveform clip/range.
 - Space remains available for play or pause while focus is in the transcript's content-editable surface.
@@ -194,6 +194,8 @@ Menus close on outside pointer interaction, viewport scrolling or resizing; keyb
 The ruler, clip and blank-lane context menus offer **Add timeline bookmark** and, when clips are selected, **Add bookmark(s) to selected clips**. Both read the editing playhead and keep the existing selection; the context-click position and clip do not change the target. The clip command is disabled when no selected editable clip contains the playhead.
 
 Click a ruler bookmark, a Transcript anchor or gutter entry, or a row in the **Bookmarks** manager to seek. The manager opens next to **Preview Mode** in the transport. Right-click a bookmark, or use Shift+F10/the context-menu key while it is focused, to edit or remove it without seeking. Save commits the bookmark color, label and description together; either text field can be cleared. Cancel or Escape dismisses the editor without changing the bookmark.
+
+Use the separate × on a manager row to remove that bookmark without seeking. The same Undo command restores it. The other surfaces retain their context-menu removal.
 
 Timeline bookmarks keep fixed editing times. Clip bookmarks follow clip movement, belong to the right clip at a split seam, and disappear if their clip is deleted or their source position is trimmed away. Undo restores the bookmarks and the clip edit together; extending later does not restore removed bookmarks. Clipboard copies and duplicates have independent clip bookmarks.
 

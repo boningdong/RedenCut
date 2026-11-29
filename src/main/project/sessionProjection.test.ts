@@ -109,6 +109,32 @@ describe('toRendererSession', () => {
 })
 
 describe('mergeProjectDraft', () => {
+  it('round-trips pre-palette colors on timeline and clip bookmarks after a label edit', () => {
+    const project = authoritativeProject()
+    const fixed = { id: 'fixed', time: 2.75, color: '#315478' }
+    const attached = { id: 'attached', sourceTime: 9.32, color: '#834021' }
+    project.timelineBookmarks = [fixed]
+    project.tracks[0].clips[0].bookmarks = [attached]
+    const opened = ProjectFileSchema.parse(JSON.parse(JSON.stringify(project)))
+    const { draft: projected } = toRendererSession(
+      { project: opened, descriptor: workspace, speechArtifacts: [] },
+      token,
+      4,
+      [descriptor],
+    )
+    const draft = structuredClone(projected)
+    draft.timelineBookmarks![0] = { ...draft.timelineBookmarks![0], label: 'Fixed note' }
+    draft.tracks[0].clips[0].bookmarks![0] = {
+      ...draft.tracks[0].clips[0].bookmarks![0],
+      label: 'Clip note',
+    }
+    const reopened = ProjectFileSchema.parse(
+      JSON.parse(JSON.stringify(mergeProjectDraft(opened, draft))),
+    )
+    expect(reopened.timelineBookmarks).toEqual([{ ...fixed, label: 'Fixed note' }])
+    expect(reopened.tracks[0].clips[0].bookmarks).toEqual([{ ...attached, label: 'Clip note' }])
+  })
+
   it('cannot replace an authoritative reference location or fingerprint with forged renderer fields', () => {
     const forgedDraft = {
       tracks: authoritativeProject().tracks,

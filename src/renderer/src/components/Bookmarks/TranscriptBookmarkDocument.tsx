@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useBookmarks } from '../../hooks/UseBookmarks'
 import type { PositionedBookmark } from '../../domain/TimelineBookmarks'
 import { timelineValuesEqual } from '../../domain/TimelineSnapshot'
@@ -16,7 +16,63 @@ export interface BookmarkSpeechPosition {
 interface BookmarkLayout {
   id: string
   top: number
-  inline?: { left: number; top: number }
+}
+
+type InlineBookmarks = ReadonlyMap<string, PositionedBookmark[]>
+
+function useInlineBookmarks(
+  bookmarks: PositionedBookmark[],
+  speech: BookmarkSpeechPosition[],
+  elements: RefObject<Map<string, HTMLSpanElement>>,
+  documentRef: RefObject<HTMLDivElement | null>,
+): InlineBookmarks {
+  const [attachments, setAttachments] = useState<[bookmarkId: string, speechId: string][]>([])
+  useLayoutEffect(() => {
+    const content = documentRef.current
+    if (!content || !bookmarks.length) return
+    const attach = () => {
+      const visibleSpeech = speech.flatMap((speech) => {
+        const node = elements.current.get(speech.id)
+        return node && content.contains(node) ? [{ speech, node }] : []
+      })
+      const next = bookmarks.flatMap((bookmark): [string, string][] => {
+        let first: (typeof visibleSpeech)[number] | undefined
+        for (const candidate of visibleSpeech) {
+          const { start, end, clipIds } = candidate.speech
+          if (
+            bookmark.time < start ||
+            bookmark.time >= end ||
+            (bookmark.kind === 'clip' && !clipIds.includes(bookmark.clipId))
+          )
+            continue
+          if (
+            !first ||
+            first.node.compareDocumentPosition(candidate.node) & Node.DOCUMENT_POSITION_PRECEDING
+          )
+            first = candidate
+        }
+        return first ? [[bookmark.id, first.speech.id]] : []
+      })
+      setAttachments((previous) => (timelineValuesEqual(previous, next) ? previous : next))
+    }
+    attach()
+    const observer = new MutationObserver(attach)
+    observer.observe(content, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [bookmarks, speech, elements, documentRef])
+
+  return useMemo(() => {
+    const byId = new Map(bookmarks.map((bookmark) => [bookmark.id, bookmark]))
+    const bySpeech = new Map<string, PositionedBookmark[]>()
+    for (const [bookmarkId, speechId] of attachments) {
+      const bookmark = byId.get(bookmarkId)
+      if (!bookmark) continue
+      const row = bySpeech.get(speechId)
+      if (row) row.push(bookmark)
+      else bySpeech.set(speechId, [bookmark])
+    }
+    return bySpeech
+  }, [attachments, bookmarks])
 }
 
 function revealBookmarkSelection(
@@ -54,16 +110,17 @@ function TranscriptBookmarkLayer({
   speech,
   elements,
   documentRef,
+  inlineBookmarks,
 }: {
   bookmarks: PositionedBookmark[]
   speech: BookmarkSpeechPosition[]
   elements: RefObject<Map<string, HTMLSpanElement>>
   documentRef: RefObject<HTMLDivElement | null>
+  inlineBookmarks: InlineBookmarks
 }) {
   const { t } = useTranslation()
   const selected = useTimelineStore((state) => state.selectedBookmarkId)
   const gutter = useRef<HTMLElement>(null)
-  const inlineLayer = useRef<HTMLDivElement>(null)
   const revealed = useRef<string | null>(null)
   const [layout, setLayout] = useState<{
     notes: BookmarkLayout[]
@@ -77,7 +134,7 @@ function TranscriptBookmarkLayer({
   useLayoutEffect(() => {
     const content = documentRef.current
     const rail = gutter.current
-    if (!content || !rail) return
+    if (!content || !rail || !bookmarks.length) return
     const measure = () => {
       const bounds = content.getBoundingClientRect()
       const visible = speech
@@ -87,7 +144,6 @@ function TranscriptBookmarkLayer({
             ? [
                 {
                   ...unit,
-                  x: first.left - bounds.left,
                   top: first.top - bounds.top,
                   bottom: first.bottom - bounds.top,
                 },
@@ -101,34 +157,16 @@ function TranscriptBookmarkLayer({
           button.offsetHeight,
         ]),
       )
+      const inline = new Map(
+        [...content.querySelectorAll<HTMLButtonElement>('button.bookmark-inline')].map((button) => [
+          button.dataset.bookmarkId,
+          button.getBoundingClientRect().top - bounds.top,
+        ]),
+      )
       let cursor = 8
-      const linePositions = new Map<number, number[]>()
       const notes = bookmarks.map((bookmark) => {
-        const anchor = visible
-          .filter(
-            (position) =>
-              position.start <= bookmark.time &&
-              bookmark.time < position.end &&
-              (bookmark.kind === 'timeline' || position.clipIds.includes(bookmark.clipId)),
-          )
-          .sort((a, b) => a.top - b.top || a.x - b.x)[0]
-        let desiredTop = anchor?.top
-        let inline: BookmarkLayout['inline']
-        if (anchor) {
-          const used = linePositions.get(anchor.top) ?? []
-          const maxLeft = Math.max(2, bounds.width - 14)
-          const leftEdge = Math.min(maxLeft, Math.max(2, anchor.x - 8))
-          let left = leftEdge
-          while (left < maxLeft && used.some((x) => Math.abs(x - left) < 14)) left += 14
-          if (left > maxLeft || used.some((x) => Math.abs(x - left) < 14)) {
-            left = leftEdge
-            while (left > 2 && used.some((x) => Math.abs(x - left) < 14)) left -= 14
-          }
-          left = Math.max(2, left)
-          used.push(left)
-          linePositions.set(anchor.top, used)
-          inline = { left, top: Math.max(0, anchor.top - 5) }
-        } else {
+        let desiredTop = inline.get(bookmark.id)
+        if (desiredTop === undefined) {
           const nextIndex = visible.findIndex((position) => position.start > bookmark.time)
           const next = visible[nextIndex]
           const previous = visible[(next ? nextIndex : visible.length) - 1]
@@ -141,7 +179,7 @@ function TranscriptBookmarkLayer({
         }
         const top = Math.max(cursor, desiredTop ?? 8)
         cursor = top + (byId.get(bookmark.id) ?? 30) + 6
-        return { id: bookmark.id, top, inline }
+        return { id: bookmark.id, top }
       })
       const next = { notes, bottom: cursor + 6, selectedId: selected }
       setLayout((current) => (timelineValuesEqual(current, next) ? current : next))
@@ -151,8 +189,13 @@ function TranscriptBookmarkLayer({
     observer?.observe(content)
     observer?.observe(rail)
     for (const button of rail.querySelectorAll('button')) observer?.observe(button)
-    return () => observer?.disconnect()
-  }, [bookmarks, speech, selected, elements, documentRef])
+    const mutations = new MutationObserver(measure)
+    mutations.observe(content, { childList: true, subtree: true })
+    return () => {
+      observer?.disconnect()
+      mutations.disconnect()
+    }
+  }, [bookmarks, speech, selected, elements, documentRef, inlineBookmarks])
 
   useLayoutEffect(() => {
     if (!selected) {
@@ -166,45 +209,31 @@ function TranscriptBookmarkLayer({
     const selectedButton = 'button[aria-pressed="true"]'
     const note = rail?.querySelector<HTMLButtonElement>(selectedButton)
     if (!scroll || !note) return
-    const marker = inlineLayer.current?.querySelector<HTMLButtonElement>(selectedButton) ?? null
+    const marker =
+      documentRef.current?.querySelector<HTMLButtonElement>(
+        `button.bookmark-inline[aria-pressed="true"]`,
+      ) ?? null
     revealBookmarkSelection(scroll, note, marker)
     revealed.current = selected
-  }, [layout, selected])
+  }, [layout, selected, documentRef])
 
   const positions = new Map(layout.notes.map((note) => [note.id, note]))
   return (
-    <>
-      <div className="bookmark-inline-layer" ref={inlineLayer}>
-        {bookmarks.map((bookmark) => {
-          const inline = positions.get(bookmark.id)?.inline
-          return (
-            inline && (
-              <BookmarkButton
-                key={bookmark.id}
-                bookmark={bookmark}
-                surface="inline"
-                style={inline}
-              />
-            )
-          )
-        })}
-      </div>
-      <aside
-        ref={gutter}
-        aria-label={t('bookmarks.title')}
-        className="bookmark-gutter-rail"
-        style={{ minHeight: layout.bottom }}
-      >
-        {bookmarks.map((bookmark) => (
-          <BookmarkButton
-            key={bookmark.id}
-            bookmark={bookmark}
-            surface="gutter"
-            style={{ top: positions.get(bookmark.id)?.top ?? 8 }}
-          />
-        ))}
-      </aside>
-    </>
+    <aside
+      ref={gutter}
+      aria-label={t('bookmarks.title')}
+      className="bookmark-gutter-rail"
+      style={bookmarks.length ? { minHeight: layout.bottom } : undefined}
+    >
+      {bookmarks.map((bookmark) => (
+        <BookmarkButton
+          key={bookmark.id}
+          bookmark={bookmark}
+          surface="gutter"
+          style={{ top: positions.get(bookmark.id)?.top ?? 8 }}
+        />
+      ))}
+    </aside>
   )
 }
 
@@ -214,29 +243,34 @@ export function TranscriptBookmarkDocument({
   elements,
   documentRef,
   scrollRef,
+  showNotes = true,
 }: {
-  children: ReactNode
+  children: (inlineBookmarks: InlineBookmarks) => ReactNode
   speech: BookmarkSpeechPosition[]
   elements: RefObject<Map<string, HTMLSpanElement>>
   documentRef: RefObject<HTMLDivElement | null>
   scrollRef?: RefObject<HTMLDivElement | null>
+  showNotes?: boolean
 }) {
-  const bookmarks = useBookmarks()
+  const positioned = useBookmarks()
+  const bookmarks = showNotes ? positioned : noBookmarks
   const generation = useTimelineStore((state) => state.projectGeneration)
+  const inlineBookmarks = useInlineBookmarks(bookmarks, speech, elements, documentRef)
   return (
     <div className="bookmark-transcript-scroll" ref={scrollRef}>
-      <div className="bookmark-transcript-content" data-has-bookmarks={bookmarks.length > 0}>
-        {children}
-        {bookmarks.length > 0 && (
-          <TranscriptBookmarkLayer
-            key={generation}
-            bookmarks={bookmarks}
-            speech={speech}
-            elements={elements}
-            documentRef={documentRef}
-          />
-        )}
+      <div className="bookmark-transcript-content">
+        {children(inlineBookmarks)}
+        <TranscriptBookmarkLayer
+          key={generation}
+          bookmarks={bookmarks}
+          speech={speech}
+          elements={elements}
+          documentRef={documentRef}
+          inlineBookmarks={inlineBookmarks}
+        />
       </div>
     </div>
   )
 }
+
+const noBookmarks: PositionedBookmark[] = []

@@ -30,14 +30,16 @@ const legacyBookmarkFixtureMarkers = [
   },
 ]
 
-async function prepareLegacyBookmarksFixture(destination: string) {
+async function prepareLegacyBookmarksFixture(destination: string, customColors: boolean) {
   const source = resolve(__dirname, '../../e2e/fixtures/projects/transcript-editing.redencut')
-  if (basename(destination) !== 'legacy-markers.redencut')
-    throw new Error('The destination must be named legacy-markers.redencut.')
+  const name = customColors ? 'custom-color-bookmarks.redencut' : 'legacy-markers.redencut'
+  if (basename(destination) !== name) throw new Error(`The destination must be named ${name}.`)
   const sourceBytes = await readFile(join(source, 'project.json'))
-  const project = JSON.parse(sourceBytes.toString('utf8'))
-  if (project.version !== 2) throw new Error('Expected the shipped v2 project.')
-  const input = { ...project, markers: legacyBookmarkFixtureMarkers }
+  const raw = JSON.parse(sourceBytes.toString('utf8'))
+  if (raw.version !== 2) throw new Error('Expected the shipped v2 project.')
+  const input = customColors
+    ? makeCustomColorFixture(ProjectFileSchema.parse(raw))
+    : { ...raw, markers: legacyBookmarkFixtureMarkers }
   ProjectFileSchema.parse(input)
   await stat(destination).then(
     () => {
@@ -56,19 +58,43 @@ async function prepareLegacyBookmarksFixture(destination: string) {
     sourceManifestSha256: sha256(sourceBytes),
     destination,
     inputManifestSha256: sha256(bytes),
-    version: 2,
+    version: input.version,
+  }
+}
+
+function makeCustomColorFixture(project: ReturnType<typeof ProjectFileSchema.parse>) {
+  if (!project.tracks.some((track) => track.clips.some((clip) => clip.id === 'fixture-clip')))
+    throw new Error('Expected fixture-clip in the shipped v2 project.')
+  return {
+    ...project,
+    timelineBookmarks: [
+      { id: 'custom-timeline', time: 2.75, label: 'Custom timeline', color: '#315478' },
+    ],
+    tracks: project.tracks.map((track) => ({
+      ...track,
+      clips: track.clips.map((clip) =>
+        clip.id === 'fixture-clip'
+          ? {
+              ...clip,
+              bookmarks: [
+                { id: 'custom-clip', sourceTime: 9.32, label: 'Custom clip', color: '#834021' },
+              ],
+            }
+          : clip,
+      ),
+    })),
   }
 }
 
 if (require.main === module) {
-  const [destination] = process.argv.slice(2)
-  if (!destination || process.argv.length !== 3) {
+  const [destination, option, ...extra] = process.argv.slice(2)
+  if (!destination || (option && option !== '--custom-colors') || extra.length) {
     console.error(
-      'Usage: node --import tsx scripts/maintenance/PrepareLegacyBookmarksFixture.ts /path/to/legacy-markers.redencut',
+      'Usage: node --import tsx scripts/maintenance/PrepareLegacyBookmarksFixture.ts DESTINATION [--custom-colors]',
     )
     process.exitCode = 1
   } else {
-    prepareLegacyBookmarksFixture(resolve(destination)).then(
+    prepareLegacyBookmarksFixture(resolve(destination), option === '--custom-colors').then(
       (evidence) => console.log(JSON.stringify(evidence, null, 2)),
       (error: unknown) => {
         console.error(error)
