@@ -20,9 +20,8 @@ The coordinator creates a worktree using the workspace rules.
 The task directory is `<worktree>/.agent-workspace/<task-name>/`, the folder containing `contract.md`, `review-state.yaml`, and `history/` for that task.
 Initialize `review-state.yaml` there with the request and first actor.
 
-The coordinator starts the implementer and reviewer in separate sessions and gives each agent its role file, absolute worktree and task paths, and the original request or a link.
-If the agent tool cannot load local files, the coordinator forwards the contents of the role file when bootstrapping the agents.
-Each role reads its instructions, this workflow, and existing task records on startup.
+The coordinator starts separate sessions visibly identified as **Implementer** and **Reviewer** and gives each agent its role instructions, the worktree and task paths, and the request.
+Each role follows this workflow and uses the existing task records.
 
 ### Two roles
 
@@ -59,6 +58,13 @@ The copies let the implementer and reviewer verify the agreed version and let la
 Keep prior approval directories intact when revising the working files.
 The planner updates `review-state.yaml` to the `contract` stage, sets the implementer as the next actor, clears `wait_condition`, and sends the implementer and reviewer the spec and approval entry.
 The task stays in `requirements` until this handoff, and the implementer verifies the current spec and UI reference files against the approval hashes before drafting the contract.
+
+## Coordinate work through delivery
+
+The main session monitors progress and keeps handoffs moving from the approved requirements handoff, or from contract drafting for a two-role fix, through the [final review gate](#fix-findings-and-finish) and delivery.
+
+If an agent goes idle unexpectedly or becomes unavailable, use the [task records](#resume-after-an-interruption) to identify what is still pending and resume or replace the agent without waiting for the user to notice.
+Preserve the role and task context, avoid duplicate work, and honor recorded pauses for decisions or prerequisites.
 
 ## Agree on the contract
 
@@ -120,7 +126,7 @@ Then update the contract's spec reference and hash and submit a fresh proposal f
 ### Hand off the code
 
 The implementer builds the change, runs relevant checks, and writes `handoff.yaml`.
-Copy its YAML into a fenced block in a new numbered implementation handoff, then notify the reviewer with that entry's path.
+Copy its YAML into a fenced block in a new numbered implementation handoff, then [report the entry](#write-the-numbered-history) for the reviewer's next action.
 Record the Git base and link to a candidate commit kept by a Git ref or to a snapshot that preserves the full diff (including binary changes), relevant untracked files, and restoration steps.
 
 ### Review the code and run acceptance checks
@@ -168,8 +174,10 @@ The implementer answers findings by ID and links to the review in the next hando
 The reviewer checks fixes and affected behavior and records each finding's outcome in the next review.
 
 Finish when the reviewer approves code quality and records passing evidence for every required acceptance check on the same candidate.
+The coordinator verifies those results in the numbered review before final delivery.
 
-The planner reports the outcome and verification limits on the three-role path, and the implementer reports them on the two-role path.
+The planner reports the outcome and verification limits to the user on the three-role path.
+On the two-role path, the implementer reports them to the coordinator for delivery to the user.
 
 ### Reopen after delivery
 
@@ -224,8 +232,7 @@ Use one increasing sequence across all history file types.
     └── 005-implementation-review.md
 ```
 
-Save each numbered entry before updating `review-state.yaml` and notifying the next actor with the entry link.
-The coordinator starts or resumes the implementer or reviewer session if needed.
+Save each numbered entry before updating `review-state.yaml`, and keep the coordinator informed of the handoff or the condition for resuming work.
 
 Preserve earlier entries and include the author, date, change or decision, exact entry answered, evidence links, and next actor or resume trigger in each new entry.
 
