@@ -53,7 +53,7 @@ export interface IAudioPlayer {
   playPause(): Promise<void>
 
   /** Seek in the player's coordinate space: editing time for UI, output time for the raw engine. */
-  seekTo(time: number): void
+  seekTo(time: number, options?: { preserveTimelinePosition?: boolean }): void
 
   // ── State queries ──────────────────────────────────────────────────────────
 

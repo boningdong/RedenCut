@@ -29,7 +29,7 @@ function waveformProcessingTracks(tracks: Track[]): Track[] {
     gainDb: 0,
     muted: false,
     solo: false,
-    clips: track.clips.map((clip) => ({ ...clip, muted: false })),
+    clips: track.clips.map((clip) => ({ ...clip, muted: false, bookmarks: undefined })),
   }))
 }
 export function useTrackWaveformDisplays(

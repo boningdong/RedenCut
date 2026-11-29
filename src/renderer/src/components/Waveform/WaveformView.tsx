@@ -59,6 +59,8 @@ import { TrackHeader } from './TrackHeader'
 import { useTrackWaveformDisplays } from './UseTrackWaveformDisplays'
 import { useWaveformDisplayStore, fittedWaveformScale } from './WaveformDisplayState'
 import { getTimelineContentWidth } from './TimelineViewportGeometry'
+import { RulerBookmarks } from '../Bookmarks/BookmarkList'
+import { useBookmarks } from '../../hooks/UseBookmarks'
 import { useTimelineZoom } from './UseTimelineZoom'
 import { useTimelinePlaybackNavigation } from './UseTimelinePlaybackNavigation'
 
@@ -173,6 +175,8 @@ export function WaveformView({
     .flatMap((t) => t.clips)
     .reduce((max, c) => Math.max(max, c.outputStart + (c.sourceEnd - c.sourceStart)), 0)
   const duration = Math.max(sourceDuration, maxClipEnd)
+  const bookmarks = useBookmarks()
+  const rulerExtent = Math.max(duration, bookmarks[bookmarks.length - 1]?.time ?? 0)
   const fitKey = `${projectGeneration}:${audioSources.map((source) => source.id).join(',')}`
   const initialExtent = duration
   const [fitBasis, setFitBasis] = useState({ key: fitKey, duration: initialExtent })
@@ -300,7 +304,7 @@ export function WaveformView({
   const { zoomLevel, zoomBy, canZoomIn, canZoomOut } = useTimelineZoom({
     viewportRef: scrollViewportRef,
     basePxPerSec,
-    duration,
+    duration: rulerExtent,
     audioDuration: audioSources.reduce(
       (longest, source) => Math.max(longest, source.metadata.durationSeconds),
       0,
@@ -413,8 +417,12 @@ export function WaveformView({
         duration,
       ) ?? duration
 
-  const contentWidth = getTimelineContentWidth(previewEnd, pxPerSec, viewport.width)
-  const rulerDuration = duration > 0 ? contentWidth / pxPerSec : 60
+  const contentWidth = getTimelineContentWidth(
+    Math.max(previewEnd, rulerExtent),
+    pxPerSec,
+    viewport.width,
+  )
+  const rulerDuration = rulerExtent > 0 ? contentWidth / pxPerSec : 60
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -634,7 +642,7 @@ export function WaveformView({
             <div
               style={{
                 minWidth: '100%',
-                width: duration > 0 ? `${contentWidth}px` : '100%',
+                width: rulerExtent > 0 ? `${contentWidth}px` : '100%',
                 position: 'relative',
               }}
             >
@@ -654,6 +662,7 @@ export function WaveformView({
                 }}
                 onPointerLeave={() => setRulerHoverX(null)}
                 onPointerCancel={() => setRulerHoverX(null)}
+                onContextMenu={(event) => contextMenu.open(event, null)}
                 onPointerDown={(event) => {
                   setEditingReplacement(undefined)
                   setReplacementOpen(false)
@@ -676,8 +685,14 @@ export function WaveformView({
                   scrollLeft={viewport.scrollLeft}
                   viewportWidth={viewport.width}
                   duration={rulerDuration}
-                  pxPerSec={duration ? pxPerSec : (viewport.width || 900) / 60}
-                  empty={duration === 0}
+                  pxPerSec={rulerExtent ? pxPerSec : (viewport.width || 900) / 60}
+                  empty={rulerExtent === 0}
+                />
+                <RulerBookmarks
+                  key={projectGeneration}
+                  items={bookmarks}
+                  pixelsPerSecond={pxPerSec}
+                  contentWidth={contentWidth}
                 />
               </div>
 
@@ -707,8 +722,7 @@ export function WaveformView({
                     }
                     onContextMenu={(event) => {
                       if (childIds.has(track.id)) {
-                        event.preventDefault()
-                        event.stopPropagation()
+                        contextMenu.open(event, null)
                         return
                       }
                       const range = useEditorStore.getState().selection
@@ -974,7 +988,7 @@ export function WaveformView({
       </div>
       <TimelineScrollbar
         viewport={scrollViewportRef}
-        contentWidth={duration > 0 ? contentWidth : viewport.width}
+        contentWidth={rulerExtent > 0 ? contentWidth : viewport.width}
         viewportWidth={viewport.width}
         headerWidth={HEADER_WIDTH}
         onManualPan={stopFollowing}

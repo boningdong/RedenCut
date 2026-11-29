@@ -310,7 +310,9 @@ describe('canonical transcript editability', () => {
     })
     usePlaybackStore.getState().setCurrentTime(0.75)
     render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
-    const viewport = screen.getByTestId('canonical-transcript')
+    const viewport = screen
+      .getByTestId('canonical-transcript')
+      .closest<HTMLDivElement>('.bookmark-transcript-scroll')!
     const unit = document.querySelector('[data-unit-id="speech"]')!
     vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue({
       top: 0,

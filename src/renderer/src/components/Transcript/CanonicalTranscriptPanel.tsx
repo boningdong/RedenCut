@@ -21,6 +21,7 @@ import {
 import type { TranscriptPanelProps } from './TranscriptPanel'
 import { TranscriptDialogue } from './TranscriptDialogue'
 import { CanonicalTranscriptUnit } from './CanonicalTranscriptUnit'
+import { TranscriptBookmarkDocument } from '../Bookmarks/TranscriptBookmarkDocument'
 import { SpeakerLabels } from './SpeakerLabels'
 import { speakerKey, unassignedSpeakerKey } from '../../domain/speakerPresentation'
 import { useSpeakerColors } from '../../hooks/useSpeakerColors'
@@ -70,8 +71,27 @@ export function CanonicalTranscriptPanel({
     [allUnits, hidden, displayMode],
   )
   const container = useRef<HTMLDivElement>(null)
+  const scroll = useRef<HTMLDivElement>(null)
   const elements = useRef(new Map<string, HTMLSpanElement>())
-  const jumpToPlayhead = useTranscriptPlaybackFollow(units, container, elements, displayMode)
+  const jumpToPlayhead = useTranscriptPlaybackFollow(units, scroll, elements, displayMode)
+  const bookmarkSpeech = useMemo(
+    () =>
+      units.flatMap((unit) =>
+        unit.unit.kind === 'speech' && unit.outputStart !== null && unit.outputEnd !== null
+          ? [
+              {
+                id: unit.id,
+                start: unit.outputStart,
+                end: unit.outputEnd,
+                clipIds: unit.replacement
+                  ? [unit.clip.id, unit.replacement.clip.id]
+                  : [unit.clip.id],
+              },
+            ]
+          : [],
+      ),
+    [units],
+  )
   const [pending, setPending] = useState<SessionSelection | null>(null)
   useEffect(() => {
     setPending(null)
@@ -259,31 +279,38 @@ export function CanonicalTranscriptPanel({
         />
       </div>
       <div className="transcript-viewport">
-        <div
-          ref={container}
-          contentEditable
-          suppressContentEditableWarning
-          role="region"
-          aria-label={t('transcript.title')}
-          data-testid="canonical-transcript"
-          onBeforeInput={(e) => e.preventDefault()}
-          onPaste={(e) => e.preventDefault()}
-          onDrop={(e) => e.preventDefault()}
-          onKeyDown={keyDown}
-          onContextMenu={contextMenu.open}
-          className="transcript-document"
+        <TranscriptBookmarkDocument
+          speech={bookmarkSpeech}
+          elements={elements}
+          documentRef={container}
+          scrollRef={scroll}
         >
-          {displayMode === 'continuous' ? (
-            <ContinuousTranscript units={units} tracks={tracks} renderUnit={renderUnit} />
-          ) : (
-            <TranscriptDialogue units={units} tracks={tracks} renderUnit={renderUnit} />
-          )}
-          {!units.length && (
-            <p>
-              {t(allUnits.length ? 'transcript.allSpeakersHidden' : 'transcript.emptyTimeline')}
-            </p>
-          )}
-        </div>
+          <div
+            ref={container}
+            contentEditable
+            suppressContentEditableWarning
+            role="region"
+            aria-label={t('transcript.title')}
+            data-testid="canonical-transcript"
+            onBeforeInput={(e) => e.preventDefault()}
+            onPaste={(e) => e.preventDefault()}
+            onDrop={(e) => e.preventDefault()}
+            onKeyDown={keyDown}
+            onContextMenu={contextMenu.open}
+            className="transcript-document"
+          >
+            {displayMode === 'continuous' ? (
+              <ContinuousTranscript units={units} tracks={tracks} renderUnit={renderUnit} />
+            ) : (
+              <TranscriptDialogue units={units} tracks={tracks} renderUnit={renderUnit} />
+            )}
+            {!units.length && (
+              <p>
+                {t(allUnits.length ? 'transcript.allSpeakersHidden' : 'transcript.emptyTimeline')}
+              </p>
+            )}
+          </div>
+        </TranscriptBookmarkDocument>
         <TranscriptPlaybackControls onJump={jumpToPlayhead} />
       </div>
       <TranscriptStatusFooter

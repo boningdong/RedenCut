@@ -100,6 +100,7 @@ function snapshotDraft(): ProjectDraft | null {
   if (!current) return null
   return {
     tracks: useTimelineStore.getState().tracks,
+    timelineBookmarks: useTimelineStore.getState().timelineBookmarks,
     export: current.draft.export,
   }
 }
@@ -217,7 +218,9 @@ export default function App() {
           useTimelineStore.getState().refreshAudioSources(result.sources)
           prepared.player.setTracks(useTimelineStore.getState().tracks)
         } else {
-          useTimelineStore.getState().loadFromProject(result.sources, result.draft.tracks)
+          useTimelineStore
+            .getState()
+            .loadFromProject(result.sources, result.draft.tracks, result.draft.timelineBookmarks)
           useTranscriptStore.getState().reset()
         }
         useTranscriptStore.getState().loadAnalyses(result.speechAnalyses)

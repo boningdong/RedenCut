@@ -16,9 +16,11 @@ export class PlaybackTimelineAdapter implements IAudioPlayer {
   private mode: PlaybackMode = 'timeline'
   private plan = buildAudioRenderPlan([], 'timeline')
   private durationListeners = new Set<(duration: number) => void>()
+  private pausedBookmarkTime: number | undefined
   constructor(private readonly raw: RenderAudioPlayer) {}
 
   private timelineTime(output: number): number {
+    if (this.pausedBookmarkTime !== undefined) return this.pausedBookmarkTime
     return outputToTimelineFrame(this.plan.timeMap, Math.round(output * 48000)) / 48000
   }
   private outputTime(timeline: number): number {
@@ -31,7 +33,7 @@ export class PlaybackTimelineAdapter implements IAudioPlayer {
     this.plan = buildAudioRenderPlan(this.tracks, mode)
     this.raw.setPlaybackMode(mode)
     if (Math.abs(this.raw.getCurrentTime() - this.outputTime(position)) > 0.5 / 48000)
-      this.seekTo(position)
+      this.seekTo(position, { preserveTimelinePosition: this.pausedBookmarkTime !== undefined })
     this.durationListeners.forEach((listener) => listener(this.getDuration()))
   }
   setTracks(tracks: Track[]): void {
@@ -49,10 +51,12 @@ export class PlaybackTimelineAdapter implements IAudioPlayer {
       JSON.stringify(previous.timeMap) !== JSON.stringify(this.plan.timeMap) &&
       Math.abs(this.raw.getCurrentTime() - this.outputTime(position)) > 0.5 / 48000
     )
-      this.seekTo(position)
+      this.seekTo(position, { preserveTimelinePosition: this.pausedBookmarkTime !== undefined })
     this.durationListeners.forEach((listener) => listener(this.getDuration()))
   }
-  seekTo(timelineTime: number): void {
+  seekTo(timelineTime: number, options?: { preserveTimelinePosition?: boolean }): void {
+    this.pausedBookmarkTime =
+      options?.preserveTimelinePosition && !this.raw.isPlaying() ? timelineTime : undefined
     this.raw.seekTo(this.outputTime(timelineTime))
   }
   getCurrentTime(): number {
@@ -68,12 +72,14 @@ export class PlaybackTimelineAdapter implements IAudioPlayer {
     return this.plan.durationFrames / 48000
   }
   play(): Promise<void> {
+    this.pausedBookmarkTime = undefined
     return this.raw.play()
   }
   pause(): void {
     this.raw.pause()
   }
   playPause(): Promise<void> {
+    this.pausedBookmarkTime = undefined
     return this.raw.playPause()
   }
   isPlaying(): boolean {

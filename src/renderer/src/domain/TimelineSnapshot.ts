@@ -1,5 +1,3 @@
-import type { Track } from '@shared/ProjectTypes'
-
 /** Timeline metadata is plain, finite, serializable data; shared branches need no traversal. */
 export function timelineValuesEqual(left: unknown, right: unknown): boolean {
   if (left === right) return true
@@ -33,7 +31,7 @@ function freezeMetadata(value: unknown): void {
 }
 
 /** Catch writes to shared undo objects in development without production traversal cost. */
-export function protectTimelineSnapshot(tracks: Track[]): Track[] {
-  if (import.meta.env.DEV) freezeMetadata(tracks)
-  return tracks
+export function protectTimelineSnapshot<T extends unknown[]>(snapshot: T): T {
+  if (import.meta.env.DEV) freezeMetadata(snapshot)
+  return snapshot
 }

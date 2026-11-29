@@ -81,6 +81,7 @@ describe('import session reconciliation', () => {
     const submitted = draft([track('submitted', 'Before edit')])
     const latest = draft([track('submitted', 'Edited while importing')])
     latest.export.format = 'flac'
+    latest.timelineBookmarks = [{ id: 'new', time: 2, color: '#a88bd8' }]
     const importedTrack = track('imported', 'Imported')
     const imported = importedSession(importedTrack)
 
@@ -89,6 +90,7 @@ describe('import session reconciliation', () => {
     expect(result.session.sources).toEqual(imported.sources)
     expect(result.session.draft.tracks).toEqual([...latest.tracks, importedTrack])
     expect(result.session.draft.export).toEqual(latest.export)
+    expect(result.session.draft.timelineBookmarks).toEqual(latest.timelineBookmarks)
     expect(result.preserveDirty).toBe(true)
   })
 

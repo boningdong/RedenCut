@@ -9,13 +9,13 @@ const effect = {
   params: { targetLufs: -16, truePeakDbtp: -1.5, loudnessRange: 7 },
 }
 describe('track effect contracts', () => {
-  it.each([2, 3])('migrates version %s to v4 without changing audio defaults', (version) => {
+  it.each([2, 3, 4])('migrates version %s to v5 without changing audio defaults', (version) => {
     const project = ProjectFileSchema.parse({
       ...createEmptyProject(),
       version,
       tracks: [{ id: 't', name: 'Voice' }],
     })
-    expect(project.version).toBe(4)
+    expect(project.version).toBe(5)
     expect(trackGain(project.tracks[0])).toBe(1)
     expect(project.tracks[0].effects).toEqual([])
   })

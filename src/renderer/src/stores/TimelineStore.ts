@@ -34,7 +34,15 @@ import {
 
 import { create } from 'zustand'
 import { useEditorHistoryStore, type DomainHistoryEdit } from './EditorHistoryStore'
-import type { AudioSourceId, Clip, ClipRedaction, Track } from '@shared/ProjectTypes'
+import {
+  BookmarkDetailsSchema,
+  type AudioSourceId,
+  type BookmarkDetails,
+  type Clip,
+  type ClipRedaction,
+  type TimelineBookmark,
+  type Track,
+} from '@shared/ProjectTypes'
 import type { RendererAudioSource } from '@shared/session.types'
 import { useEditorStore } from './editor.store'
 import { redactionCoverage } from '@shared/ClipRedactions'
@@ -47,6 +55,12 @@ import {
 } from '../domain/MixLinkEdits'
 import { planClipPlacement } from '../domain/TimelinePlacement'
 import { protectTimelineSnapshot, timelineValuesEqual } from '../domain/TimelineSnapshot'
+import {
+  bookmarksInSourceRange,
+  clipsAtBookmarkTime,
+  newBookmarkDetails,
+  type BookmarkKind,
+} from '../domain/TimelineBookmarks'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -89,14 +103,24 @@ function commitTimelineEdit(
   next: Track[],
   label: string,
   selection?: Partial<TimelineSelectionUpdate>,
+  nextBookmarks: TimelineBookmark[] = useTimelineStore.getState().timelineBookmarks,
 ): boolean {
-  if (useTimelineStore.getState().tracks !== expected || timelineValuesEqual(expected, next))
+  const current = useTimelineStore.getState()
+  if (
+    current.tracks !== expected ||
+    (timelineValuesEqual(expected, next) &&
+      timelineValuesEqual(current.timelineBookmarks, nextBookmarks))
+  )
     return false
   protectTimelineSnapshot(expected)
   protectTimelineSnapshot(next)
   useTimelineStore.setState((state) => ({
     tracks: next,
-    undoStack: [...state.undoStack, { before: expected, label }],
+    timelineBookmarks: protectTimelineSnapshot(nextBookmarks),
+    undoStack: [
+      ...state.undoStack,
+      { before: expected, bookmarksBefore: state.timelineBookmarks, label },
+    ],
     redoStack: [],
     ...selection,
   }))
@@ -110,6 +134,7 @@ interface HistoryEntry {
   domainEdit?: DomainHistoryEdit
   /** Snapshot of tracks[] BEFORE this operation — restored on undo. */
   before: Track[]
+  bookmarksBefore?: TimelineBookmark[]
   /** Human-readable description for debugging. */
   label: string
 }
@@ -119,6 +144,11 @@ interface HistoryEntry {
 interface TimelineState {
   audioSources: RendererAudioSource[]
   tracks: Track[]
+  timelineBookmarks: TimelineBookmark[]
+  selectedBookmarkId: string | null
+  setSelectedBookmarkId(id: string | null): void
+  addBookmarks(kind: BookmarkKind, time: number): boolean
+  changeBookmark(id: string, details: BookmarkDetails | null): boolean
   undoStack: HistoryEntry[]
   /**
    * Populated by undo(); cleared by any new mutation.
@@ -141,7 +171,11 @@ interface TimelineState {
    * Restore full state from a saved project.
    * Does NOT push to undo stack — loading is not an undoable action.
    */
-  loadFromProject(audioSources: RendererAudioSource[], tracks: Track[]): void
+  loadFromProject(
+    audioSources: RendererAudioSource[],
+    tracks: Track[],
+    bookmarks?: TimelineBookmark[],
+  ): void
 
   /** Refresh authoritative source descriptors without discarding visible edit history. */
   refreshAudioSources(audioSources: RendererAudioSource[]): void
@@ -286,6 +320,8 @@ import { nextTrackColor } from '@shared/trackColors'
 const initialState = {
   audioSources: [] as RendererAudioSource[],
   tracks: [] as Track[],
+  timelineBookmarks: [] as TimelineBookmark[],
+  selectedBookmarkId: null,
   undoStack: [] as HistoryEntry[],
   redoStack: [] as HistoryEntry[],
   projectGeneration: 0,
@@ -332,6 +368,8 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     set({
       audioSources: [audioSource],
       tracks: protectTimelineSnapshot([track]),
+      timelineBookmarks: [],
+      selectedBookmarkId: null,
       undoStack: [],
       redoStack: [],
       projectGeneration: get().projectGeneration + 1,
@@ -345,10 +383,12 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
   },
 
   // ── loadFromProject ─────────────────────────────────────────────────────────
-  loadFromProject(audioSources, tracks) {
+  loadFromProject(audioSources, tracks, bookmarks = []) {
     set({
       audioSources,
       tracks: cloneTracks(tracks),
+      timelineBookmarks: protectTimelineSnapshot(structuredClone(bookmarks)),
+      selectedBookmarkId: null,
       undoStack: [],
       redoStack: [],
       projectGeneration: get().projectGeneration + 1,
@@ -359,6 +399,85 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       snappingEnabled: true,
       insertMode: false,
     })
+  },
+
+  setSelectedBookmarkId(id) {
+    set({ selectedBookmarkId: id })
+  },
+
+  addBookmarks(kind, time) {
+    const { tracks, timelineBookmarks, selectedClipIds } = get()
+    if (!Number.isFinite(time) || time < 0) return false
+    if (kind === 'timeline')
+      return commitTimelineEdit(tracks, tracks, 'Add timeline bookmark', undefined, [
+        ...timelineBookmarks,
+        { ...newBookmarkDetails(), time },
+      ])
+    const eligible = new Set(clipsAtBookmarkTime(tracks, selectedClipIds, time))
+    if (!eligible.size) return false
+    const next = tracks.map((track) =>
+      track.clips.some((clip) => eligible.has(clip))
+        ? {
+            ...track,
+            clips: track.clips.map((clip) =>
+              eligible.has(clip)
+                ? {
+                    ...clip,
+                    bookmarks: [
+                      ...(clip.bookmarks ?? []),
+                      {
+                        ...newBookmarkDetails(),
+                        sourceTime: clip.sourceStart + (time - clip.outputStart),
+                      },
+                    ],
+                  }
+                : clip,
+            ),
+          }
+        : track,
+    )
+    return commitTimelineEdit(tracks, next, 'Add clip bookmarks')
+  },
+
+  changeBookmark(id, details) {
+    const { tracks, timelineBookmarks } = get()
+    if (details && !BookmarkDetailsSchema.safeParse(details).success) return false
+    const update = <T extends BookmarkDetails & { id: string }>(bookmarks: T[]) =>
+      bookmarks.flatMap((bookmark) =>
+        bookmark.id !== id
+          ? [bookmark]
+          : details
+            ? [
+                {
+                  ...bookmark,
+                  color: details.color,
+                  label: details.label?.trim() ? details.label : undefined,
+                  description: details.description?.trim() ? details.description : undefined,
+                },
+              ]
+            : [],
+      )
+    const label = details ? 'Edit bookmark' : 'Remove bookmark'
+    const changed = timelineBookmarks.some((bookmark) => bookmark.id === id)
+      ? commitTimelineEdit(tracks, tracks, label, undefined, update(timelineBookmarks))
+      : commitTimelineEdit(
+          tracks,
+          tracks.map((track) =>
+            track.clips.some((clip) => clip.bookmarks?.some((bookmark) => bookmark.id === id))
+              ? {
+                  ...track,
+                  clips: track.clips.map((clip) =>
+                    clip.bookmarks?.some((bookmark) => bookmark.id === id)
+                      ? { ...clip, bookmarks: update(clip.bookmarks) }
+                      : clip,
+                  ),
+                }
+              : track,
+          ),
+          label,
+        )
+    if (changed && !details && get().selectedBookmarkId === id) set({ selectedBookmarkId: null })
+    return changed
   },
 
   refreshAudioSources(audioSources) {
@@ -727,6 +846,11 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     }
 
     for (const piece of [left, right]) {
+      piece.bookmarks = bookmarksInSourceRange(
+        targetClip.bookmarks,
+        piece.sourceStart,
+        piece.sourceEnd,
+      )
       piece.sourceOverrides = targetClip.sourceOverrides
         ?.filter((override) =>
           piece === left
@@ -1016,7 +1140,12 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     set((state) => ({
       undoStack: [
         ...state.undoStack,
-        { before: protectTimelineSnapshot(state.tracks), label: edit.label, domainEdit: edit },
+        {
+          before: protectTimelineSnapshot(state.tracks),
+          bookmarksBefore: state.timelineBookmarks,
+          label: edit.label,
+          domainEdit: edit,
+        },
       ],
       redoStack: [],
     }))
@@ -1024,7 +1153,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
 
   undo() {
     if (useEditorHistoryStore.getState().busy) return
-    const { undoStack, tracks } = get()
+    const { undoStack, tracks, timelineBookmarks } = get()
     if (undoStack.length === 0) return
     const entry = undoStack[undoStack.length - 1]
     if (entry.domainEdit) return useEditorHistoryStore.getState().perform(entry.domainEdit, 'undo')
@@ -1033,11 +1162,14 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     // The redo entry's `before` is the state we are about to revert FROM (i.e. current tracks),
     const redoEntry: HistoryEntry = {
       before: protectTimelineSnapshot(tracks),
+      bookmarksBefore: timelineBookmarks,
       label: entry.label,
     }
 
     set((s) => ({
       tracks: entry.before,
+      timelineBookmarks: entry.bookmarksBefore ?? timelineBookmarks,
+      selectedBookmarkId: null,
       undoStack: s.undoStack.slice(0, -1),
       redoStack: [...s.redoStack, redoEntry],
       selectedClipId: null,
@@ -1050,7 +1182,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
   // ── redo ────────────────────────────────────────────────────────────────────
   redo() {
     if (useEditorHistoryStore.getState().busy) return
-    const { redoStack, tracks } = get()
+    const { redoStack, tracks, timelineBookmarks } = get()
     if (redoStack.length === 0) return
     const entry = redoStack[redoStack.length - 1]
     if (entry.domainEdit) return useEditorHistoryStore.getState().perform(entry.domainEdit, 'redo')
@@ -1058,11 +1190,14 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     // Capture current (pre-redo) state as an undo entry so the user can undo again.
     const undoEntry: HistoryEntry = {
       before: protectTimelineSnapshot(tracks),
+      bookmarksBefore: timelineBookmarks,
       label: entry.label,
     }
 
     set((s) => ({
       tracks: entry.before,
+      timelineBookmarks: entry.bookmarksBefore ?? timelineBookmarks,
+      selectedBookmarkId: null,
       redoStack: s.redoStack.slice(0, -1),
       undoStack: [...s.undoStack, undoEntry],
       selectedClipId: null,

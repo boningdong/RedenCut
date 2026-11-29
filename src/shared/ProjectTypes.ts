@@ -106,6 +106,22 @@ const MarkerSchema = z.object({
   resolved: z.boolean().default(false),
 })
 
+export const DEFAULT_BOOKMARK_COLOR = '#a88bd8'
+export const BookmarkDetailsSchema = z
+  .object({
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    label: z.string().optional(),
+    description: z.string().optional(),
+  })
+  .strict()
+export type BookmarkDetails = z.infer<typeof BookmarkDetailsSchema>
+
+const BookmarkSchema = BookmarkDetailsSchema.extend({ id: z.string().min(1) })
+const TimelineBookmarkSchema = BookmarkSchema.extend({ time: z.number().nonnegative() })
+const ClipBookmarkSchema = BookmarkSchema.extend({ sourceTime: z.number().nonnegative() })
+export type TimelineBookmark = z.infer<typeof TimelineBookmarkSchema>
+export type ClipBookmark = z.infer<typeof ClipBookmarkSchema>
+
 const ExportSettingsSchema = z.object({
   targetLUFS: z.number().default(-16),
   truePeakDbTP: z.number().default(-1.5),
@@ -143,6 +159,7 @@ export const ClipSchema = z.object({
   gain: z.number().default(1),
   muted: z.boolean().default(false),
   redactions: z.array(ClipRedactionSchema).optional(),
+  bookmarks: z.array(ClipBookmarkSchema).optional(),
   sourceOverrides: z.array(SourceOverrideSchema).optional(),
   effects: z.array(LegacyEffectSchema).default([]),
 })
@@ -225,7 +242,7 @@ export type SpeakerLabelOverride = z.infer<typeof SpeakerLabelOverrideSchema>
 
 export const ProjectFileSchema = z
   .object({
-    version: z.union([z.literal(2), z.literal(3), z.literal(4)]),
+    version: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
     createdAt: z.string(),
     audioSettings: z.object({ processingSampleRate: z.literal(48_000) }).strict(),
     audioSources: z.array(AudioSourceSchema),
@@ -234,12 +251,48 @@ export const ProjectFileSchema = z
     speakerIdentities: SpeakerIdentityCatalogSchema.optional(),
     adjustments: z.array(AdjustmentSchema).default([]),
     markers: z.array(MarkerSchema).default([]),
+    timelineBookmarks: z.array(TimelineBookmarkSchema).default([]),
     export: ExportSettingsSchema.prefault({}),
     pluginData: z.record(z.string(), z.unknown()).default({}),
     tracks: z.array(TrackSchema).default([]),
   })
   .strict()
   .superRefine((project, context) => {
+    const bookmarkIds = new Set<string>()
+    const validateBookmark = (id: string, path: (number | string)[]) => {
+      if (project.version < 5 || bookmarkIds.has(id)) {
+        context.addIssue({
+          code: 'custom',
+          path,
+          message:
+            project.version < 5 ? 'Bookmarks require project version 5' : 'Duplicate bookmark ID',
+        })
+      }
+      bookmarkIds.add(id)
+    }
+    project.timelineBookmarks.forEach((bookmark, index) =>
+      validateBookmark(bookmark.id, ['timelineBookmarks', index]),
+    )
+    project.tracks.forEach((track, trackIndex) => {
+      track.clips.forEach((clip, clipIndex) => {
+        clip.bookmarks?.forEach((bookmark, index) => {
+          const path = ['tracks', trackIndex, 'clips', clipIndex, 'bookmarks', index]
+          validateBookmark(bookmark.id, path)
+          if (bookmark.sourceTime < clip.sourceStart || bookmark.sourceTime >= clip.sourceEnd) {
+            context.addIssue({ code: 'custom', path, message: 'Bookmark is outside its clip' })
+          }
+        })
+      })
+      track.mixLink?.hiddenSegments?.forEach(({ clip }, index) => {
+        if (clip.bookmarks?.length) {
+          context.addIssue({
+            code: 'custom',
+            path: ['tracks', trackIndex, 'mixLink', 'hiddenSegments', index],
+            message: 'Hidden clip segments cannot carry bookmarks',
+          })
+        }
+      })
+    })
     if (
       project.version < 4 &&
       project.tracks.some(
@@ -466,12 +519,12 @@ export const ProjectFileSchema = z
       overrides.add(key)
     })
   })
-  .transform((project) => ({ ...project, version: 4 as const }))
+  .transform((project) => ({ ...project, version: 5 as const }))
 export type ProjectFile = z.infer<typeof ProjectFileSchema>
 
 export function createEmptyProject(createdAt = new Date().toISOString()): ProjectFile {
   return ProjectFileSchema.parse({
-    version: 4,
+    version: 5,
     createdAt,
     audioSettings: { processingSampleRate: 48_000 },
     audioSources: [],

@@ -12,6 +12,7 @@ const requiredGroups = [
   'settings',
   'common',
   'app',
+  'bookmarks',
   'transport',
   'waveform',
   'transcript',
