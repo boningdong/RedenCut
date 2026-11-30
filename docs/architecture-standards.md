@@ -86,7 +86,7 @@
 - Require and forward bounded byte ranges, and preserve binary MIME and CORS headers when changing the custom protocol.
 - Treat continuous Float32 PCM, binary waveform levels, and cache manifests as regenerable data; copied files under `media/` remain durable originals.
 - Preview PCM range reads identify the active workspace. Main-owned render jobs use positional reads on validated cache artifacts and share staged cache repair with project preparation.
-- Record a PCM SHA-256 when decoding. Verify it at render admission, rebuilding artifacts with missing or incorrect digests; keep playback range reads structural. Publish a repair only after the staged decode passes the original fingerprint and active job/workspace checks.
+- Record a PCM SHA-256 when decoding. Verify it at render admission, rebuilding artifacts with missing or incorrect digests; keep playback range reads structural. Publish a repair only after the staged decode passes the original fingerprint and active job/workspace checks. Retain the previous cache until publication succeeds and restore it if the final guard or replacement fails.
 - Resolve FFmpeg, FFprobe, and whisper.cpp binaries through [`src/main/runtime/AppRuntimeLocator.ts`](../src/main/runtime/AppRuntimeLocator.ts) so manifest validation, architecture checks, file integrity and actionable errors remain centralized. No system/Homebrew/npm fallback is permitted.
 
 ## Playback

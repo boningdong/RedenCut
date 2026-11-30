@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, readFile, stat, writeFile, rm, readdir } from 'fs/promises'
 import { tmpdir } from 'os'
-import { join } from 'path'
-import { execFile } from 'child_process'
+import { basename, join } from 'path'
+import { execFile, spawn } from 'child_process'
+import { createWriteStream, renameSync } from 'fs'
 import { promisify } from 'util'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -19,6 +20,8 @@ import { probeAudio } from './probeAudio'
 import { fingerprintAudioFile } from './audioFingerprint'
 import { WorkspaceController } from '../../project/WorkspaceController'
 import { ExportCoordinator } from '../export/ExportCoordinator'
+import { AudioSourceCacheStore } from '../cache/AudioSourceCacheStore'
+import { AudioSourceCacheManifestSchema } from '../cache/cacheManifest'
 
 const SOURCE_ID = '550e8400-e29b-41d4-a716-446655440000' as AudioSourceId
 const execFileAsync = promisify(execFile)
@@ -98,6 +101,8 @@ describe('FfmpegAudioSourceCacheBuilder', () => {
     const pcm = join(root, 'cache', SOURCE_ID, 'audio.f32le')
     let builds = 0
     let afterDecode: ((request: CacheBuildRequest) => Promise<void>) | undefined
+    let cancelAtCommit: AbortController | undefined
+    let failInstall = false
     class GatedBuilder extends FfmpegAudioSourceCacheBuilder {
       override build(
         request: CacheBuildRequest,
@@ -105,6 +110,7 @@ describe('FfmpegAudioSourceCacheBuilder', () => {
         report?: (fraction: number) => void,
       ) {
         builds++
+        let guards = 0
         return super.build(
           {
             ...request,
@@ -112,13 +118,27 @@ describe('FfmpegAudioSourceCacheBuilder', () => {
               await afterDecode?.(request)
               await request.verifyBeforePublish?.()
             },
+            assertCanPublish() {
+              if (++guards === 2) cancelAtCommit?.abort()
+              request.assertCanPublish?.()
+            },
           },
           signal,
           report,
         )
       }
     }
-    const controller = new WorkspaceController(new GatedBuilder())
+    const controller = new WorkspaceController(
+      new GatedBuilder({
+        spawn,
+        createWriteStream,
+        rename(from, to) {
+          if (failInstall && basename(from.toString()) === 'cache')
+            throw Object.assign(new Error('Could not install staged cache'), { code: 'EIO' })
+          renameSync(from, to)
+        },
+      }),
+    )
     await controller.initialize(parent)
     const session = await controller.open(root)
     const resolvePcm = controller.captureRenderPcmResolver(session)
@@ -178,6 +198,45 @@ describe('FfmpegAudioSourceCacheBuilder', () => {
     expect(results[0]).toEqual(results[1])
     expect(builds).toBe(5)
     expect((await readFile(pcm)).readFloatLE(0)).toBeLessThan(0)
+    expect(await readdir(join(root, '.staging'))).toEqual([])
+
+    const manifestPath = join(root, 'cache', SOURCE_ID, 'manifest.json')
+    const legacy = AudioSourceCacheManifestSchema.parse(
+      JSON.parse(await readFile(manifestPath, 'utf8')),
+    )
+    delete legacy.pcm.sha256
+    await writeFile(manifestPath, JSON.stringify(legacy))
+    const files = [legacy.pcm.file, ...legacy.waveform.levels.map((level) => level.file)]
+    const previousBytes = await Promise.all(files.map((file) => readFile(join(root, file))))
+    const cache = new AudioSourceCacheStore(root)
+    const source = project.audioSources[0]
+    cancelAtCommit = new AbortController()
+    await expect(resolvePcm(SOURCE_ID, cancelAtCommit.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    cancelAtCommit = undefined
+    expect(await cache.validate(source)).toEqual(legacy)
+    expect(await Promise.all(files.map((file) => readFile(join(root, file))))).toEqual(
+      previousBytes,
+    )
+    expect(await readdir(join(root, '.staging'))).toEqual([])
+
+    failInstall = true
+    await expect(resolvePcm(SOURCE_ID, signal)).rejects.toThrow('Could not install staged cache')
+    expect(await cache.validate(source)).toEqual(legacy)
+    expect(await Promise.all(files.map((file) => readFile(join(root, file))))).toEqual(
+      previousBytes,
+    )
+    expect(await readdir(join(root, '.staging'))).toEqual([])
+
+    failInstall = false
+    const retries = await Promise.all([
+      resolvePcm(SOURCE_ID, signal),
+      resolvePcm(SOURCE_ID, signal),
+    ])
+    expect(retries[0]).toEqual(retries[1])
+    expect(builds).toBe(8)
+    expect(await cache.validateForRender(source, signal)).not.toBeNull()
     expect(await readdir(join(root, '.staging'))).toEqual([])
   }, 30_000)
 

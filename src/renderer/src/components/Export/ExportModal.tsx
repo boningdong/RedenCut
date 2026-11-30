@@ -17,6 +17,7 @@ import { useTranslation } from '../../i18n/useTranslation'
 interface ExportModalProps {
   session: RendererSession
   draft: ProjectDraft
+  trigger?: HTMLButtonElement
   onClose: () => void
 }
 
@@ -30,7 +31,7 @@ interface ActiveExportIdentity extends SessionPrecondition {
   jobId: ExportJobId
 }
 
-export function ExportModal({ session, draft, onClose }: ExportModalProps) {
+export function ExportModal({ session, draft, trigger, onClose }: ExportModalProps) {
   const { t } = useTranslation()
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -115,10 +116,16 @@ export function ExportModal({ session, draft, onClose }: ExportModalProps) {
     }
   }, [draft, format, session.revision, session.workspaceToken])
 
+  const close = useCallback(() => {
+    dialog.current?.close()
+    if (trigger?.isConnected) trigger.focus()
+    onClose()
+  }, [trigger, onClose])
+
   const handleCancel = useCallback(async () => {
     const identity = activeJob.current
     if (!identity) {
-      onClose()
+      close()
       return
     }
     cancellationOwner.current = identity
@@ -135,7 +142,7 @@ export function ExportModal({ session, draft, onClose }: ExportModalProps) {
       cancellationOwner.current = null
       activeJob.current = null
       setExportState({ status: 'idle' })
-      onClose()
+      close()
     } catch (error) {
       if (
         !activeJobMatches(activeJob.current, identity) ||
@@ -146,7 +153,7 @@ export function ExportModal({ session, draft, onClose }: ExportModalProps) {
       setIsCancelling(false)
       setExportState({ status: 'error', message: normalizePublicError(error) })
     }
-  }, [onClose])
+  }, [close])
 
   const isExporting = exportState.status === 'exporting'
   const hasActiveExport = activeJob.current !== null

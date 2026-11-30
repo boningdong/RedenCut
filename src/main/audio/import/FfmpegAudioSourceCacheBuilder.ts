@@ -3,7 +3,7 @@ import { runtimeEnvironment } from '../../runtime/RuntimeEnvironment'
 import { spawn } from 'child_process'
 import { once } from 'events'
 import type { EventEmitter } from 'events'
-import { createWriteStream, renameSync } from 'fs'
+import { createWriteStream, lstatSync, renameSync } from 'fs'
 import { mkdir, rm, writeFile } from 'fs/promises'
 import { createHash } from 'node:crypto'
 import { basename, join } from 'path'
@@ -38,6 +38,7 @@ interface CacheBuilderDependencies {
   ) => FfmpegChild
   createWriteStream: typeof createWriteStream
   remove?: typeof rm
+  rename?: typeof renameSync
 }
 
 export interface CacheBuildRequest {
@@ -69,6 +70,8 @@ export class FfmpegAudioSourceCacheBuilder {
     if (signal.aborted) throw new DOMException('Cache build aborted', 'AbortError')
     const finalRoot = join(request.projectRoot, 'cache', request.audioSourceId)
     const stageRoot = join(request.stagingRoot, 'cache')
+    const previousRoot = join(request.stagingRoot, 'previous-cache')
+    const rename = this.dependencies.rename ?? renameSync
     const waveformRoot = join(stageRoot, 'waveform')
     await mkdir(waveformRoot, { recursive: true })
 
@@ -161,6 +164,7 @@ export class FfmpegAudioSourceCacheBuilder {
       onProgress?.(expected > 0 ? Math.min(0.99, accumulator.frameCount / expected) : 0)
     }, 200)
     let stagingCleanupAttempted = false
+    let restorePreviousCache = false
     const pcmHash = createHash('sha256')
 
     try {
@@ -221,15 +225,32 @@ export class FfmpegAudioSourceCacheBuilder {
       if (firstFailure) throw firstFailure
       signal.throwIfAborted()
       request.assertCanPublish?.()
-      await rm(finalRoot, { recursive: true, force: true })
-      // A cancellation or workspace switch may have run while removing the old cache.
-      // Keep the last guard and the publication in the same turn.
+      // Keep the journal, final guard, publication and any rollback in one main-process turn.
+      if (lstatSync(finalRoot, { throwIfNoEntry: false })) {
+        rename(finalRoot, previousRoot)
+        restorePreviousCache = true
+      }
       signal.throwIfAborted()
       request.assertCanPublish?.()
-      renameSync(stageRoot, finalRoot)
+      signal.throwIfAborted()
+      rename(stageRoot, finalRoot)
+      restorePreviousCache = false
       onProgress?.(1)
       return manifest
     } catch (error) {
+      const rollbackErrors: unknown[] = []
+      if (restorePreviousCache) {
+        try {
+          rename(previousRoot, finalRoot)
+          restorePreviousCache = false
+        } catch (rollbackError) {
+          rollbackErrors.push(
+            new Error(`Could not restore previous cache retained at ${previousRoot}`, {
+              cause: rollbackError,
+            }),
+          )
+        }
+      }
       killOnce()
       await childClose
       const teardownResults = await Promise.allSettled([
@@ -251,15 +272,21 @@ export class FfmpegAudioSourceCacheBuilder {
           },
         )
       }
-      const cleanupErrors = teardownResults.flatMap((result) =>
-        result.status === 'rejected' ? [result.reason] : [],
-      )
+      const cleanupErrors = [
+        ...rollbackErrors,
+        ...teardownResults.flatMap((result) =>
+          result.status === 'rejected' ? [result.reason] : [],
+        ),
+      ]
       stagingCleanupAttempted = true
       try {
-        await (this.dependencies.remove ?? rm)(request.stagingRoot, {
-          recursive: true,
-          force: true,
-        })
+        await (this.dependencies.remove ?? rm)(
+          restorePreviousCache ? stageRoot : request.stagingRoot,
+          {
+            recursive: true,
+            force: true,
+          },
+        )
       } catch (cleanupError) {
         cleanupErrors.push(cleanupError)
       }
