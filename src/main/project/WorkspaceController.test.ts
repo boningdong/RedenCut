@@ -218,6 +218,7 @@ function generatedManifest(request: Parameters<FfmpegAudioSourceCacheBuilder['bu
       channels: 1,
       frameCount: 48_000,
       byteLength: 192_000,
+      sha256: createHash('sha256').update(Buffer.alloc(192_000)).digest('hex'),
     },
     waveform: {
       representation: 'min-max-f32le',
@@ -694,6 +695,8 @@ describe('WorkspaceController cache recovery', () => {
       await Promise.all([writeValidCache(root), writeValidCache(anotherRoot)])
       const build = vi.fn(
         async (request: Parameters<FfmpegAudioSourceCacheBuilder['build']>[0]) => {
+          await request.verifyBeforePublish?.()
+          request.assertCanPublish?.()
           await writeValidCache(request.projectRoot)
           return generatedManifest(request)
         },
@@ -1334,6 +1337,7 @@ it('observes per-source cache rebuild progress and returns to verification befor
       report?: (fraction: number) => void,
     ) => {
       report?.(0.42)
+      await request.verifyBeforePublish?.()
       report?.(1)
       return generatedManifest(request)
     },

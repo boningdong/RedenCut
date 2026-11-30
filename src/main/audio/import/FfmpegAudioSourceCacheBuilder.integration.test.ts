@@ -1,12 +1,24 @@
-import { mkdtemp, readFile, stat, writeFile, rm } from 'fs/promises'
+import { mkdir, mkdtemp, readFile, stat, writeFile, rm, readdir } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AudioSourceId } from '../../../shared/ProjectTypes'
+import {
+  createEmptyProject,
+  type AudioSourceId,
+  type ProjectRelativePath,
+} from '../../../shared/ProjectTypes'
+import type { ExportJobId } from '../../../shared/ipc.types'
 import { getFfmpegPath } from '../../runtime/AppRuntimeLocator'
-import { FfmpegAudioSourceCacheBuilder } from './FfmpegAudioSourceCacheBuilder'
+import {
+  FfmpegAudioSourceCacheBuilder,
+  type CacheBuildRequest,
+} from './FfmpegAudioSourceCacheBuilder'
+import { probeAudio } from './probeAudio'
+import { fingerprintAudioFile } from './audioFingerprint'
+import { WorkspaceController } from '../../project/WorkspaceController'
+import { ExportCoordinator } from '../export/ExportCoordinator'
 
 const SOURCE_ID = '550e8400-e29b-41d4-a716-446655440000' as AudioSourceId
 const execFileAsync = promisify(execFile)
@@ -35,6 +47,140 @@ function monoWav(frameCount: number): Buffer {
 }
 
 describe('FfmpegAudioSourceCacheBuilder', () => {
+  it('repairs corrupt PCM before export and publishes only repairs that pass post-decode checks', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'redencut-render-cache-'))
+    roots.push(parent)
+    const root = join(parent, 'episode.redencut')
+    const relativePath = `media/${SOURCE_ID}/source.wav` as ProjectRelativePath
+    const original = join(root, relativePath)
+    await mkdir(join(root, 'media', SOURCE_ID), { recursive: true })
+    const originalBytes = monoWav(4800)
+    await writeFile(original, originalBytes)
+    const base = createEmptyProject()
+    const project = {
+      ...base,
+      export: { ...base.export, format: 'wav' as const },
+      audioSources: [
+        {
+          id: SOURCE_ID,
+          displayName: 'source.wav',
+          location: { mode: 'copy' as const, path: relativePath },
+          fingerprint: await fingerprintAudioFile(original),
+          metadata: await probeAudio(original),
+        },
+      ],
+      tracks: [
+        {
+          id: 'track',
+          name: 'Track',
+          volume: 1,
+          muted: false,
+          solo: false,
+          color: '#fff',
+          effects: [],
+          clips: [
+            {
+              id: 'clip',
+              trackId: 'track',
+              audioSourceId: SOURCE_ID,
+              sourceStart: 0,
+              sourceEnd: 0.1,
+              outputStart: 0,
+              gain: 1,
+              muted: false,
+              effects: [],
+            },
+          ],
+        },
+      ],
+    }
+    await writeFile(join(root, 'project.json'), JSON.stringify(project))
+    const pcm = join(root, 'cache', SOURCE_ID, 'audio.f32le')
+    let builds = 0
+    let afterDecode: ((request: CacheBuildRequest) => Promise<void>) | undefined
+    class GatedBuilder extends FfmpegAudioSourceCacheBuilder {
+      override build(
+        request: CacheBuildRequest,
+        signal: AbortSignal,
+        report?: (fraction: number) => void,
+      ) {
+        builds++
+        return super.build(
+          {
+            ...request,
+            async verifyBeforePublish() {
+              await afterDecode?.(request)
+              await request.verifyBeforePublish?.()
+            },
+          },
+          signal,
+          report,
+        )
+      }
+    }
+    const controller = new WorkspaceController(new GatedBuilder())
+    await controller.initialize(parent)
+    const session = await controller.open(root)
+    const resolvePcm = controller.captureRenderPcmResolver(session)
+    expect(builds).toBe(1)
+
+    await stat(pcm)
+    const corrupt = await readFile(pcm)
+    corrupt.writeFloatLE(0.5, 0)
+    await writeFile(pcm, corrupt)
+    const output = join(parent, 'export.wav')
+    const exportJob = new ExportCoordinator().start({
+      identity: { ...session, jobId: 'repair-export' as ExportJobId, senderId: 1 },
+      project: controller.workspace.project,
+      resolvePcm,
+      selectDestination: async () => output,
+      revalidate: () => controller.assertCurrent(session),
+      onProgress: () => {},
+    })
+    await expect(exportJob.settled).resolves.toMatchObject({ value: true })
+    const { stdout } = await execFileAsync(
+      getFfmpegPath(),
+      ['-v', 'error', '-i', output, '-c:a', 'pcm_s16le', '-f', 's16le', 'pipe:1'],
+      { encoding: 'buffer' },
+    )
+    expect(stdout.readInt16LE(0)).toBe(-16_000)
+    expect(builds).toBe(2)
+
+    await writeFile(pcm, corrupt)
+    afterDecode = async (request) => {
+      expect((await readFile(pcm)).readFloatLE(0)).toBe(0.5)
+      expect(
+        (await readFile(join(request.stagingRoot, 'cache', 'audio.f32le'))).readFloatLE(0),
+      ).toBeLessThan(0)
+      const changed = Buffer.from(originalBytes)
+      changed.writeInt16LE(8_000, 44)
+      await writeFile(original, changed)
+    }
+    const signal = new AbortController().signal
+    await expect(resolvePcm(SOURCE_ID, signal)).rejects.toThrow(
+      'Original audio changed since import',
+    )
+    expect(await readdir(join(root, '.staging'))).toEqual([])
+    expect((await readFile(pcm)).readFloatLE(0)).toBe(0.5)
+    await writeFile(original, originalBytes)
+
+    const abort = new AbortController()
+    afterDecode = async () => abort.abort()
+    await expect(resolvePcm(SOURCE_ID, abort.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(await readdir(join(root, '.staging'))).toEqual([])
+    expect((await readFile(pcm)).readFloatLE(0)).toBe(0.5)
+
+    afterDecode = undefined
+    const results = await Promise.all([
+      resolvePcm(SOURCE_ID, signal),
+      resolvePcm(SOURCE_ID, signal),
+    ])
+    expect(results[0]).toEqual(results[1])
+    expect(builds).toBe(5)
+    expect((await readFile(pcm)).readFloatLE(0)).toBeLessThan(0)
+    expect(await readdir(join(root, '.staging'))).toEqual([])
+  }, 30_000)
+
   it('publishes PCM, all waveform levels, and the manifest last', async () => {
     const root = await mkdtemp(join(tmpdir(), 'redencut-builder-'))
     roots.push(root)
