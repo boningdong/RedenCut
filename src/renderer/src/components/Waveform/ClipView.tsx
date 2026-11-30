@@ -123,16 +123,13 @@ export function ClipView({
             />
           ))}
       </div>
-      {!readOnly &&
-        (clip.redactions ?? []).map((redaction) => (
-          <ClipRedactionOverlay
-            key={redaction.id}
-            clip={clip}
-            redaction={redaction}
-            onFocusTimeline={onFocusTimeline}
-            onEditingDrag={onEditingDrag}
-          />
-        ))}
+      {!readOnly && clip.redactions?.length ? (
+        <ClipRedactions
+          clip={clip}
+          onFocusTimeline={onFocusTimeline}
+          onEditingDrag={onEditingDrag}
+        />
+      ) : null}
       {!readOnly &&
         (['start', 'end'] as const).map((edge) => (
           <button
@@ -149,3 +146,19 @@ export function ClipView({
     </div>
   )
 }
+
+const ClipRedactions = React.memo(function ClipRedactions({
+  clip,
+  onFocusTimeline,
+  onEditingDrag,
+}: Pick<Props, 'clip' | 'onFocusTimeline' | 'onEditingDrag'>) {
+  return clip.redactions?.map((redaction) => (
+    <ClipRedactionOverlay
+      key={redaction.id}
+      clip={clip}
+      redaction={redaction}
+      onFocusTimeline={onFocusTimeline}
+      onEditingDrag={onEditingDrag}
+    />
+  ))
+})

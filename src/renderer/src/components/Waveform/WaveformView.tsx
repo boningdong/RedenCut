@@ -274,7 +274,14 @@ export function WaveformView({
     .flatMap((track) => track.clips)
     .find((clip) => clip.id === selectedClipId)
 
-  const [rulerHoverX, setRulerHoverX] = useState<number | null>(null)
+  const rulerHover = useRef<HTMLDivElement>(null)
+  const setRulerHoverX = useCallback((x: number | null) => {
+    const guide = rulerHover.current
+    if (!guide) return
+    guide.hidden = x === null
+    guide.toggleAttribute('data-ruler-hover', x !== null)
+    if (x !== null) guide.style.left = `${x}px`
+  }, [])
   const [altPressed, setAltPressed] = useState(false)
   const [pointerOwner, setPointerOwner] = useState<'clip' | 'redaction' | null>(null)
   useEffect(() => {
@@ -292,7 +299,7 @@ export function WaveformView({
       window.removeEventListener('keyup', key)
       window.removeEventListener('blur', blur)
     }
-  }, [])
+  }, [setRulerHoverX])
 
   // ── Zoom ──────────────────────────────────────────────────────────────────
   const [viewport, setViewport] = useState({ scrollLeft: 0, width: 800 })
@@ -982,22 +989,19 @@ export function WaveformView({
               })}
 
               {selection && <TimelineSelectionOverlay selection={selection} pxPerSec={pxPerSec} />}
-              {rulerHoverX !== null && (
-                <div
-                  aria-hidden="true"
-                  data-ruler-hover
-                  style={{
-                    position: 'absolute',
-                    left: rulerHoverX,
-                    top: 0,
-                    bottom: 0,
-                    borderLeft:
-                      '1px dashed color-mix(in srgb, var(--color-accent) 70%, transparent)',
-                    pointerEvents: 'none',
-                    zIndex: 28,
-                  }}
-                />
-              )}
+              <div
+                ref={rulerHover}
+                hidden
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  bottom: 0,
+                  borderLeft: '1px dashed color-mix(in srgb, var(--color-accent) 70%, transparent)',
+                  pointerEvents: 'none',
+                  zIndex: 28,
+                }}
+              />
 
               {/* Global playhead — inside scrollable content so it scrolls with clips */}
               <TimelinePlayhead pxPerSec={pxPerSec} />

@@ -3,8 +3,9 @@ import { runtimeEnvironment } from '../../runtime/RuntimeEnvironment'
 import { spawn } from 'child_process'
 import { once } from 'events'
 import type { EventEmitter } from 'events'
-import { createWriteStream } from 'fs'
-import { mkdir, rename, rm, writeFile } from 'fs/promises'
+import { createWriteStream, renameSync } from 'fs'
+import { mkdir, rm, writeFile } from 'fs/promises'
+import { createHash } from 'node:crypto'
 import { basename, join } from 'path'
 import type { Readable } from 'stream'
 import type {
@@ -47,6 +48,8 @@ export interface CacheBuildRequest {
   sourceSha256: string
   metadata: AudioMetadata
   processingSampleRate: 48_000
+  verifyBeforePublish?: () => Promise<void>
+  assertCanPublish?: () => void
 }
 
 export class FfmpegAudioSourceCacheBuilder {
@@ -158,12 +161,14 @@ export class FfmpegAudioSourceCacheBuilder {
       onProgress?.(expected > 0 ? Math.min(0.99, accumulator.frameCount / expected) : 0)
     }, 200)
     let stagingCleanupAttempted = false
+    const pcmHash = createHash('sha256')
 
     try {
       if (!child) throw firstFailure
       for await (const value of child.stdout) {
         if (firstFailure) throw firstFailure
         const chunk = value as Buffer
+        pcmHash.update(chunk)
         if (!pcm.write(chunk)) drains.add(pcm)
         accumulator.push(chunk)
         if (drains.size > 0) {
@@ -199,6 +204,7 @@ export class FfmpegAudioSourceCacheBuilder {
           channels: request.metadata.channels,
           frameCount: accumulator.frameCount,
           byteLength: accumulator.frameCount * request.metadata.channels * 4,
+          sha256: pcmHash.digest('hex'),
         },
         waveform: {
           representation: 'min-max-f32le',
@@ -211,8 +217,16 @@ export class FfmpegAudioSourceCacheBuilder {
       })
       await writeFile(join(stageRoot, 'manifest.json'), JSON.stringify(manifest, null, 2))
       await mkdir(join(request.projectRoot, 'cache'), { recursive: true })
+      await request.verifyBeforePublish?.()
+      if (firstFailure) throw firstFailure
+      signal.throwIfAborted()
+      request.assertCanPublish?.()
       await rm(finalRoot, { recursive: true, force: true })
-      await rename(stageRoot, finalRoot)
+      // A cancellation or workspace switch may have run while removing the old cache.
+      // Keep the last guard and the publication in the same turn.
+      signal.throwIfAborted()
+      request.assertCanPublish?.()
+      renameSync(stageRoot, finalRoot)
       onProgress?.(1)
       return manifest
     } catch (error) {

@@ -445,6 +445,8 @@ export class WorkspaceController {
         original,
         'full',
         signal,
+        undefined,
+        assertWorkspace,
       )
       const path = await store.resolveValidatedPcm(source, manifest)
       const channelLayout =
@@ -729,6 +731,7 @@ export class WorkspaceController {
     originalValidation: 'full' | 'quick',
     signal: AbortSignal,
     report?: (stage: PreparationUpdate['stage'], fraction?: number) => void,
+    assertRenderWorkspace?: () => void,
   ) {
     const key = JSON.stringify([await realpath(workspace.root), source.id])
     let repair = this.cacheRepairs.get(key)
@@ -740,12 +743,15 @@ export class WorkspaceController {
     try {
       return await repair.mutex.runExclusive(async () => {
         signal.throwIfAborted()
-        const manifest = await store.validate(source)
+        assertRenderWorkspace?.()
+        const manifest = assertRenderWorkspace
+          ? await store.validateForRender(source, signal)
+          : await store.validate(source)
         if (manifest) return manifest
         if (originalValidation === 'quick')
           await verifyAudioFingerprint(original, source.fingerprint, 'full', signal)
         report?.('building-cache', 0)
-        const rebuilt = await this.cacheBuilder.build(
+        return await this.cacheBuilder.build(
           {
             projectRoot: workspace.root,
             stagingRoot: join(workspace.root, '.staging', `cache-rebuild-${randomUUID()}`),
@@ -754,13 +760,18 @@ export class WorkspaceController {
             sourceSha256: source.fingerprint.sha256,
             metadata: source.metadata,
             processingSampleRate: 48_000,
+            verifyBeforePublish: async () => {
+              report?.('building-cache', 1)
+              report?.('verifying-audio')
+              await verifyAudioFingerprint(original, source.fingerprint, 'full', signal)
+            },
+            assertCanPublish: assertRenderWorkspace,
           },
           signal,
-          (fraction) => report?.('building-cache', fraction),
+          (fraction) => {
+            if (fraction < 1) report?.('building-cache', fraction)
+          },
         )
-        report?.('verifying-audio')
-        await verifyAudioFingerprint(original, source.fingerprint, 'full', signal)
-        return rebuilt
       }, signal)
     } finally {
       if (--repair.users === 0) this.cacheRepairs.delete(key)
