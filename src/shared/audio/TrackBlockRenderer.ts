@@ -1,7 +1,7 @@
-import type { AudioSourceId } from '@shared/ProjectTypes'
-import type { AudioSampleProvider } from '@shared/PlayerTypes'
-import type { AudioContribution, TrackRenderPlan } from '@shared/audio/AudioRenderPlan'
-import { gainAtFrame } from '@shared/audio/GainEnvelope'
+import type { AudioSourceId } from '../ProjectTypes'
+import type { AudioSampleProvider } from '../PlayerTypes'
+import type { AudioContribution, TrackRenderPlan } from './AudioRenderPlan'
+import { gainAtFrame } from './GainEnvelope'
 
 interface ContributionIndex {
   entries: AudioContribution[]
@@ -29,6 +29,7 @@ export async function renderTrackBlock(
   frameCount: number,
   providers: ReadonlyMap<AudioSourceId, AudioSampleProvider>,
   signal: AbortSignal,
+  channelCount = 1,
 ): Promise<Float32Array[]> {
   signal.throwIfAborted()
   const { entries, maximumEnds } = contributionIndex(plan)
@@ -40,7 +41,7 @@ export async function renderTrackBlock(
     else high = middle
   }
   const endFrame = outputStartFrame + frameCount
-  const output = [new Float32Array(frameCount)]
+  const output = Array.from({ length: channelCount }, () => new Float32Array(frameCount))
   for (let i = low; i < entries.length && entries[i].outputStartFrame < endFrame; i++) {
     const entry = entries[i]
     const start = Math.max(outputStartFrame, entry.outputStartFrame)

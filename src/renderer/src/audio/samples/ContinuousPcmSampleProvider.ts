@@ -1,5 +1,6 @@
 import type { AudioSourceCacheDescriptor } from '@shared/import.types'
 import type { AudioSampleChunk, AudioSampleProvider } from '@shared/PlayerTypes'
+import type { WorkspaceToken } from '@shared/session.types'
 import { PCM_PAGE_BYTES, PcmPageCache } from './PcmPageCache'
 
 export class ContinuousPcmSampleProvider implements AudioSampleProvider {
@@ -13,7 +14,7 @@ export class ContinuousPcmSampleProvider implements AudioSampleProvider {
     readonly descriptor: Pick<
       AudioSourceCacheDescriptor,
       'audioSourceId' | 'sampleRate' | 'channels' | 'frameCount'
-    >,
+    > & { workspaceToken?: WorkspaceToken },
     private readonly pages = new PcmPageCache(),
   ) {
     this.audioSourceId = descriptor.audioSourceId
@@ -62,7 +63,10 @@ export class ContinuousPcmSampleProvider implements AudioSampleProvider {
   }
 
   private async fetchPage(startByte: number, byteLength: number, signal: AbortSignal) {
-    const response = await fetch(`redencut://cache/${this.audioSourceId}/pcm`, {
+    const url = new URL(`redencut://cache/${this.audioSourceId}/pcm`)
+    if (this.descriptor.workspaceToken)
+      url.searchParams.set('workspaceToken', this.descriptor.workspaceToken)
+    const response = await fetch(url.toString(), {
       headers: { Range: `bytes=${startByte}-${startByte + byteLength - 1}` },
       signal,
     })

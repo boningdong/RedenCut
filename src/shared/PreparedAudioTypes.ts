@@ -19,6 +19,15 @@ interface PreparedTrackReadRequest extends SessionPrecondition {
   startFrame: number
   frameCount: number
 }
+export interface PreparedPcmPortRequest extends SessionPrecondition {
+  requestId: string
+  handle: string
+  connectionId: string
+}
+export type PreparedPcmReadResponse =
+  { type: 'samples'; chunk: AudioSampleChunk } | { type: 'closed' }
+export const PREPARED_PCM_CONNECT = 'effects:connect-pcm'
+export const PREPARED_PCM_PORT = 'effects:pcm-port'
 export interface PreparedWaveformData {
   buckets: { min: number; max: number }[]
   peak: number
@@ -43,6 +52,7 @@ export interface PreparedAudioAPI {
   ): Promise<PreparedWaveformData>
   prepare(request: PrepareTrackRequest): Promise<PreparedTrackDescriptor>
   read(request: PreparedTrackReadRequest): Promise<AudioSampleChunk>
+  connectPcm(request: PreparedPcmPortRequest): Promise<void>
   release(request: SessionPrecondition & { requestId: string }): Promise<void>
 }
 export const MAX_PREPARED_READ_FRAMES = 16384

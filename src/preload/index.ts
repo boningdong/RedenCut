@@ -3,7 +3,11 @@ import {
   type DiagnosticCollectionRequest,
 } from '../shared/DiagnosticBundleTypes'
 import type { ProjectCommand, ProjectCloseRequest } from '../shared/ProjectCommands'
-import type { PreparedAudioAPI } from '../shared/PreparedAudioTypes'
+import {
+  PREPARED_PCM_CONNECT,
+  PREPARED_PCM_PORT,
+  type PreparedAudioAPI,
+} from '../shared/PreparedAudioTypes'
 import type { ProjectOpenProgressEvent } from '../shared/AudioPreparationTypes'
 import type { MediaRecoverySnapshot } from '../shared/MediaRecoveryTypes'
 import type { SaveSpeakerIdentitiesRequest } from '../shared/SpeakerIdentityTypes'
@@ -57,6 +61,15 @@ import type {
 import { invokeSafe } from './invokeSafe'
 
 const invoke = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args)
+
+ipcRenderer.on(PREPARED_PCM_PORT, ({ ports }, connectionId: string) => {
+  const preloadWindow = (
+    globalThis as unknown as {
+      window: { postMessage(message: unknown, target: string, transfer: typeof ports): void }
+    }
+  ).window
+  preloadWindow.postMessage({ type: PREPARED_PCM_PORT, connectionId }, '*', ports)
+})
 
 const pendingProjectOpenEvents: PendingProjectOpenEvent[] = []
 const pendingProjectOpenCallbacks = new Set<
@@ -146,6 +159,7 @@ const api = {
       ),
     read: (request) =>
       invokeSafe<Awaited<ReturnType<PreparedAudioAPI['read']>>>(invoke, 'effects:read', request),
+    connectPcm: (request) => invokeSafe<void>(invoke, PREPARED_PCM_CONNECT, request),
     release: (request) => invokeSafe<void>(invoke, 'effects:release', request),
   },
   audio: {

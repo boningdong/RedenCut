@@ -8,38 +8,30 @@ import type {
   PlaybackMode,
   PlaybackDiagnostics,
 } from '@shared/PlayerTypes'
-import { WORKLET_CODE, sendPcmChunk } from './AudioPlayerWorklet'
+import { WORKLET_CODE } from './AudioPlayerWorklet'
 import { buildAudioRenderPlan } from '@shared/audio/AudioRenderPlanBuilder'
 import type { TrackRenderPlan } from '@shared/audio/AudioRenderPlan'
-import { renderTrackBlock } from './TrackBlockRenderer'
-import { ContinuousPcmSampleProvider } from './samples/ContinuousPcmSampleProvider'
-import { PcmPageCache } from './samples/PcmPageCache'
-
-const SAMPLE_RATE = 48_000
-const TARGET_FRAMES = SAMPLE_RATE * 2
-const REFILL_FRAMES = SAMPLE_RATE * 1.5
-const MAX_FRAMES = SAMPLE_RATE * 3
-const READ_FRAMES = 4096
+import {
+  MAX_FRAMES,
+  PREVIEW_RATE as SAMPLE_RATE,
+  REFILL_FRAMES,
+  TARGET_FRAMES,
+  type RefillReport,
+} from './PreviewQueue'
+import { WorkerPreviewRefill, type PreparedPreview, type PreviewRefill } from './PreviewRefill'
 
 interface TrackQueue {
-  prepared?: AudioSampleProvider
   node: AudioWorkletNode
   gain: GainNode
   generation: number
-  sentFrames: number
-  acknowledgedFrames: number
-  queuedFrames: number
-  plannedFrames: number
-  plan: TrackRenderPlan
-  outputFrame: number
-  endFrame: number
   controller: AbortController
-  filling: boolean
+  attachment: Promise<void>
+  failure?: Error
   prefillWaiter: PrefillWaiter | null
 }
 
 interface PrefillWaiter {
-  generation: number
+  requestId: number
   resolve: () => void
   reject: (error: Error) => void
 }
@@ -50,6 +42,7 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
       PreparedTrackProvider,
       'prepare' | 'dispose' | 'retainTracks'
     > = new PreparedTrackProvider(),
+    private readonly refill: PreviewRefill = new WorkerPreviewRefill(),
   ) {}
   private context: AudioContext | null = null
   private contextInitialization: Promise<void> | null = null
@@ -57,7 +50,6 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
   private destroyed = false
   private destruction: Promise<void> | null = null
   private providers = new Map<AudioSourceId, AudioSampleProvider>()
-  private readonly pages = new PcmPageCache()
   private tracks: Track[] = []
   private mode: PlaybackMode = 'timeline'
   private planMode: PlaybackMode = 'timeline'
@@ -74,6 +66,7 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
   private animationFrame: number | null = null
   private rebuildToken = 0
   private queueGeneration = 0
+  private prefillRequest = 0
   private diagnostics: PlaybackDiagnostics = {
     underruns: 0,
     maximumQueuedFrames: 0,
@@ -90,17 +83,13 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
     if (this.destroyed) throw createAbortError()
     if (id !== samples.audioSourceId) throw new Error('Audio source provider identity mismatch')
     if (samples.sampleRate !== SAMPLE_RATE) throw new Error('Audio source cache must use 48000 Hz')
-    if (this.providers.has(id)) this.pages.clear()
-    this.providers.set(
-      id,
-      samples instanceof ContinuousPcmSampleProvider
-        ? new ContinuousPcmSampleProvider(samples.descriptor, this.pages)
-        : samples,
-    )
+    this.providers.set(id, samples)
+    this.refill.register(samples)
   }
 
   removeAudioSource(id: AudioSourceId): void {
-    if (this.providers.delete(id)) this.pages.clear()
+    this.providers.delete(id)
+    this.refill.remove(id)
   }
 
   setTracks(tracks: Track[]): void {
@@ -158,9 +147,6 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
         return
       }
       const rebuildToken = this.rebuildToken
-      await Promise.all([...this.queues.values()].map((queue) => this.fill(queue)))
-      if (playIntent !== this.playIntent || rebuildToken !== this.rebuildToken || !this.playing)
-        return
       await Promise.all([...this.queues.values()].map((queue) => this.waitForPrefill(queue)))
       if (playIntent !== this.playIntent || rebuildToken !== this.rebuildToken || !this.playing)
         return
@@ -173,6 +159,7 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
       this.startClock()
     } catch (error) {
       if (playIntent !== this.playIntent || isAbortError(error)) return
+      this.retireQueues()
       if (this.playing) {
         this.playing = false
         this.stateCallbacks.forEach((callback) => callback(false))
@@ -259,16 +246,9 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
     this.rebuildToken++
     this.contextLifecycle++
     this.pause()
-    for (const queue of this.queues.values()) {
-      this.cancelPrefill(queue)
-      queue.generation++
-      queue.controller.abort()
-      queue.node.disconnect()
-      queue.gain.disconnect()
-    }
-    this.queues.clear()
+    this.retireQueues()
+    this.refill.dispose()
     this.providers.clear()
-    this.pages.clear()
     const context = this.context
     const initialization = this.contextInitialization
     this.context = null
@@ -328,20 +308,13 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
     const playIntent = this.playIntent
     await this.ensureContext()
     if (rebuildToken !== this.rebuildToken) return
-    for (const queue of this.queues.values()) {
-      this.cancelPrefill(queue)
-      queue.generation++
-      queue.controller.abort()
-      queue.node.disconnect()
-      queue.gain.disconnect()
-    }
-    this.queues.clear()
+    this.retireQueues()
     const preparationTracks = this.tracks
     const preparationMode = this.mode
     const plans = this.renderPlan.tracks
     const preparing = plans.some((plan) => plan.normalize)
     if (preparing) this.preparationCallbacks.forEach((callback) => callback(true))
-    let prepared: (AudioSampleProvider | undefined)[]
+    let prepared: (PreparedPreview | undefined)[]
     try {
       prepared = await Promise.all(
         plans.map((plan) =>
@@ -358,51 +331,8 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
         this.preparationCallbacks.forEach((callback) => callback(false))
     }
     if (rebuildToken !== this.rebuildToken || this.destroyed) return
-    for (const [planIndex, plan] of plans.entries()) {
-      const track = this.tracks.find((candidate) => candidate.id === plan.trackId)!
-      const channelCount = Math.max(
-        1,
-        ...plan.contributions.map(
-          (contribution) => this.providers.get(contribution.source.audioSourceId)?.channels ?? 1,
-        ),
-      )
-      const node = new AudioWorkletNode(this.context!, 'redencut-player', {
-        numberOfOutputs: 1,
-        outputChannelCount: [channelCount],
-        processorOptions: {
-          maxFrames: MAX_FRAMES,
-          targetFrames: TARGET_FRAMES,
-          refillFrames: REFILL_FRAMES,
-        },
-      })
-      const gain = this.context!.createGain()
-      gain.gain.value = track.volume * trackGain(track)
-      node.connect(gain)
-      gain.connect(this.context!.destination)
-      const queue: TrackQueue = {
-        prepared: prepared[planIndex],
-        node,
-        gain,
-        generation: ++this.queueGeneration,
-        sentFrames: 0,
-        acknowledgedFrames: 0,
-        queuedFrames: 0,
-        plannedFrames: Math.max(
-          0,
-          this.renderPlan.durationFrames - Math.round(fromTime * SAMPLE_RATE),
-        ),
-        plan,
-        outputFrame: Math.round(fromTime * SAMPLE_RATE),
-        endFrame: this.renderPlan.durationFrames,
-        controller: new AbortController(),
-        filling: false,
-        prefillWaiter: null,
-      }
-      node.port.onmessage = ({ data }) => this.onQueueMessage(queue, data)
-      node.port.postMessage({ type: 'flush', generation: queue.generation })
-      this.queues.set(track.id, queue)
-    }
-    await Promise.all([...this.queues.values()].map((queue) => this.fill(queue)))
+    for (const [index, plan] of plans.entries())
+      this.createQueue(plan, Math.round(fromTime * SAMPLE_RATE), prepared[index])
     if (playIntent !== this.playIntent || rebuildToken !== this.rebuildToken || !this.playing)
       return
     await Promise.all([...this.queues.values()].map((queue) => this.waitForPrefill(queue)))
@@ -417,6 +347,50 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
     }
   }
 
+  private createQueue(plan: TrackRenderPlan, startFrame: number, prepared?: PreparedPreview): void {
+    const track = this.tracks.find((candidate) => candidate.id === plan.trackId)!
+    const context = this.context!
+    const channelCount = Math.max(
+      1,
+      ...plan.contributions.map(
+        (contribution) => this.providers.get(contribution.source.audioSourceId)?.channels ?? 1,
+      ),
+    )
+    const node = new AudioWorkletNode(context, 'redencut-player', {
+      numberOfOutputs: 1,
+      outputChannelCount: [channelCount],
+      processorOptions: {
+        maxFrames: MAX_FRAMES,
+        targetFrames: TARGET_FRAMES,
+        refillFrames: REFILL_FRAMES,
+      },
+    })
+    const gain = context.createGain()
+    gain.gain.value = track.volume * trackGain(track)
+    node.connect(gain)
+    gain.connect(context.destination)
+    const queue: TrackQueue = {
+      node,
+      gain,
+      generation: ++this.queueGeneration,
+      controller: new AbortController(),
+      attachment: Promise.resolve(),
+      prefillWaiter: null,
+    }
+    this.queues.set(track.id, queue)
+    node.port.onmessage = ({ data }) => this.onQueueMessage(queue, data)
+    queue.attachment = this.refill.attach(
+      { plan, startFrame, endFrame: this.renderPlan.durationFrames, generation: queue.generation },
+      node.port,
+      prepared,
+      queue.controller.signal,
+      (report) => this.onRefillReport(queue, report),
+    )
+    void queue.attachment.catch((error) => {
+      if (!queue.controller.signal.aborted && !this.playing) this.emitError(error)
+    })
+  }
+
   private postPlay(): void {
     this.awaitingStart = true
     const startId = ++this.playbackStartId
@@ -424,7 +398,7 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
   }
 
   private onQueueMessage(queue: TrackQueue, data: Record<string, number | string>): void {
-    if (data.generation !== queue.generation) return
+    if (queue.controller.signal.aborted || data.generation !== queue.generation) return
     if (
       data.type === 'started' &&
       data.startId === this.playbackStartId &&
@@ -434,78 +408,36 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
     ) {
       this.awaitingStart = false
       this.startedAt = this.context.currentTime
-    } else if (data.type === 'depth' || data.type === 'need-data') {
-      queue.queuedFrames = Number(data.queuedFrames)
-      if (data.type === 'depth') {
-        const acceptedFrames = Number(data.acceptedFrames)
-        if (Number.isFinite(acceptedFrames)) {
-          queue.acknowledgedFrames = Math.min(
-            queue.sentFrames,
-            Math.max(queue.acknowledgedFrames, acceptedFrames),
-          )
-        }
-        this.resolvePrefill(queue)
-        this.continuePrefill(queue)
-      }
-      this.diagnostics.maximumQueuedFrames = Math.max(
-        this.diagnostics.maximumQueuedFrames,
-        queue.queuedFrames,
-      )
-      if (data.type === 'need-data') void this.fill(queue).catch((error) => this.emitError(error))
-    } else if (data.type === 'underrun') {
-      this.diagnostics.underruns++
-    } else if (data.type === 'overflow') {
-      this.emitError(new Error('AudioWorklet queue exceeded its hard maximum'))
     }
   }
 
-  private async fill(queue: TrackQueue): Promise<void> {
-    if (queue.filling) return
-    queue.filling = true
-    const generation = queue.generation
-    try {
-      while (
-        queue.queuedFrames + this.inFlightFrames(queue) < TARGET_FRAMES &&
-        queue.outputFrame < queue.endFrame
-      ) {
-        const remaining = queue.endFrame - queue.outputFrame
-        const count = Math.min(
-          READ_FRAMES,
-          remaining,
-          TARGET_FRAMES - queue.queuedFrames - this.inFlightFrames(queue),
-          MAX_FRAMES - queue.queuedFrames - this.inFlightFrames(queue),
-        )
-        if (count <= 0) break
-        const channels = queue.prepared
-          ? (await queue.prepared.readFrames(queue.outputFrame, count, queue.controller.signal))
-              .channels
-          : await renderTrackBlock(
-              queue.plan,
-              queue.outputFrame,
-              count,
-              this.providers,
-              queue.controller.signal,
-            )
-        if (generation !== queue.generation) return
-        this.diagnostics.maximumReadFrames = Math.max(this.diagnostics.maximumReadFrames, count)
-        sendPcmChunk(queue.node.port, { type: 'pcm', generation, channels, gain: 1 })
-        queue.sentFrames += count
-        queue.outputFrame += count
-      }
-      if (queue.outputFrame >= queue.endFrame) {
-        queue.node.port.postMessage({ type: 'end', generation })
-      }
-    } catch (error) {
-      if (generation !== queue.generation || queue.controller.signal.aborted) return
-      const waiter = queue.prefillWaiter
-      if (waiter?.generation === generation) {
+  private onRefillReport(queue: TrackQueue, report: RefillReport): void {
+    if (queue.controller.signal.aborted) return
+    if (report.type === 'prefilled') {
+      if (queue.prefillWaiter?.requestId === report.requestId) {
+        queue.prefillWaiter.resolve()
         queue.prefillWaiter = null
-        waiter.reject(error instanceof Error ? error : new Error(String(error)))
       }
-      throw error
-    } finally {
-      queue.filling = false
-      this.continuePrefill(queue)
+    } else if (report.type === 'metrics') {
+      this.diagnostics.maximumReadFrames = Math.max(
+        this.diagnostics.maximumReadFrames,
+        report.maximumReadFrames,
+      )
+      this.diagnostics.maximumQueuedFrames = Math.max(
+        this.diagnostics.maximumQueuedFrames,
+        report.maximumQueuedFrames,
+      )
+      this.diagnostics.underruns += report.underruns
+    } else {
+      const error = new Error(report.message)
+      queue.failure = error
+      queue.prefillWaiter?.reject(error)
+      const startupFailure = this.playing && !this.awaitingStart && this.startedAt === null
+      queue.prefillWaiter = null
+      if (!startupFailure) {
+        this.emitError(error)
+        this.retireQueues()
+      }
     }
   }
 
@@ -520,14 +452,24 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
   private suspendForRebuild(): void {
     this.rebuildToken++
     if (this.playing) this.updateTime()
-    for (const queue of this.queues.values()) {
-      this.cancelPrefill(queue)
-      queue.node.port.postMessage({ type: 'pause' })
-    }
+    this.retireQueues()
     this.positionAtStart = this.currentTime
     this.startedAt = null
     this.awaitingStart = false
     this.stopClock()
+  }
+
+  private retireQueues(): void {
+    for (const queue of this.queues.values()) {
+      queue.gain.gain.value = 0
+      queue.node.disconnect()
+      queue.gain.disconnect()
+      this.cancelPrefill(queue)
+      queue.controller.abort()
+      queue.node.port.postMessage({ type: 'close-refill' })
+      this.refill.retire(queue.generation)
+    }
+    this.queues.clear()
   }
 
   private startClock(): void {
@@ -559,42 +501,16 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
     this.errorCallbacks.forEach((callback) => callback(resolved))
   }
 
-  private inFlightFrames(queue: TrackQueue): number {
-    return queue.sentFrames - queue.acknowledgedFrames
-  }
-
-  private waitForPrefill(queue: TrackQueue): Promise<void> {
-    if (this.isPrefilled(queue)) return Promise.resolve()
+  private async waitForPrefill(queue: TrackQueue): Promise<void> {
+    await queue.attachment
+    queue.controller.signal.throwIfAborted()
+    if (queue.failure) throw queue.failure
+    this.cancelPrefill(queue)
+    const requestId = ++this.prefillRequest
     return new Promise<void>((resolve, reject) => {
-      queue.prefillWaiter = { generation: queue.generation, resolve, reject }
-      this.continuePrefill(queue)
+      queue.prefillWaiter = { requestId, resolve, reject }
+      this.refill.prefill(queue.generation, requestId)
     })
-  }
-
-  private continuePrefill(queue: TrackQueue): void {
-    // Depth can arrive after playback consumed frames, leaving the paused queue above
-    // the worklet refill watermark but below our start target. Pump that gap explicitly.
-    if (
-      !queue.prefillWaiter ||
-      queue.filling ||
-      queue.outputFrame >= queue.endFrame ||
-      queue.queuedFrames + this.inFlightFrames(queue) >= TARGET_FRAMES
-    )
-      return
-    const waiter = queue.prefillWaiter
-    void this.fill(queue).catch((error: unknown) => {
-      if (queue.prefillWaiter === waiter) {
-        queue.prefillWaiter = null
-        waiter.reject(error instanceof Error ? error : new Error(String(error)))
-      }
-    })
-  }
-
-  private resolvePrefill(queue: TrackQueue): void {
-    const waiter = queue.prefillWaiter
-    if (!waiter || waiter.generation !== queue.generation || !this.isPrefilled(queue)) return
-    queue.prefillWaiter = null
-    waiter.resolve()
   }
 
   private cancelPrefill(queue: TrackQueue): void {
@@ -602,14 +518,6 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
     if (!waiter) return
     queue.prefillWaiter = null
     waiter.reject(createAbortError())
-  }
-
-  private isPrefilled(queue: TrackQueue): boolean {
-    // A resumed queue may already have consumed most of its original plan.
-    // Only remaining frames need prefill, but in-flight PCM still needs acknowledgement.
-    const consumedFrames = queue.acknowledgedFrames - queue.queuedFrames
-    const remainingFrames = Math.max(0, queue.plannedFrames - consumedFrames)
-    return queue.queuedFrames >= Math.min(TARGET_FRAMES, remainingFrames)
   }
 }
 
