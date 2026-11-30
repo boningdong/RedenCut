@@ -1,5 +1,9 @@
 # RedenCut Architecture Standards
 
+## Design Principles
+
+- Prefer systematic solutions over special-case patches. Fix shared causes where they arise; add exceptions only when the behavior genuinely differs.
+
 ## Process Boundaries
 
 - Keep main-process code in [`src/main/`](../src/main/), preload code in [`src/preload/`](../src/preload/), cross-process contracts in [`src/shared/`](../src/shared/), and browser UI code in [`src/renderer/`](../src/renderer/).
@@ -125,6 +129,7 @@ The [transcript processing contract](transcript-processing.md) defines task sele
 
 - Derive transcript occurrences from current clips and source acoustic boundaries; source, analysis revision, track, clip and text-unit identities must remain distinct.
 - Recompute output-time relationships from timeline state after moves, splits, mute changes and undo/redo; never persist display overlap as project truth.
+- Reuse analysis indices and bounded source-range membership only for source-derived data. Keep native text rendering identity separate from clip occurrence identity, and resolve seek, playback highlighting and editing against current committed occurrences.
 - Keep acoustic selection resolution independent of the Continuous text / By speaker display mode and never infer source time from text pixel position.
 - Apply canonical text edits to exact clip occurrences using `redactTranscriptRange` or `redactClipRanges`; ambiguous selections must not silently select a track or duplicate clip.
 - Derive text redaction coverage from clip overlays: full coverage strikes text, partial coverage is disclosed, and ordinary mute only dims it.

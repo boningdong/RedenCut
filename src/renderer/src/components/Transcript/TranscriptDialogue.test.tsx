@@ -48,7 +48,13 @@ it('wraps shared measured columns inside each speaker lane and preserves every u
   render(
     <TranscriptDialogue
       units={units}
-      renderUnit={(u) => <span data-rendered-unit={u.id}>{u.unit.text}</span>}
+      renderWords={(row) =>
+        row.map((u) => (
+          <span key={u.id} data-rendered-unit={u.id}>
+            {u.unit.text}
+          </span>
+        ))
+      }
     />,
   )
   fireEvent.click(screen.getByRole('button', { name: 'Align' }))
@@ -96,7 +102,11 @@ it('renders deleted words inline with a single speaker label across audio fragme
   render(
     <TranscriptDialogue
       units={units}
-      renderUnit={(u) => (u.muted ? <s>{u.unit.text}</s> : <span>{u.unit.text}</span>)}
+      renderWords={(row) =>
+        row.map((u) =>
+          u.muted ? <s key={u.id}>{u.unit.text}</s> : <span key={u.id}>{u.unit.text}</span>,
+        )
+      }
     />,
   )
   expect(document.querySelectorAll('.transcript-paragraph')).toHaveLength(1)
@@ -112,7 +122,7 @@ it('renders short boundary context inside the card without marking its time as s
     occurrence('b', 'b', 6.984, 8.533),
     occurrence('tail', 'a', 8.535, 8.555, '楚'),
   ]
-  render(<TranscriptDialogue units={units} renderUnit={(u) => <span>{u.unit.text}</span>} />)
+  render(<TranscriptDialogue units={units} renderWords={(row) => row.map((u) => u.unit.text)} />)
   const card = document.querySelector('.transcript-overlap')!
   expect(card.textContent).toContain('楚')
   expect(card.classList.contains('is-live')).toBe(false)
@@ -147,7 +157,7 @@ it('renders one reading row across a silent interstitial clip', () => {
     <TranscriptDialogue
       units={units}
       tracks={tracks}
-      renderUnit={(u) => <span>{u.unit.text}</span>}
+      renderWords={(row) => row.map((u) => u.unit.text)}
     />,
   )
   expect(document.querySelectorAll('.transcript-paragraph')).toHaveLength(1)
@@ -159,7 +169,7 @@ it('labels unattributed completed diarization as unassigned while skipped analys
   const { rerender } = render(
     <TranscriptDialogue
       units={[{ ...base, analysis: { ...base.analysis, diarizationStatus: 'completed' } }]}
-      renderUnit={(u) => <span>{u.unit.text}</span>}
+      renderWords={(row) => row.map((u) => u.unit.text)}
     />,
   )
   expect(document.querySelector('.transcript-speaker > div > span')?.textContent).toBe(
@@ -168,7 +178,7 @@ it('labels unattributed completed diarization as unassigned while skipped analys
   rerender(
     <TranscriptDialogue
       units={[{ ...base, analysis: { ...base.analysis, diarizationStatus: 'skipped-disabled' } }]}
-      renderUnit={(u) => <span>{u.unit.text}</span>}
+      renderWords={(row) => row.map((u) => u.unit.text)}
     />,
   )
   expect(document.querySelector('.transcript-speaker > div > span')?.textContent).toBe(

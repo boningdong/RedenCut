@@ -1,58 +1,47 @@
-import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
-import type { TranscriptOccurrence } from '../../domain/transcriptProjection'
+import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import { transcriptWordKey, type TranscriptOccurrence } from '../../domain/transcriptProjection'
+import type { indexTranscriptPlayback } from '../../domain/TranscriptPlaybackIndex'
 import { usePlaybackStore } from '../../stores/PlaybackStore'
 import { useTranscriptStore } from '../../stores/transcript.store'
 
 /** Owns viewport movement only; playback and transcript selection remain independent. */
 export function useTranscriptPlaybackFollow(
-  units: TranscriptOccurrence[],
+  index: ReturnType<typeof indexTranscriptPlayback>,
+  byKey: ReadonlyMap<string, TranscriptOccurrence>,
   container: RefObject<HTMLDivElement | null>,
   elements: RefObject<Map<string, HTMLSpanElement>>,
   displayMode: string,
 ) {
   const targetId = useRef<string | null>(null)
-  const index = useMemo(() => {
-    let end = -Infinity
-    return units
-      .filter(
-        (u) =>
-          u.unit.kind === 'speech' && !u.muted && u.outputStart !== null && u.outputEnd !== null,
-      )
-      .sort((a, b) => a.outputStart! - b.outputStart!)
-      .map((unit) => ({ unit, maxEnd: (end = Math.max(end, unit.outputEnd!)) }))
-  }, [units])
-  const byId = useMemo(() => new Map(index.map(({ unit }) => [unit.id, unit])), [index])
   const locate = useCallback(
     (nearest = false) => {
       const time = usePlaybackStore.getState().currentTime
-      const previous = targetId.current ? byId.get(targetId.current) : undefined
-      if (previous && time >= previous.outputStart! && time < previous.outputEnd!)
-        return previous.id
-      let low = 0,
-        high = index.length
-      while (low < high) {
-        const middle = (low + high) >>> 1
-        if (index[middle].unit.outputStart! <= time) low = middle + 1
-        else high = middle
-      }
-      for (let i = low - 1; i >= 0 && index[i].maxEnd > time; i--) {
-        if (index[i].unit.outputEnd! > time) return index[i].unit.id
-      }
+      const previous = targetId.current ? byKey.get(targetId.current) : undefined
+      if (
+        previous &&
+        !previous.muted &&
+        previous.outputStart !== null &&
+        previous.outputEnd !== null &&
+        time >= previous.outputStart &&
+        time < previous.outputEnd
+      )
+        return targetId.current
+      for (const unit of index.activeAt(time)) return transcriptWordKey(unit)
       if (!nearest) return null
       // A one-shot jump may land between words. Measure against interval edges,
       // preserving chronological order on ties; follow still requires active speech.
       let closest: string | null = null
       let distance = Infinity
-      for (const { unit } of index) {
-        const candidate = Math.max(unit.outputStart! - time, time - unit.outputEnd!, 0)
+      for (const { unit, start, end } of index.entries) {
+        const candidate = Math.max(start - time, time - end, 0)
         if (candidate < distance) {
-          closest = unit.id
+          closest = transcriptWordKey(unit)
           distance = candidate
         }
       }
       return closest
     },
-    [index, byId],
+    [index, byKey],
   )
   const move = useCallback(
     (id: string, center: boolean) => {

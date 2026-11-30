@@ -48,26 +48,34 @@ test('real track occurrences align locally and follow clip movement and undo', a
       .toBe('false')
     const firstCard = cards.first()
     const oldStart = Number(await firstCard.getAttribute('data-overlap-start'))
-    const movedClipId = await ui.page.locator('.waveform-clip').nth(1).getAttribute('data-clip-id')
-    if (!movedClipId) throw new Error('SECOND_CLIP_MISSING')
-    const speech = ui.page.locator('[data-unit-kind="speech"][data-output-start][data-output-end]')
+    const movedClip = ui.page.locator('.waveform-clip').nth(1)
+    const movedClipId = await movedClip.getAttribute('data-clip-id')
+    const movedTrackId = await movedClip.evaluate((clip) =>
+      clip.closest('[data-lane]')?.getAttribute('data-lane'),
+    )
+    if (!movedClipId || !movedTrackId) throw new Error('SECOND_CLIP_MISSING')
+    const speech = ui.page.locator('[data-unit-kind="speech"][data-acoustic-editable="true"]')
     const readSpeech = () =>
       speech.evaluateAll((nodes) =>
-        nodes.map((node) => ({
-          id: node.getAttribute('data-occurrence-id')!,
-          clip: node.getAttribute('data-clip-id')!,
-          track: node.getAttribute('data-track-id')!,
-          start: Number(node.getAttribute('data-output-start')),
-          end: Number(node.getAttribute('data-output-end')),
-        })),
+        nodes.map((node) => {
+          node.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
+          const start = node.getAttribute('data-output-start')
+          const end = node.getAttribute('data-output-end')
+          node.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }))
+          if (start === null || end === null) throw new Error('HOVER_TIMING_MISSING')
+          return {
+            key: node.getAttribute('data-word-key')!,
+            track: node.getAttribute('data-track-id')!,
+            start: Number(start),
+            end: Number(end),
+          }
+        }),
       )
     const beforeSpeech = await readSpeech()
-    const movedOccurrence = beforeSpeech.find((unit) => unit.clip === movedClipId)
+    const movedOccurrence = beforeSpeech.find((unit) => unit.track === movedTrackId)
     if (!movedOccurrence) throw new Error('SECOND_TRACK_SPEECH_MISSING')
-    // Occurrence identity remains stable when the clip moves between dialogue blocks.
-    const movedSpeech = ui.page.locator(
-      `[data-occurrence-id=${JSON.stringify(movedOccurrence.id)}]`,
-    )
+    const movedStart = async () =>
+      (await readSpeech()).find((unit) => unit.key === movedOccurrence.key)?.start ?? NaN
 
     await ui.call('browser_click', {
       target: 'section[aria-label="Simultaneous speech"] button:text-is("Align") >> nth=0',
@@ -114,18 +122,14 @@ test('real track occurrences align locally and follow clip movement and undo', a
       endX: dragX + 5 * (one.x - zero.x),
       endY: dragY,
     })
-    await expect
-      .poll(async () => Number(await movedSpeech.first().getAttribute('data-output-start')))
-      .toBeCloseTo(movedOccurrence.start + 5, 1)
-    const afterSpeech = await readSpeech()
-    const delta =
-      afterSpeech.find((unit) => unit.id === movedOccurrence.id)!.start - movedOccurrence.start
+    await expect.poll(movedStart).toBeCloseTo(movedOccurrence.start + 5, 1)
+    const delta = (await movedStart()) - movedOccurrence.start
     // Independent real analyses may start at different times. The earliest overlap is
     // the first positive intersection, not the previous overlap plus the clip delta.
     const shifted = beforeSpeech.map((unit) => ({
       ...unit,
-      start: unit.start + (unit.clip === movedClipId ? delta : 0),
-      end: unit.end + (unit.clip === movedClipId ? delta : 0),
+      start: unit.start + (unit.track === movedTrackId ? delta : 0),
+      end: unit.end + (unit.track === movedTrackId ? delta : 0),
     }))
     const intersections = shifted.flatMap((a, index) =>
       shifted.slice(index + 1).flatMap((b) => {
@@ -146,9 +150,7 @@ test('real track occurrences align locally and follow clip movement and undo', a
     await expect
       .poll(async () => Number(await cards.first().getAttribute('data-overlap-start')))
       .toBeCloseTo(oldStart, 2)
-    await expect
-      .poll(async () => Number(await movedSpeech.first().getAttribute('data-output-start')))
-      .toBeCloseTo(movedOccurrence.start, 2)
+    await expect.poll(movedStart).toBeCloseTo(movedOccurrence.start, 2)
     await ui.screenshot('overlap-after-undo')
   } finally {
     await ui.close()

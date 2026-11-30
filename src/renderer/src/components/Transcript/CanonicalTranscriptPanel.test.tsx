@@ -128,8 +128,8 @@ describe('canonical transcript editability', () => {
         tracks: [{ ...track, clips: [clip, { ...clip, id: 'duplicate', outputStart: 5 }] }],
       })
       render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
-      const first = document.querySelector('[data-clip-id="duplicate"][data-unit-id="prefix"]')!
-      const next = document.querySelector('[data-clip-id="duplicate"][data-unit-id="speech"]')!
+      const first = document.querySelectorAll('[data-unit-id="prefix"]')[1]
+      const next = document.querySelectorAll('[data-unit-id="speech"]')[1]
       const range = document.createRange()
       range.setStartBefore(first)
       range.setEndAfter(next)
@@ -316,9 +316,7 @@ describe('canonical transcript editability', () => {
       tracks: [{ ...track, clips: [clip, { ...clip, id: 'duplicate', outputStart: 5 }] }],
     })
     render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
-    fireEvent.contextMenu(
-      document.querySelector('[data-clip-id="duplicate"][data-unit-id="speech"]')!,
-    )
+    fireEvent.contextMenu(document.querySelectorAll('[data-unit-id="speech"]')[1])
     fireEvent.click(screen.getByRole('menuitem', { name: 'Remove redact 5.50–5.80 s' }))
     expect(useTimelineStore.getState().tracks[0].clips[0].redactions).toHaveLength(2)
     expect(useTimelineStore.getState().tracks[0].clips[1].redactions).toEqual([
@@ -992,7 +990,7 @@ describe('canonical transcript editability', () => {
       ],
     })
     render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
-    const selected = document.querySelector('[data-clip-id="duplicate"][data-unit-id="speech"]')!
+    const selected = document.querySelectorAll('[data-unit-id="speech"]')[1]
     const range = document.createRange()
     range.selectNodeContents(selected)
     window.getSelection()?.removeAllRanges()
@@ -1124,6 +1122,95 @@ describe('canonical transcript editability', () => {
     expect(useTimelineStore.getState().tracks[0].clips.every((c) => !c.muted)).toBe(true)
     expect(screen.getByRole('status').textContent).toContain('changed')
   })
+  it('discloses uncertain attribution for timed speech in Continuous text and still seeks', () => {
+    const transcript = useTranscriptStore.getState()
+    const [analysis] = transcript.analyses
+    transcript.loadAnalyses([
+      {
+        ...analysis,
+        speakerAttribution: {
+          ...analysis.speakerAttribution!,
+          attributions: [{ acousticEditUnitId: 'acoustic', ambiguous: true }],
+        },
+      } as never,
+    ])
+    transcript.setDisplayMode('continuous')
+    const seekTo = vi.fn()
+    setAudioPlayerInstance({ seekTo } as never)
+    try {
+      render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
+      const word = screen.getByText('觉')
+      window.getSelection()?.removeAllRanges()
+      fireEvent.pointerOver(word)
+      expect(word.title).toBe('Speaker uncertain · same-track separation unavailable')
+      fireEvent.click(word)
+      expect(seekTo).toHaveBeenCalledWith(0.5)
+    } finally {
+      setAudioPlayerInstance(null)
+    }
+  })
+
+  it.each(['continuous', 'speakers'] as const)(
+    'clears pending redaction highlighting on retained text when a split replaces its clip in %s',
+    (mode) => {
+      const transcript = useTranscriptStore.getState()
+      const [analysis] = transcript.analyses
+      transcript.loadAnalyses([
+        {
+          ...analysis,
+          transcript: {
+            ...analysis.transcript,
+            units: [
+              analysis.transcript.units[0],
+              { id: 'second' as TranscriptUnitId, text: '好', kind: 'speech' },
+            ],
+          },
+          alignment: {
+            ...analysis.alignment,
+            acousticEditUnits: [
+              {
+                ...analysis.alignment.acousticEditUnits[0],
+                transcriptUnitIds: ['speech', 'second'] as TranscriptUnitId[],
+              },
+            ],
+          },
+        },
+      ])
+      transcript.setDisplayMode(mode)
+      useTimelineStore.getState().setSelectedClipId('clip')
+      render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
+      const word = screen.getByText('觉')
+      const expandedWord = screen.getByText('好')
+      const selection = window.getSelection()!
+      selection.removeAllRanges()
+      const range = document.createRange()
+      range.selectNodeContents(word)
+      selection.addRange(range)
+      fireEvent.keyDown(screen.getByTestId('canonical-transcript'), {
+        key: 'Delete',
+        code: 'Delete',
+      })
+      const confirm = screen.getByRole('button', { name: 'Confirm redaction' })
+      expect(word.style.background).toBe('var(--color-warning-muted)')
+      expect(expandedWord.style.background).toBe('var(--color-warning-muted)')
+
+      selection.removeAllRanges()
+      act(() => useTimelineStore.getState().splitAt(1.5))
+      const { clips } = useTimelineStore.getState().tracks[0]
+      expect(clips).toHaveLength(2)
+      expect(clips.every((clip) => clip.id !== 'clip')).toBe(true)
+      expect(screen.getByText('觉')).toBe(word)
+      expect(screen.getByText('好')).toBe(expandedWord)
+      expect(word.style.background).toBe('')
+      expect(expandedWord.style.background).toBe('')
+
+      fireEvent.click(confirm)
+      expect(screen.getByRole('status').textContent).toContain('changed')
+      expect(
+        useTimelineStore.getState().tracks[0].clips.every((clip) => !clip.redactions?.length),
+      ).toBe(true)
+    },
+  )
   it('keeps native text selection while publishing a highlight to its waveform track', () => {
     vi.stubGlobal(
       'ResizeObserver',
@@ -1173,6 +1260,117 @@ describe('canonical transcript editability', () => {
       end: 9,
     })
   })
+  it.each(['continuous', 'speakers'] as const)(
+    'uses committed timing at the first waveform geometry mutation in %s',
+    async (mode) => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          disconnect() {}
+        },
+      )
+      const [track] = useTimelineStore.getState().tracks
+      useTimelineStore.setState({
+        tracks: [{ ...track, clips: [{ ...track.clips[0], muted: false }] }],
+        selectedClipId: 'clip',
+      })
+      useTranscriptStore.getState().setDisplayMode(mode)
+      const seekTo = vi.fn()
+      setAudioPlayerInstance({ seekTo } as never)
+      const { container } = render(
+        <>
+          <TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />
+          <WaveformView duration={12} providersBySource={new Map()} onAddTrack={vi.fn()} />
+        </>,
+      )
+      const geometry = container.querySelector('.audio-panel-view')!
+      const words = () => container.querySelectorAll<HTMLElement>('[data-unit-id="speech"]')
+      const initial = words()[0]
+      const originalLeft = geometry.querySelector<HTMLElement>('.waveform-clip')!.style.left
+      const readAtCommit = async (
+        changed: () => boolean,
+        edit: () => void,
+        inspect: () => void,
+      ) => {
+        let inspected = false
+        let failure: unknown
+        const observer = new MutationObserver(() => {
+          if (!changed()) return
+          observer.disconnect()
+          inspected = true
+          try {
+            inspect()
+          } catch (error) {
+            failure = error
+          }
+        })
+        observer.observe(geometry, { subtree: true, attributes: true, childList: true })
+        await act(async () => edit())
+        observer.disconnect()
+        expect(inspected).toBe(true)
+        if (failure) throw failure
+      }
+
+      try {
+        window.getSelection()!.removeAllRanges()
+        const oldSelection = document.createRange()
+        oldSelection.selectNodeContents(initial)
+        window.getSelection()!.addRange(oldSelection)
+        fireEvent.contextMenu(initial)
+        const oldRedact = screen.getByRole('menuitem', { name: 'Redact selection' })
+        window.getSelection()!.removeAllRanges()
+        fireEvent.pointerOver(initial)
+        expect(initial.title).toContain('0.50')
+        act(() => usePlaybackStore.getState().setCurrentTime(8.6))
+        await readAtCommit(
+          () => geometry.querySelector<HTMLElement>('.waveform-clip')!.style.left !== originalLeft,
+          () => useTimelineStore.getState().moveClip('clip', 8),
+          () => {
+            expect(words()[0]).toBe(initial)
+            expect(initial.title).toContain('8.50')
+            expect(initial.dataset.playing).toBe('true')
+            expect(oldRedact.isConnected).toBe(false)
+            fireEvent.click(oldRedact)
+            expect(useTimelineStore.getState().tracks[0].clips[0].redactions).toBeUndefined()
+            fireEvent.click(initial)
+            expect(seekTo).toHaveBeenLastCalledWith(8.5)
+          },
+        )
+        act(() => usePlaybackStore.getState().setCurrentTime(8.8))
+        await readAtCommit(
+          () => geometry.querySelectorAll('.waveform-clip').length === 2,
+          () => {
+            useTimelineStore.getState().setSelectedClipId('clip')
+            useTimelineStore.getState().splitAt(8.75)
+          },
+          () => {
+            expect([...words()].map((word) => word.dataset.playing)).toEqual(['false', 'true'])
+            const right = words()[1]
+            expect(right.dataset.partial).toBe('true')
+            fireEvent.pointerOver(right)
+            expect(right.title).toContain('8.75')
+            fireEvent.click(right)
+            expect(seekTo).toHaveBeenLastCalledWith(8.75)
+            const range = document.createRange()
+            range.selectNodeContents(right)
+            window.getSelection()!.addRange(range)
+            fireEvent.keyDown(screen.getByTestId('canonical-transcript'), {
+              key: 'Delete',
+              code: 'Delete',
+            })
+            const [leftClip, rightClip] = useTimelineStore.getState().tracks[0].clips
+            expect(leftClip.redactions).toEqual([])
+            expect(rightClip.redactions).toMatchObject([{ sourceStart: 0.75, sourceEnd: 1 }])
+          },
+        )
+      } finally {
+        window.getSelection()!.removeAllRanges()
+        setAudioPlayerInstance(null)
+        vi.unstubAllGlobals()
+      }
+    },
+  )
   it('seeks and redacts a single fallback directly, with undo and no confirmation', () => {
     const analysis = useTranscriptStore.getState().analyses[0]
     const [acoustic] = analysis.alignment.acousticEditUnits
@@ -1191,6 +1389,7 @@ describe('canonical transcript editability', () => {
     setAudioPlayerInstance({ seekTo } as never)
     render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
     const element = screen.getByText('觉')
+    fireEvent.pointerOver(element)
     expect(element.title).toContain('Approximate audio range')
     window.getSelection()!.removeAllRanges()
     fireEvent.click(element)
@@ -1243,7 +1442,7 @@ describe('canonical transcript editability', () => {
       },
     ])
     render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
-    const element = document.querySelector('[data-clip-id="clip"][data-unit-id="speech"]')!
+    const element = document.querySelectorAll('[data-unit-id="speech"]')[0]
     const range = document.createRange()
     range.selectNodeContents(element)
     window.getSelection()!.addRange(range)
@@ -1253,6 +1452,7 @@ describe('canonical transcript editability', () => {
       'Redacting “你” requires including “你好”',
     )
     expect(element.getAttribute('data-partial')).toBe('true')
+    fireEvent.pointerOver(element)
     expect(element.getAttribute('title')).toContain('only the retained audio is editable')
     fireEvent.click(screen.getByRole('button', { name: 'Confirm redaction' }))
     expect(

@@ -8,22 +8,26 @@ import { ContinuousTranscript } from './ContinuousTranscript'
 import { hasValidatedTiming } from '../../domain/transcriptReliability'
 import { TranscriptStatusFooter } from './TranscriptStatusFooter'
 import { useTranslation } from '../../i18n/useTranslation'
-import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RendererSpeechAnalysis } from '@shared/speech.types'
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { useTranscriptStore } from '../../stores/transcript.store'
 import { useEditorStore } from '../../stores/editor.store'
-import { projectTranscript, type TranscriptOccurrence } from '../../domain/transcriptProjection'
+import {
+  projectTranscript,
+  transcriptWordKey,
+  type TranscriptOccurrence,
+} from '../../domain/transcriptProjection'
 import {
   resolveTranscriptSelection,
   type OccurrenceSelection,
 } from '../../domain/transcriptSelection'
 import type { TranscriptPanelProps } from './TranscriptPanel'
 import { TranscriptDialogue } from './TranscriptDialogue'
-import { CanonicalTranscriptUnit } from './CanonicalTranscriptUnit'
+import { TranscriptWordRow } from './TranscriptWordRow'
+import { useTranscriptDocumentWords } from './UseTranscriptDocumentWords'
 import { TranscriptBookmarkDocument } from '../Bookmarks/TranscriptBookmarkDocument'
 import { preventTranscriptTextEdit } from './TranscriptInputBoundary'
-import { BookmarkButton } from '../Bookmarks/BookmarkButton'
 import { handleTranscriptBookmarkShortcut } from '../../actions/BookmarkActions'
 import type { PositionedBookmark } from '../../domain/TimelineBookmarks'
 import { SpeakerLabels } from './SpeakerLabels'
@@ -51,7 +55,10 @@ export function CanonicalTranscriptPanel({
   const colors = useSpeakerColors()
   const displayMode = useTranscriptStore((s) => s.displayMode)
   const hidden = useTranscriptStore((s) => s.hiddenSpeakerKeys)
-  const allUnits = useMemo(() => projectTranscript(analyses, tracks), [analyses, tracks])
+  const { units: allUnits, wordsByKey: allWordsByKey } = useMemo(
+    () => projectTranscript(analyses, tracks),
+    [analyses, tracks],
+  )
   const unassignedSourceIds = useMemo(
     () => [
       ...new Set(
@@ -64,7 +71,7 @@ export function CanonicalTranscriptPanel({
   )
   const units = useMemo(
     () =>
-      displayMode === 'continuous'
+      displayMode === 'continuous' || !hidden.length
         ? allUnits
         : allUnits.filter((u) => {
             const speaker = u.speakerId ?? u.contextSpeakerId
@@ -76,15 +83,22 @@ export function CanonicalTranscriptPanel({
   )
   const container = useRef<HTMLDivElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
-  const elements = useRef(new Map<string, HTMLSpanElement>())
-  const jumpToPlayhead = useTranscriptPlaybackFollow(units, scroll, elements, displayMode)
-  const bookmarkSpeech = useMemo(
+  const byKey = useMemo(
+    () =>
+      units === allUnits
+        ? allWordsByKey
+        : new Map(units.map((unit) => [transcriptWordKey(unit), unit])),
+    [allUnits, allWordsByKey, units],
+  )
+  const { elements, playback, bind, events } = useTranscriptDocumentWords(units, byKey)
+  const jumpToPlayhead = useTranscriptPlaybackFollow(playback, byKey, scroll, elements, displayMode)
+  const bookmarkSpeech = useCallback(
     () =>
       units.flatMap((unit) =>
         unit.unit.kind === 'speech' && unit.outputStart !== null && unit.outputEnd !== null
           ? [
               {
-                id: unit.id,
+                id: transcriptWordKey(unit),
                 start: unit.outputStart,
                 end: unit.outputEnd,
                 clipIds: unit.replacement
@@ -108,7 +122,7 @@ export function CanonicalTranscriptPanel({
     if (!container.current?.contains(range.commonAncestorContainer)) return null
     const resolved = resolveTranscriptSelection(
       units.filter((u) => {
-        const element = elements.current.get(u.id)
+        const element = elements.current.get(transcriptWordKey(u))
         return element ? range.intersectsNode(element) : false
       }),
       tracks,
@@ -116,7 +130,7 @@ export function CanonicalTranscriptPanel({
     return resolved
       ? { ...resolved, workspaceToken: useEditorStore.getState().session?.workspaceToken }
       : null
-  }, [units, tracks])
+  }, [elements, units, tracks])
   useEffect(() => {
     const change = () => {
       const selected = resolveNative()
@@ -147,7 +161,13 @@ export function CanonicalTranscriptPanel({
       })
       useTimelineStore.getState().setSelectedTrackId(track.id)
     }
-    change()
+    // After structural edits, refresh an owned range against the new snapshot.
+    // Reading the browser selection with no owned range can force transcript layout.
+    if (
+      useTranscriptStore.getState().selectedTranscriptUnitIds.size ||
+      useEditorStore.getState().selection?.origin === 'transcript'
+    )
+      change()
     document.addEventListener('selectionchange', change)
     return () => document.removeEventListener('selectionchange', change)
   }, [resolveNative, setSelection])
@@ -207,7 +227,7 @@ export function CanonicalTranscriptPanel({
     },
     [setSelection],
   )
-  const contextMenu = useTranscriptContextMenu(units, () => {
+  const contextMenu = useTranscriptContextMenu(byKey, () => {
     const selected = resolveNative()
     return selected
       ? () => {
@@ -239,30 +259,35 @@ export function CanonicalTranscriptPanel({
       else apply(selected)
     } else if (event.key.length === 1) event.preventDefault()
   }
-  const renderUnit = (u: TranscriptOccurrence, bookmarks?: PositionedBookmark[]) => {
-    const speaker = u.speakerId ?? u.contextSpeakerId
-    return (
-      <Fragment key={u.id}>
-        {bookmarks?.map((bookmark) => (
-          <BookmarkButton key={bookmark.id} bookmark={bookmark} surface="inline" />
-        ))}
-        <CanonicalTranscriptUnit
-          unit={u}
-          elements={elements}
+  const isHighlighted = useCallback(
+    (unit: TranscriptOccurrence) =>
+      Boolean(
+        pending?.occurrence.track.id === (unit.replacement?.track.id ?? unit.track.id) &&
+        pending.clips.some((clip) => clip.id === (unit.replacement?.clip.id ?? unit.clip.id)) &&
+        pending.resolvedUnitIds.includes(unit.unit.id),
+      ),
+    [pending],
+  )
+  const renderWords =
+    (inlineBookmarks: ReadonlyMap<string, PositionedBookmark[]>) =>
+    (row: TranscriptOccurrence[]) => {
+      if (!row.length) return null
+      const first = row[0]
+      const speaker = first.speakerId ?? first.contextSpeakerId
+      return (
+        <TranscriptWordRow
+          units={row}
+          bind={bind}
           color={
             displayMode === 'speakers' && speaker
-              ? colors.get(speakerKey(u.analysis, speaker))
+              ? colors.get(speakerKey(first.analysis, speaker))
               : undefined
           }
-          highlighted={Boolean(
-            pending?.occurrence.track.id === (u.replacement?.track.id ?? u.track.id) &&
-            pending.clips.some((c) => c.id === (u.replacement?.clip.id ?? u.clip.id)) &&
-            pending.resolvedUnitIds.includes(u.unit.id),
-          )}
+          inlineBookmarks={inlineBookmarks}
+          isHighlighted={pending ? isHighlighted : undefined}
         />
-      </Fragment>
-    )
-  }
+      )
+    }
   const pendingText = (ids: string[]) =>
     pending?.occurrence.analysis.transcript.units
       .filter((u) => ids.includes(u.id))
@@ -300,8 +325,7 @@ export function CanonicalTranscriptPanel({
           scrollRef={scroll}
         >
           {(inlineBookmarks) => {
-            const render = (unit: TranscriptOccurrence) =>
-              renderUnit(unit, inlineBookmarks.get(unit.id))
+            const render = renderWords(inlineBookmarks)
             return (
               <div
                 ref={container}
@@ -315,12 +339,13 @@ export function CanonicalTranscriptPanel({
                 onDrop={preventTranscriptTextEdit}
                 onKeyDown={keyDown}
                 onContextMenu={contextMenu.open}
+                {...events}
                 className="transcript-document"
               >
                 {displayMode === 'continuous' ? (
-                  <ContinuousTranscript units={units} tracks={tracks} renderUnit={render} />
+                  <ContinuousTranscript units={units} tracks={tracks} renderWords={render} />
                 ) : (
-                  <TranscriptDialogue units={units} tracks={tracks} renderUnit={render} />
+                  <TranscriptDialogue units={units} tracks={tracks} renderWords={render} />
                 )}
                 {!units.length && (
                   <p>

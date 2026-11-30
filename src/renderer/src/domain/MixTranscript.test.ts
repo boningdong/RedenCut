@@ -47,7 +47,9 @@ function fixture() {
 it('hides linked children until selected as replacement', () => {
   const { mix, stem } = fixture()
   expect(
-    projectTranscript([analysis('mix'), analysis('stem')], [mix, stem]).map((x) => x.unit.text),
+    projectTranscript([analysis('mix'), analysis('stem')], [mix, stem]).units.map(
+      (x) => x.unit.text,
+    ),
   ).toEqual(['mix'])
 })
 it('uses raw child text with master redaction and exact master edit target', () => {
@@ -56,7 +58,7 @@ it('uses raw child text with master redaction and exact master edit target', () 
   stem.muted = true
   stem.solo = true
   stem.clips[0].redactions = [{ id: 'child-redact', sourceStart: 0, sourceEnd: 4 }]
-  const units = projectTranscript([analysis('mix'), analysis('stem')], [mix, stem])
+  const { units } = projectTranscript([analysis('mix'), analysis('stem')], [mix, stem])
   expect(units).toHaveLength(1)
   expect(units[0]).toMatchObject({ muted: false, redaction: 'none', track: { color: '#118877' } })
   const selected = resolveTranscriptSelection(units, [mix, stem])
@@ -66,19 +68,19 @@ it('uses raw child text with master redaction and exact master edit target', () 
     sourceRanges: [{ start: 1, end: 3 }],
   })
   mix.clips[0].redactions = [{ id: 'master-redact', sourceStart: 1, sourceEnd: 3 }]
-  expect(projectTranscript([analysis('stem')], [mix, stem])[0].redaction).toBe('full')
+  expect(projectTranscript([analysis('stem')], [mix, stem]).units[0].redaction).toBe('full')
 })
 it('does not invent mix text when replacement has no analysis', () => {
   const { mix, stem } = fixture()
   mix.clips[0].sourceOverrides = [{ id: 'o', sourceStart: 0, sourceEnd: 4, stemTrackIds: ['stem'] }]
-  expect(projectTranscript([analysis('mix')], [mix, stem])).toEqual([])
+  expect(projectTranscript([analysis('mix')], [mix, stem]).units).toEqual([])
 })
 it('maps offset child acoustic ranges back to master source time', () => {
   const { mix, stem } = fixture()
   stem.clips[0].sourceStart = 1
   stem.clips[0].sourceEnd = 5
   mix.clips[0].sourceOverrides = [{ id: 'o', sourceStart: 0, sourceEnd: 4, stemTrackIds: ['stem'] }]
-  const units = projectTranscript([analysis('stem')], [mix, stem])
+  const { units } = projectTranscript([analysis('stem')], [mix, stem])
   expect(resolveTranscriptSelection(units, [mix, stem])).toMatchObject({
     editable: true,
     sourceRanges: [{ start: 0, end: 2 }],
@@ -88,7 +90,7 @@ it('maps offset child acoustic ranges back to master source time', () => {
 it('keeps uncovered mix words and gives routed fragments independent identities', () => {
   const { mix, stem } = fixture()
   mix.clips[0].sourceOverrides = [{ id: 'o', sourceStart: 2, sourceEnd: 3, stemTrackIds: ['stem'] }]
-  const units = projectTranscript([analysis('mix'), analysis('stem')], [mix, stem])
+  const { units } = projectTranscript([analysis('mix'), analysis('stem')], [mix, stem])
   expect(units.map((u) => [u.unit.text, u.outputStart, u.outputEnd])).toEqual([
     ['mix', 1, 2],
     ['stem', 2, 3],
@@ -100,12 +102,12 @@ it('master mute controls substituted text while child controls do not', () => {
   const { mix, stem } = fixture()
   mix.clips[0].sourceOverrides = [{ id: 'o', sourceStart: 0, sourceEnd: 4, stemTrackIds: ['stem'] }]
   mix.muted = true
-  expect(projectTranscript([analysis('stem')], [mix, stem])[0].muted).toBe(true)
+  expect(projectTranscript([analysis('stem')], [mix, stem]).units[0].muted).toBe(true)
 })
 it('redacting an original-text fragment cannot cross into a replacement interval', () => {
   const { mix, stem } = fixture()
   mix.clips[0].sourceOverrides = [{ id: 'o', sourceStart: 2, sourceEnd: 3, stemTrackIds: ['stem'] }]
-  const units = projectTranscript([analysis('mix'), analysis('stem')], [mix, stem])
+  const { units } = projectTranscript([analysis('mix'), analysis('stem')], [mix, stem])
   expect(resolveTranscriptSelection([units[0]], [mix, stem])).toMatchObject({
     editable: true,
     sourceRanges: [{ start: 1, end: 2 }],

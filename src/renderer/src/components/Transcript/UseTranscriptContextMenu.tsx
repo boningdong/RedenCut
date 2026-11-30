@@ -5,7 +5,7 @@ import { useTimelineStore } from '../../stores/TimelineStore'
 import { EditorContextMenu, type ContextMenuItem } from '../ui/EditorContextMenu'
 
 export function useTranscriptContextMenu(
-  units: TranscriptOccurrence[],
+  units: ReadonlyMap<string, TranscriptOccurrence>,
   redact: () => (() => void) | null,
 ) {
   const { t } = useTranslation()
@@ -14,14 +14,15 @@ export function useTranscriptContextMenu(
     x: number
     y: number
     items: ContextMenuItem[]
-    units: TranscriptOccurrence[]
+    units: ReadonlyMap<string, TranscriptOccurrence>
     generation: number
   } | null>(null)
   const [copyFailed, setCopyFailed] = useState(false)
   const close = useCallback(() => setMenu(null), [])
   const open = (event: MouseEvent<HTMLElement>) => {
-    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-occurrence-id]')
-    const occurrence = units.find((unit) => unit.id === target?.dataset.occurrenceId)
+    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-word-key]')
+    const key = target?.dataset.wordKey
+    const occurrence = key === undefined ? undefined : units.get(key)
     const selection = window.getSelection()
     const ownsSelection =
       selection &&

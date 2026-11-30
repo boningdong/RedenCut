@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { TranscriptOccurrence } from '../../domain/transcriptProjection'
+import { indexTranscriptPlayback } from '../../domain/TranscriptPlaybackIndex'
 import { usePlaybackStore } from '../../stores/PlaybackStore'
 import { useTranscriptStore } from '../../stores/transcript.store'
 import { useTranscriptPlaybackFollow } from './UseTranscriptPlaybackFollow'
@@ -57,7 +58,13 @@ function setup() {
   }
   const hook = renderHook(
     ({ visible }) =>
-      useTranscriptPlaybackFollow(visible, refs.container, refs.elements, 'speakers'),
+      useTranscriptPlaybackFollow(
+        indexTranscriptPlayback(visible),
+        new Map(visible.map((unit) => [unit.id, unit])),
+        refs.container,
+        refs.elements,
+        'speakers',
+      ),
     { initialProps: { visible: units } },
   )
   return { ...hook, container, first, second, scroll, units }

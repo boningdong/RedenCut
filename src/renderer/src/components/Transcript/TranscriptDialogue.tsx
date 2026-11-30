@@ -1,8 +1,8 @@
 import { usePlaybackStore } from '../../stores/PlaybackStore'
 import type { TrackContent } from '@shared/ProjectTypes'
 import { useTranslation } from '../../i18n/useTranslation'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { TranscriptOccurrence } from '../../domain/transcriptProjection'
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { transcriptWordKey, type TranscriptOccurrence } from '../../domain/transcriptProjection'
 import {
   buildDialogueBlocks,
   dialogueScopes,
@@ -23,7 +23,11 @@ function timestamp(time: number): string {
     .toString()
     .padStart(2, '0')}:${(time % 60).toFixed(2).padStart(5, '0')}`
 }
-type RenderUnit = (unit: TranscriptOccurrence) => ReactNode
+type RenderWords = (units: TranscriptOccurrence[]) => ReactNode
+type SpeakerPresentation = {
+  colors: ReadonlyMap<string, string>
+  catalog: Parameters<typeof linkedSpeakerPresentation>[0]
+}
 function lanes(units: TranscriptOccurrence[], tracks?: TrackContent[]) {
   const scopes = dialogueScopes(units, tracks)
   const rows = new Map<string, TranscriptOccurrence[]>()
@@ -35,72 +39,92 @@ function lanes(units: TranscriptOccurrence[], tracks?: TrackContent[]) {
   }
   return [...rows.values()]
 }
-function Speaker({ unit }: { unit: TranscriptOccurrence }) {
-  const { t } = useTranslation()
-  const colors = useSpeakerColors()
-  const catalog = useEditorStore((s) => s.session?.speakerIdentities)
+const Speaker = memo(
+  function Speaker({
+    unit,
+    color,
+    catalog,
+  }: {
+    unit: TranscriptOccurrence
+    color?: string
+    catalog: SpeakerPresentation['catalog']
+  }) {
+    const { t } = useTranslation()
+    const speaker = unit.speakerId ?? unit.contextSpeakerId
+    const display = linkedSpeakerPresentation(catalog, unit.analysis, speaker)
+    return (
+      <div className="transcript-speaker" contentEditable={false}>
+        <span
+          className="transcript-speaker-dot"
+          style={{
+            background: display?.background ?? color,
+            outline: display?.associated ? '1px solid var(--color-text-muted)' : undefined,
+            outlineOffset: display?.associated ? 2 : undefined,
+          }}
+        />
+        <div>
+          <span>
+            {display?.name ??
+              speakerName(unit.analysis, unit.speakerId ?? unit.contextSpeakerId, (number) =>
+                t('transcript.speakerNumber', { number }),
+              ) ??
+              (unit.analysis.diarizationStatus === 'completed'
+                ? t('transcript.unassignedSpeaker')
+                : unit.track.name)}
+          </span>
+          <small>
+            {timestamp(unit.orderTime)} · {unit.track.name}
+          </small>
+          {unit.ambiguous && <small>{t('transcript.uncertain')}</small>}
+        </div>
+      </div>
+    )
+  },
+  (a, b) =>
+    a.catalog === b.catalog &&
+    a.color === b.color &&
+    a.unit.analysis === b.unit.analysis &&
+    a.unit.track.name === b.unit.track.name &&
+    a.unit.orderTime === b.unit.orderTime &&
+    a.unit.speakerId === b.unit.speakerId &&
+    a.unit.contextSpeakerId === b.unit.contextSpeakerId &&
+    a.unit.ambiguous === b.unit.ambiguous,
+)
+
+function speakerHeader(unit: TranscriptOccurrence, { colors, catalog }: SpeakerPresentation) {
   const speaker = unit.speakerId ?? unit.contextSpeakerId
-  const display = linkedSpeakerPresentation(catalog, unit.analysis, speaker)
   const color = speaker
     ? colors.get(speakerKey(unit.analysis, speaker))
     : trackPresentationColor(unit.track.color)
-  return (
-    <div className="transcript-speaker" contentEditable={false}>
-      <span
-        className="transcript-speaker-dot"
-        style={{
-          background: display?.background ?? color,
-          outline: display?.associated ? '1px solid var(--color-text-muted)' : undefined,
-          outlineOffset: display?.associated ? 2 : undefined,
-        }}
-      />
-      <div>
-        <span>
-          {display?.name ??
-            speakerName(unit.analysis, unit.speakerId ?? unit.contextSpeakerId, (number) =>
-              t('transcript.speakerNumber', { number }),
-            ) ??
-            (unit.analysis.diarizationStatus === 'completed'
-              ? t('transcript.unassignedSpeaker')
-              : unit.track.name)}
-        </span>
-        <small>
-          {timestamp(unit.orderTime)} · {unit.track.name}
-        </small>
-        {unit.ambiguous && <small>{t('transcript.uncertain')}</small>}
-      </div>
-    </div>
-  )
+  return <Speaker unit={unit} color={color} catalog={catalog} />
 }
-function ReadRows({
+function ReadRow({
   units,
-  tracks,
-  renderUnit,
+  renderWords,
+  presentation,
 }: {
   units: TranscriptOccurrence[]
-  tracks?: TrackContent[]
-  renderUnit: RenderUnit
+  renderWords: RenderWords
+  presentation: SpeakerPresentation
 }) {
   return (
-    <>
-      {lanes(units, tracks).map((row) => (
-        <div className="transcript-paragraph" key={row[0].id}>
-          <Speaker unit={row[0]} />
-          <div className="transcript-words">{row.map(renderUnit)}</div>
-        </div>
-      ))}
-    </>
+    <div className="transcript-paragraph">
+      {speakerHeader(units[0], presentation)}
+      <div className="transcript-words">{renderWords(units)}</div>
+    </div>
   )
 }
 
 function OverlapCard({
   block,
   tracks,
-  renderUnit,
+  renderWords,
+  presentation,
 }: {
   block: DialogueBlock
   tracks?: TrackContent[]
-  renderUnit: RenderUnit
+  renderWords: RenderWords
+  presentation: SpeakerPresentation
 }) {
   const { t } = useTranslation()
   const [aligned, setAligned] = useState(false)
@@ -164,10 +188,10 @@ function OverlapCard({
           {lanes(block.units, tracks).map((row) => (
             <div
               className="transcript-paragraph transcript-aligned-speaker"
-              key={row[0].id}
+              key={transcriptWordKey(row[0])}
               data-aligned-track={row[0].track.id}
             >
-              <Speaker unit={row[0]} />
+              {speakerHeader(row[0], presentation)}
               <div className="transcript-aligned-lane">
                 {lines.map((line, lineIndex) => (
                   <div
@@ -195,7 +219,7 @@ function OverlapCard({
                       return (
                         <div
                           className="transcript-alignment-cell transcript-words"
-                          key={column.start}
+                          key={column.units[0] ? transcriptWordKey(column.units[0]) : column.start}
                           data-anchor-start={column.start}
                           data-anchor-end={column.end}
                         >
@@ -206,7 +230,7 @@ function OverlapCard({
                           >
                             ·
                           </small>
-                          {selected.map(renderUnit)}
+                          {renderWords(selected)}
                           {boundary && (
                             <small className="transcript-boundary-note" contentEditable={false}>
                               {t('transcript.spansBoundary')}
@@ -233,7 +257,14 @@ function OverlapCard({
           ))}
         </div>
       ) : (
-        <ReadRows tracks={tracks} units={block.units} renderUnit={renderUnit} />
+        lanes(block.units, tracks).map((row) => (
+          <ReadRow
+            key={transcriptWordKey(row[0])}
+            units={row}
+            renderWords={renderWords}
+            presentation={presentation}
+          />
+        ))
       )}
     </section>
   )
@@ -241,20 +272,34 @@ function OverlapCard({
 export function TranscriptDialogue({
   units,
   tracks,
-  renderUnit,
+  renderWords,
 }: {
   units: TranscriptOccurrence[]
   tracks?: TrackContent[]
-  renderUnit: RenderUnit
+  renderWords: RenderWords
 }) {
   const blocks = useMemo(() => buildDialogueBlocks(units, tracks), [units, tracks])
+  const colors = useSpeakerColors()
+  const catalog = useEditorStore((s) => s.session?.speakerIdentities)
+  const presentation = { colors, catalog }
   return (
     <div className="transcript-dialogue">
       {blocks.map((block) =>
         block.overlaps.length ? (
-          <OverlapCard key={block.id} block={block} tracks={tracks} renderUnit={renderUnit} />
+          <OverlapCard
+            key={block.id}
+            block={block}
+            tracks={tracks}
+            renderWords={renderWords}
+            presentation={presentation}
+          />
         ) : (
-          <ReadRows tracks={tracks} key={block.id} units={block.units} renderUnit={renderUnit} />
+          <ReadRow
+            key={transcriptWordKey(block.units[0])}
+            units={block.units}
+            renderWords={renderWords}
+            presentation={presentation}
+          />
         ),
       )}
     </div>

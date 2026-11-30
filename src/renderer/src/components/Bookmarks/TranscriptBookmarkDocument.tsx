@@ -246,7 +246,7 @@ export function TranscriptBookmarkDocument({
   showNotes = true,
 }: {
   children: (inlineBookmarks: InlineBookmarks) => ReactNode
-  speech: BookmarkSpeechPosition[]
+  speech: BookmarkSpeechPosition[] | (() => BookmarkSpeechPosition[])
   elements: RefObject<Map<string, HTMLSpanElement>>
   documentRef: RefObject<HTMLDivElement | null>
   scrollRef?: RefObject<HTMLDivElement | null>
@@ -255,7 +255,11 @@ export function TranscriptBookmarkDocument({
   const positioned = useBookmarks()
   const bookmarks = showNotes ? positioned : noBookmarks
   const generation = useTimelineStore((state) => state.projectGeneration)
-  const inlineBookmarks = useInlineBookmarks(bookmarks, speech, elements, documentRef)
+  const speechPositions = useMemo(
+    () => (!bookmarks.length ? noSpeech : typeof speech === 'function' ? speech() : speech),
+    [bookmarks.length, speech],
+  )
+  const inlineBookmarks = useInlineBookmarks(bookmarks, speechPositions, elements, documentRef)
   return (
     <div className="bookmark-transcript-scroll" ref={scrollRef}>
       <div className="bookmark-transcript-content">
@@ -263,7 +267,7 @@ export function TranscriptBookmarkDocument({
         <TranscriptBookmarkLayer
           key={generation}
           bookmarks={bookmarks}
-          speech={speech}
+          speech={speechPositions}
           elements={elements}
           documentRef={documentRef}
           inlineBookmarks={inlineBookmarks}
@@ -274,3 +278,4 @@ export function TranscriptBookmarkDocument({
 }
 
 const noBookmarks: PositionedBookmark[] = []
+const noSpeech: BookmarkSpeechPosition[] = []
