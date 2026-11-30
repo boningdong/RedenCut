@@ -686,6 +686,55 @@ describe('WorkspaceController serialization', () => {
 })
 
 describe('WorkspaceController cache recovery', () => {
+  it('shares render cache repair and rejects changed originals or a replaced workspace', async () => {
+    const root = await packageWithoutCache()
+    const anotherRoot = await packageWithoutCache()
+    const workspaceParent = await mkdtemp(join(tmpdir(), 'redencut-render-recovery-'))
+    try {
+      await Promise.all([writeValidCache(root), writeValidCache(anotherRoot)])
+      const build = vi.fn(
+        async (request: Parameters<FfmpegAudioSourceCacheBuilder['build']>[0]) => {
+          await writeValidCache(request.projectRoot)
+          return generatedManifest(request)
+        },
+      )
+      const controller = new WorkspaceController({
+        build,
+      } as unknown as FfmpegAudioSourceCacheBuilder)
+      await controller.initialize(workspaceParent)
+      const session = await controller.open(root)
+      const resolvePcm = controller.captureRenderPcmResolver(session)
+      const signal = new AbortController().signal
+      const pcmPath = join(root, 'cache', SOURCE_ID, 'audio.f32le')
+      await writeFile(pcmPath, 'truncated')
+
+      const [first, second] = await Promise.all([
+        resolvePcm(SOURCE_ID, signal),
+        resolvePcm(SOURCE_ID, signal),
+      ])
+      expect(first).toMatchObject({
+        path: await realpath(pcmPath),
+        channels: 1,
+        frameCount: 48_000,
+      })
+      expect(second).toEqual(first)
+      expect(build).toHaveBeenCalledTimes(1)
+
+      await writeFile(join(root, 'media', SOURCE_ID, 'source.wav'), new Uint8Array([4, 3, 2, 1]))
+      await expect(resolvePcm(SOURCE_ID, signal)).rejects.toThrow(
+        'Original audio changed since import',
+      )
+      await controller.commitPreparedOpen(await controller.prepareOpen(anotherRoot), session)
+      await expect(resolvePcm(SOURCE_ID, signal)).rejects.toThrow('Stale workspace token')
+    } finally {
+      await Promise.all(
+        [root, anotherRoot, workspaceParent].map((path) =>
+          rm(path, { recursive: true, force: true }),
+        ),
+      )
+    }
+  })
+
   it('regenerates a missing cache before publishing a newly opened workspace', async () => {
     const build = vi.fn(async (request: Parameters<FfmpegAudioSourceCacheBuilder['build']>[0]) =>
       generatedManifest(request),
