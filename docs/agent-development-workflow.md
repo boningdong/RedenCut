@@ -124,6 +124,11 @@ Then update the contract's spec reference and hash and submit a fresh proposal f
 
 ## Implement and review
 
+### Run the app during development
+
+Use the [Docker MCP harness](../harness/container/README.md) for development checks that launch or drive RedenCut.
+If Docker blocks a check that requires the host, use an isolated run and record the blocker and result in the handoff; this does not replace [Docker acceptance](#verify-user-visible-changes-in-docker).
+
 ### Hand off the code
 
 The implementer builds the change, runs relevant checks, and writes `handoff.yaml`.
