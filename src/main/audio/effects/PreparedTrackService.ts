@@ -1,22 +1,19 @@
-import { collectHelperLogs } from '../../processes/HelperLogCollector'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, open, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { spawn } from 'node:child_process'
 import type { AudioRenderPlan } from '../../../shared/audio/AudioRenderPlan'
-import type { AudioSource, AudioSourceId } from '../../../shared/ProjectTypes'
+import type { AudioSource } from '../../../shared/ProjectTypes'
 import type { AudioSampleChunk, PlaybackMode } from '../../../shared/PlayerTypes'
 import {
   MAX_PREPARED_READ_FRAMES,
   type PreparedTrackDescriptor,
   type PreparedAudioProgress,
 } from '../../../shared/PreparedAudioTypes'
-import { compileFfmpegPlan } from '../export/FfmpegPlanCompiler'
-import { getFfmpegPath } from '../../runtime/AppRuntimeLocator'
 import { PreparedWaveform } from './PreparedWaveform'
 import { preparePcmStream } from './PreparedPcmStream'
-import { runtimeEnvironment } from '../../runtime/RuntimeEnvironment'
+import { createPcmRenderStream, withRenderSources } from '../PcmRenderStream'
+import type { RenderPcmResolver } from '../cache/FilePcmSource'
 
 export function preparedTrackKey(
   plan: AudioRenderPlan,
@@ -76,7 +73,7 @@ export class PreparedTrackService {
     plan: AudioRenderPlan,
     mode: PlaybackMode,
     sources: AudioSource[],
-    resolveOriginal: (id: AudioSourceId) => Promise<string>,
+    resolvePcm: RenderPcmResolver,
     onProgress?: (progress: PreparedAudioProgress) => void,
   ): Promise<PreparedTrackDescriptor> {
     this.controller.signal.throwIfAborted()
@@ -110,7 +107,7 @@ export class PreparedTrackService {
           }
         }
         signal.throwIfAborted()
-        return this.render(plan, inputs, resolveOriginal, signal, onProgress)
+        return this.render(plan, resolvePcm, signal, onProgress)
       })()
       this.slots.set(trackId, { key, controller, result: entry })
       this.entries.set(key, entry)
@@ -187,99 +184,41 @@ export class PreparedTrackService {
 
   private async render(
     plan: AudioRenderPlan,
-    sources: AudioSource[],
-    resolveOriginal: (id: AudioSourceId) => Promise<string>,
+    resolvePcm: RenderPcmResolver,
     signal: AbortSignal,
     onProgress?: (progress: PreparedAudioProgress) => void,
   ): Promise<PreparedTrackDescriptor> {
-    const inputs: string[] = []
-    for (const source of sources) {
-      inputs.push('-i', await resolveOriginal(source.id))
-      signal.throwIfAborted()
-    }
     const handle = randomUUID()
     const path = join(await this.directory, `${handle}.f32`)
-    const channels = Math.max(1, ...sources.map((source) => source.metadata.channels))
-    const processingPlan = {
-      ...plan,
-      tracks: plan.tracks.map((track) => ({ ...track, gainDb: 0, volume: 1 })),
-    }
-    const graph = compileFfmpegPlan(
-      processingPlan,
-      new Map(sources.map((source, index) => [source.id, index])),
-      new Map(sources.map((source) => [source.id, source.metadata.channels])),
-    )
-    signal.throwIfAborted()
-    const child = spawn(
-      getFfmpegPath(),
-      [
-        '-v',
-        'error',
-        '-y',
-        ...inputs,
-        '-filter_complex',
-        graph,
-        '-map',
-        '[export]',
-        '-ac',
-        String(channels),
-        '-ar',
-        '48000',
-        '-f',
-        'f32le',
-        '-c:a',
-        'pcm_f32le',
-        'pipe:1',
-      ],
-      { stdio: ['ignore', 'pipe', 'pipe'], env: runtimeEnvironment(process.env) },
-    )
-    collectHelperLogs(child, { source: 'ffmpeg', component: 'audio-effects' })
-    let diagnostic = ''
-    const abort = () => {
-      child.kill('SIGKILL')
-    }
-    signal.addEventListener('abort', abort, { once: true })
-    child.stderr.on('data', (chunk) => {
-      diagnostic = (diagnostic + String(chunk)).slice(-4096)
-    })
-    const exited = new Promise<void>((resolve, reject) => {
-      let failure: Error | undefined
-      child.once('error', (error) => {
-        failure = error
-      })
-      child.once('close', (code) => {
-        if (signal.aborted) reject(new DOMException('Preparation cancelled', 'AbortError'))
-        else if (failure || code !== 0)
-          reject(failure ?? new Error(`Preparation failed: ${diagnostic}`))
-        else resolve()
-      })
-    })
-    // Observe early spawn failures while the stream pipeline is still unwinding.
-    void exited.catch(() => {})
-    if (signal.aborted) abort()
     try {
-      const waveform = await preparePcmStream(
-        child.stdout,
-        path,
-        channels,
-        plan.durationFrames,
-        plan.tracks.find((track) => track.normalize)?.normalize,
+      const { channels, waveform } = await withRenderSources(
+        plan,
+        resolvePcm,
         signal,
-        onProgress,
+        async (sources) => {
+          const {
+            layout: { channels },
+            blocks,
+          } = await createPcmRenderStream(plan, sources, 'prepare', signal)
+          const waveform = await preparePcmStream(
+            blocks(signal),
+            path,
+            channels,
+            plan.durationFrames,
+            plan.tracks.find((track) => track.normalize)?.normalize,
+            signal,
+            onProgress,
+          )
+          return { channels, waveform }
+        },
       )
-      await exited
       signal.throwIfAborted()
       this.files.set(handle, { path, channels, frameCount: plan.durationFrames, signal, waveform })
       return { handle, channels, frameCount: plan.durationFrames }
     } catch (error) {
-      abort()
-      await exited.catch(() => {})
       await rm(path, { force: true })
       signal.throwIfAborted()
-      if (diagnostic.trim()) throw new Error(`Preparation failed: ${diagnostic}`, { cause: error })
       throw error
-    } finally {
-      signal.removeEventListener('abort', abort)
     }
   }
 }

@@ -4,6 +4,8 @@ import { spawn } from 'child_process'
 import { buildAudioRenderPlan } from '../../../shared/audio/AudioRenderPlanBuilder'
 import { randomUUID } from 'crypto'
 import type { EventEmitter } from 'events'
+import { Readable, type Writable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { link, rename, rm, stat } from 'fs/promises'
 import { basename, dirname, extname, join } from 'path'
 import type {
@@ -13,6 +15,7 @@ import type {
   SessionJobResult,
 } from '../../../shared/ipc.types'
 import type { AudioSourceId, ProjectFile } from '../../../shared/ProjectTypes'
+import type { AudioRenderPlan } from '../../../shared/audio/AudioRenderPlan'
 import type { SessionPrecondition } from '../../../shared/session.types'
 import {
   discardCleanupWarnings,
@@ -20,10 +23,14 @@ import {
   type CleanupWarningSink,
 } from '../../project/CleanupWarningSink'
 import { getFfmpegPath } from '../../runtime/AppRuntimeLocator'
-import { buildRenderArgs } from '../Renderer'
+import { buildStreamingRenderArgs } from '../Renderer'
 import { prepareAutoLevelExport } from './PreparedExport'
+import { createPcmRenderStream, withRenderSources } from '../PcmRenderStream'
+import type { ChannelLayout } from '../PcmChannelLayout'
+import type { FilePcmDescriptor, RenderPcmResolver } from '../cache/FilePcmSource'
 
 export interface ExportChild extends EventEmitter {
+  stdin: Writable | null
   stderr: NodeJS.ReadableStream | null
   kill(signal?: NodeJS.Signals | number): boolean
 }
@@ -42,7 +49,7 @@ interface ExportStartRequest {
   identity: ExportIdentity
   project: ProjectFile
   selectDestination: () => Promise<string | null>
-  resolveOriginal: (audioSourceId: AudioSourceId) => Promise<string>
+  resolvePcm: RenderPcmResolver
   revalidate: () => void
   onProgress: (progress: RenderProgressEvent) => void
 }
@@ -78,7 +85,7 @@ export class ExportCoordinator {
     this.dependencies = {
       spawn: (command, arguments_) =>
         spawn(command, arguments_, {
-          stdio: ['ignore', 'ignore', 'pipe'],
+          stdio: ['pipe', 'ignore', 'pipe'],
           env: runtimeEnvironment(process.env),
         }) as ExportChild,
       createId: randomUUID,
@@ -128,7 +135,6 @@ export class ExportCoordinator {
     request: ExportStartRequest,
   ): Promise<SessionJobResult<boolean, ExportJobId>> {
     const { identity, controller } = active
-    let preparedExport: Awaited<ReturnType<typeof prepareAutoLevelExport>> | undefined
     let temporaryOutput: string | null = null
     let backupOutput: string | null = null
     let temporaryOwned = false
@@ -147,37 +153,30 @@ export class ExportCoordinator {
         temporaryOutput = siblingArtifact(destination, 'export', artifactId)
         backupOutput = siblingArtifact(destination, 'backup', artifactId)
         temporaryOwned = true
-        const sourcePaths = new Map<string, string>()
-        for (const source of request.project.audioSources) {
-          sourcePaths.set(source.id, await request.resolveOriginal(source.id))
-          throwIfAborted(controller.signal)
-        }
         active.state = 'rendering'
-        if (
-          buildAudioRenderPlan(request.project.tracks, 'edited').tracks.some(
-            (track) => track.normalize,
+        const plan = buildAudioRenderPlan(request.project.tracks, 'edited')
+        if (plan.durationFrames <= 0) throw new Error('No retained timeline to export')
+        const output = temporaryOutput
+        await renderExportInput(plan, request, controller.signal, async (layout, input) => {
+          throwIfAborted(controller.signal)
+          const child = this.dependencies.spawn(
+            this.dependencies.ffmpegPath(),
+            buildStreamingRenderArgs(
+              request.project.export?.format ?? 'mp3',
+              layout,
+              plan.sampleRate,
+              output,
+            ),
           )
-        ) {
-          preparedExport = await prepareAutoLevelExport(
-            request.project,
-            sourcePaths,
+          await waitForSuccessfulClose(
+            child,
+            input,
             controller.signal,
+            plan,
+            identity,
+            request.onProgress,
           )
-        }
-        throwIfAborted(controller.signal)
-        const child = this.dependencies.spawn(
-          this.dependencies.ffmpegPath(),
-          preparedExport
-            ? preparedExport.args(temporaryOutput)
-            : buildRenderArgs(request.project, sourcePaths, temporaryOutput),
-        )
-        await waitForSuccessfulClose(
-          child,
-          controller.signal,
-          request.project,
-          identity,
-          request.onProgress,
-        )
+        })
         throwIfAborted(controller.signal)
         const destinationVersion = await pathStat(this.dependencies.stat, destination)
         throwIfAborted(controller.signal)
@@ -331,11 +330,6 @@ export class ExportCoordinator {
           active.state = controller.signal.aborted ? 'cancelled' : 'failed'
       }
       const cleanupErrors: unknown[] = []
-      try {
-        await preparedExport?.dispose()
-      } catch (error) {
-        cleanupErrors.push(error)
-      }
       if (temporaryOwned && temporaryOutput) {
         try {
           await this.dependencies.remove(temporaryOutput)
@@ -362,6 +356,46 @@ export class ExportCoordinator {
         this.activeBySender.delete(identity.senderId)
     }
   }
+}
+
+async function renderExportInput(
+  plan: AudioRenderPlan,
+  request: ExportStartRequest,
+  signal: AbortSignal,
+  consume: (
+    layout: ChannelLayout,
+    input: (signal: AbortSignal) => AsyncIterable<Buffer>,
+  ) => Promise<void>,
+): Promise<void> {
+  const resolved = new Map<AudioSourceId, FilePcmDescriptor>()
+  const resolvePcm: RenderPcmResolver = async (id, activeSignal) => {
+    activeSignal.throwIfAborted()
+    const cached = resolved.get(id)
+    if (cached) return cached
+    const descriptor = await request.resolvePcm(id, activeSignal)
+    resolved.set(id, descriptor)
+    return descriptor
+  }
+  await withRenderSources(plan, resolvePcm, signal, async (sources) => {
+    const { readers, dispose } = await prepareAutoLevelExport(
+      plan,
+      request.project.audioSources,
+      resolvePcm,
+      signal,
+    )
+    try {
+      const { layout, blocks } = await createPcmRenderStream(
+        plan,
+        sources,
+        'export',
+        signal,
+        readers,
+      )
+      await consume(layout, blocks)
+    } finally {
+      await dispose()
+    }
+  })
 }
 
 async function atomicPublishNoClobber(
@@ -396,8 +430,9 @@ function siblingArtifact(destination: string, kind: 'export' | 'backup', id: str
 
 async function waitForSuccessfulClose(
   child: ExportChild,
+  input: (signal: AbortSignal) => AsyncIterable<Buffer>,
   signal: AbortSignal,
-  project: ProjectFile,
+  plan: AudioRenderPlan,
   identity: ExportIdentity,
   onProgress: (progress: RenderProgressEvent) => void,
 ): Promise<void> {
@@ -409,6 +444,7 @@ async function waitForSuccessfulClose(
   let killed = false
   let closed = false
   let firstFailure: unknown = null
+  const feeding = new AbortController()
   let diagnosticTail: Buffer<ArrayBufferLike> = Buffer.alloc(0)
   let progressFragment = ''
   const killOnce = () => {
@@ -418,10 +454,10 @@ async function waitForSuccessfulClose(
   }
   const recordFailure = (error: unknown) => {
     if (!firstFailure) firstFailure = error
+    feeding.abort(firstFailure)
     killOnce()
   }
   const abort = () => recordFailure(new DOMException('Export cancelled', 'AbortError'))
-  const plan = buildAudioRenderPlan(project.tracks, 'edited')
   const totalSeconds = plan.durationFrames / plan.sampleRate
   const reportProgress = (text: string) => {
     const matches = [...text.matchAll(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/g)]
@@ -450,13 +486,27 @@ async function waitForSuccessfulClose(
   })
   signal.addEventListener('abort', abort, { once: true })
   if (signal.aborted) abort()
-  try {
-    const code = await new Promise<number | null>((resolve) => {
-      child.once('close', (exitCode) => {
-        closed = true
-        resolve(exitCode)
-      })
+  const close = new Promise<number | null>((resolve) => {
+    child.once('close', (exitCode: number | null) => {
+      closed = true
+      if (exitCode === 0 && !child.stdin?.writableFinished)
+        recordFailure(new Error('FFmpeg closed before consuming the export PCM'))
+      else if (exitCode !== 0) feeding.abort()
+      resolve(exitCode)
     })
+  })
+  const pump = (async () => {
+    try {
+      if (!child.stdin) throw new Error('FFmpeg export input pipe is unavailable')
+      await pipeline(Readable.from(input(feeding.signal), { objectMode: false }), child.stdin, {
+        signal: feeding.signal,
+      })
+    } catch (error) {
+      if (!closed || !feeding.signal.aborted) recordFailure(error)
+    }
+  })()
+  try {
+    const [code] = await Promise.all([close, pump])
     reportProgress(progressFragment)
     if (firstFailure) throw firstFailure
     if (code !== 0) {

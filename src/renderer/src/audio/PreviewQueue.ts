@@ -20,7 +20,14 @@ export interface QueuePlan {
 export type RefillReport =
   | { type: 'prefilled'; requestId: number }
   | { type: 'error'; message: string }
-  | { type: 'metrics'; maximumQueuedFrames: number; maximumReadFrames: number; underruns: number }
+  | {
+      type: 'metrics'
+      maximumQueuedFrames: number
+      maximumReadFrames: number
+      maximumInFlightFrames: number
+      acceptedFrames: number
+      underruns: number
+    }
 
 export class PreviewQueue {
   private readonly controller = new AbortController()
@@ -34,6 +41,7 @@ export class PreviewQueue {
   private ended = false
   private maximumQueuedFrames = 0
   private maximumReadFrames = 0
+  private maximumInFlightFrames = 0
 
   constructor(
     private readonly config: QueuePlan,
@@ -128,18 +136,23 @@ export class PreviewQueue {
   }
 
   private reportMetrics(maximumReadFrames = 0, underruns = 0) {
+    const inFlightFrames = this.sentFrames - this.acknowledgedFrames
     if (
       !underruns &&
       this.queuedFrames <= this.maximumQueuedFrames &&
+      inFlightFrames <= this.maximumInFlightFrames &&
       maximumReadFrames <= this.maximumReadFrames
     )
       return
     this.maximumQueuedFrames = Math.max(this.maximumQueuedFrames, this.queuedFrames)
     this.maximumReadFrames = Math.max(this.maximumReadFrames, maximumReadFrames)
+    this.maximumInFlightFrames = Math.max(this.maximumInFlightFrames, inFlightFrames)
     this.report({
       type: 'metrics',
       maximumQueuedFrames: this.maximumQueuedFrames,
       maximumReadFrames: this.maximumReadFrames,
+      maximumInFlightFrames: this.maximumInFlightFrames,
+      acceptedFrames: this.acknowledgedFrames,
       underruns,
     })
   }

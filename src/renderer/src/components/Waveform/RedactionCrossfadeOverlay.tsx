@@ -10,6 +10,7 @@ import { resolveRedactionTransitions } from '@shared/audio/RedactionTransitionRe
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { useTranslation } from '../../i18n/useTranslation'
 import { CrossfadePopover } from './CrossfadePopover'
+import { redactionPixelLength, redactionSecondsForPixels } from './RedactionGeometry'
 
 type Resolution = ReturnType<typeof resolveRedactionTransitions>[number]
 type ResolutionIndex = Map<string, Map<string, Resolution>>
@@ -54,7 +55,7 @@ export function RedactionCrossfadeOverlay({
 }: {
   clip: Clip
   redaction: ClipRedaction
-  pxPerSec: number
+  pxPerSec?: number
   editing: boolean
   anchor: RefObject<HTMLElement | null>
   onClose(): void
@@ -110,13 +111,12 @@ export function RedactionCrossfadeOverlay({
   const start = Math.max(clip.sourceStart, redaction.sourceStart)
   const end = Math.min(clip.sourceEnd, redaction.sourceEnd)
   const timelineStart = clip.outputStart + start - clip.sourceStart
-  const width = showWings ? (transition.frameCount / 48000) * pxPerSec : 0
-  const left = showWings
-    ? (transition.leftTimelineStartFrame / 48000 - timelineStart) * pxPerSec
-    : 0
-  const right = showWings
-    ? (transition.rightTimelineStartFrame / 48000 - timelineStart) * pxPerSec
-    : (end - start) * pxPerSec
+  const width = showWings ? transition.frameCount / 48000 : 0
+  const left = showWings ? transition.leftTimelineStartFrame / 48000 - timelineStart : 0
+  const right = showWings ? transition.rightTimelineStartFrame / 48000 - timelineStart : end - start
+  const leftPixels = redactionPixelLength(left, pxPerSec)
+  const rightPixels = redactionPixelLength(right, pxPerSec)
+  const widthPixels = redactionPixelLength(width, pxPerSec)
   const cancel = useCallback(() => {
     gesture.current = null
     setDraft(null)
@@ -150,9 +150,9 @@ export function RedactionCrossfadeOverlay({
           aria-hidden="true"
           style={
             {
-              left,
-              width: right + width - left,
-              '--fade-width': `${width}px`,
+              left: leftPixels,
+              width: redactionPixelLength(right + width - left, pxPerSec),
+              '--fade-width': widthPixels,
             } as React.CSSProperties
           }
         />
@@ -162,19 +162,19 @@ export function RedactionCrossfadeOverlay({
           <div
             className="crossfade-wing crossfade-wing-left"
             aria-hidden="true"
-            style={{ left, width }}
+            style={{ left: leftPixels, width: widthPixels }}
           />
           <div
             className="crossfade-wing crossfade-wing-right"
             aria-hidden="true"
-            style={{ left: right, width }}
+            style={{ left: rightPixels, width: widthPixels }}
           />
           {editing && (
             <>
               <svg
                 className="crossfade-envelope"
                 aria-hidden="true"
-                style={{ left, width }}
+                style={{ left: leftPixels, width: widthPixels }}
                 viewBox="0 0 100 100"
                 preserveAspectRatio="none"
               >
@@ -185,7 +185,7 @@ export function RedactionCrossfadeOverlay({
               <svg
                 className="crossfade-envelope"
                 aria-hidden="true"
-                style={{ left: right, width }}
+                style={{ left: rightPixels, width: widthPixels }}
                 viewBox="0 0 100 100"
                 preserveAspectRatio="none"
               >
@@ -213,7 +213,10 @@ export function RedactionCrossfadeOverlay({
                 aria-valuemin={1}
                 aria-valuemax={MAX_CROSSFADE_DURATION_MS}
                 aria-valuenow={settings.durationMs}
-                style={{ left: side === 'left' ? left : right + width }}
+                style={{
+                  left:
+                    side === 'left' ? leftPixels : redactionPixelLength(right + width, pxPerSec),
+                }}
                 onPointerDown={(e) => {
                   if (e.button !== 0 || e.altKey) return
                   e.preventDefault()
@@ -246,7 +249,12 @@ export function RedactionCrossfadeOverlay({
                       Math.min(
                         MAX_CROSSFADE_DURATION_MS,
                         current.original.durationMs +
-                          ((current.direction * deltaX) / pxPerSec) * 1000,
+                          redactionSecondsForPixels(
+                            e.currentTarget,
+                            current.direction * deltaX,
+                            pxPerSec,
+                          ) *
+                            1000,
                       ),
                     ),
                   }

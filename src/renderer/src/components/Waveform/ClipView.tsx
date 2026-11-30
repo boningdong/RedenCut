@@ -6,6 +6,7 @@ import { CanvasWaveform } from './CanvasWaveform'
 import { ClipRedactionOverlay } from './ClipRedactionOverlay'
 import type { WaveformDataProvider } from './WaveformDataProvider'
 import { calculateVisibleWaveformRange } from './waveformRange'
+import { REDACTION_PIXEL_SCALE } from './RedactionGeometry'
 
 interface Props {
   clip: Clip
@@ -86,6 +87,7 @@ export function ClipView({
           bottom: readOnly ? 6 : 8,
           borderRadius: 6,
           '--track-color': trackPresentationColor(track.color),
+          [REDACTION_PIXEL_SCALE]: `${pxPerSec}px`,
           opacity: dimmed ? 0.28 : undefined,
           cursor: readOnly ? 'default' : 'grab',
           pointerEvents: readOnly ? 'none' : undefined,
@@ -127,7 +129,6 @@ export function ClipView({
             key={redaction.id}
             clip={clip}
             redaction={redaction}
-            pxPerSec={pxPerSec}
             onFocusTimeline={onFocusTimeline}
             onEditingDrag={onEditingDrag}
           />

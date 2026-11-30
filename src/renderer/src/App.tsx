@@ -165,7 +165,10 @@ export default function App() {
           for (const source of result.sources) {
             await player.registerAudioSource(
               source.id,
-              new ContinuousPcmSampleProvider(source.cache),
+              new ContinuousPcmSampleProvider({
+                ...source.cache,
+                workspaceToken: result.workspaceToken,
+              }),
             )
             waveformProviders.set(source.id, new BinaryWaveformDataProvider(source.cache))
           }
@@ -340,7 +343,10 @@ export default function App() {
         if (!before.sources.some((existing) => existing.id === source.id)) {
           await player?.registerAudioSource(
             source.id,
-            new ContinuousPcmSampleProvider(source.cache),
+            new ContinuousPcmSampleProvider({
+              ...source.cache,
+              workspaceToken: incoming.workspaceToken,
+            }),
           )
         }
       }

@@ -1,19 +1,18 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import {
-  createEmptyProject,
-  type AudioSource,
-  type AudioSourceId,
-  type Track,
-} from '../../../shared/ProjectTypes'
+import { type AudioSource, type AudioSourceId, type Track } from '../../../shared/ProjectTypes'
 import { buildAudioRenderPlan } from '../../../shared/audio/AudioRenderPlanBuilder'
 import { NORMALIZE_DEFAULTS } from '../../../shared/TrackEffects'
 import { getFfmpegPath } from '../../runtime/AppRuntimeLocator'
 import { PreparedTrackService } from '../effects/PreparedTrackService'
 import { prepareAutoLevelExport } from './PreparedExport'
+import { decodePcmFixture } from '../PcmTestFixture'
+import { createPcmRenderStream, withRenderSources } from '../PcmRenderStream'
+import { buildStreamingRenderArgs } from '../Renderer'
+import type { RenderPcmResolver } from '../cache/FilePcmSource'
 
 it('exports the prepared mono and stereo mix with gain and volume exactly once', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'prepared-export-parity-'))
@@ -71,34 +70,43 @@ it('exports the prepared mono and stereo mix with gain and volume exactly once',
         },
       ],
     }))
-    const project = {
-      ...createEmptyProject(),
-      tracks,
-      audioSources: sources,
-      export: { format: 'wav' as const, targetLUFS: -16, truePeakDbTP: -1.5, sampleRate: 48000 },
+    const plan = buildAudioRenderPlan(tracks, 'edited')
+    const signal = new AbortController().signal
+    const resolvePcm: RenderPcmResolver = async (id) => {
+      const source = sources.find((candidate) => candidate.id === id)!
+      return decodePcmFixture(source.path, source.metadata.channels)
     }
-    const paths = new Map(sources.map((source) => [source.id, source.path]))
-    prepared = await prepareAutoLevelExport(project, paths, new AbortController().signal)
+    const preparation = await prepareAutoLevelExport(plan, sources, resolvePcm, signal)
+    prepared = preparation
     const outputPath = join(directory, 'export.wav')
-    const args = prepared.args(outputPath)
-    const temporaryInputs = args.flatMap((value, index) =>
-      value === '-i' ? [args[index + 1]] : [],
-    )
-    expect(temporaryInputs).toHaveLength(2)
-    expect(temporaryInputs.every(existsSync)).toBe(true)
-    execFileSync(getFfmpegPath(), ['-v', 'error', ...args])
+    expect([...preparation.readers.keys()]).toEqual(['track0'])
+    await withRenderSources(plan, resolvePcm, signal, async (drySources) => {
+      const { layout, blocks } = await createPcmRenderStream(
+        plan,
+        drySources,
+        'export',
+        signal,
+        preparation.readers,
+      )
+      const buffers: Buffer[] = []
+      for await (const block of blocks(signal)) buffers.push(block)
+      execFileSync(
+        getFfmpegPath(),
+        ['-v', 'error', ...buildStreamingRenderArgs('wav', layout, 48000, outputPath)],
+        {
+          input: Buffer.concat(buffers),
+        },
+      )
+    })
     const output = execFileSync(
       getFfmpegPath(),
       ['-v', 'error', '-i', outputPath, '-f', 'f32le', '-c:a', 'pcm_f32le', 'pipe:1'],
       { maxBuffer: 4_000_000 },
     )
     expect(output.length).toBe(8 * 48000 * 2 * 4)
-    const plan = buildAudioRenderPlan(tracks, 'edited')
     const descriptors = await Promise.all(
       plan.tracks.map((track) =>
-        preview.prepare({ ...plan, tracks: [track] }, 'edited', sources, async (id) =>
-          paths.get(id)!,
-        ),
+        preview.prepare({ ...plan, tracks: [track] }, 'edited', sources, resolvePcm),
       ),
     )
     let maximumDifference = 0
@@ -125,7 +133,6 @@ it('exports the prepared mono and stereo mix with gain and volume exactly once',
     }
     expect(maximumDifference).toBeLessThanOrEqual(1 / 32768)
     await prepared.dispose()
-    expect(temporaryInputs.some(existsSync)).toBe(false)
   } finally {
     await prepared?.dispose()
     await preview.dispose()
@@ -137,6 +144,13 @@ it('rejects already-cancelled export preparation without opening sources', async
   const controller = new AbortController()
   controller.abort()
   await expect(
-    prepareAutoLevelExport(createEmptyProject(), new Map(), controller.signal),
+    prepareAutoLevelExport(
+      buildAudioRenderPlan([]),
+      [],
+      async () => {
+        throw new Error('Unreachable')
+      },
+      controller.signal,
+    ),
   ).rejects.toMatchObject({ name: 'AbortError' })
 })

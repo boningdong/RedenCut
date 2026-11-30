@@ -1,13 +1,14 @@
 import { appLogger } from '../../logging/AppLogger'
 import { createHash } from 'node:crypto'
 import type { AudioRenderPlan } from '../../../shared/audio/AudioRenderPlan'
-import type { AudioSource, AudioSourceId } from '../../../shared/ProjectTypes'
+import type { AudioSource } from '../../../shared/ProjectTypes'
 import type { PlaybackMode } from '../../../shared/PlayerTypes'
 import type {
   PreparedAudioProgress,
   PreparedTrackDescriptor,
 } from '../../../shared/PreparedAudioTypes'
 import { PreparedTrackService } from './PreparedTrackService'
+import type { RenderPcmResolver } from '../cache/FilePcmSource'
 
 /** Only immutable sample composition belongs in this key, never UI IDs or playback gain. */
 export function preparedAudioKey(plan: AudioRenderPlan, sources: AudioSource[]): string {
@@ -66,7 +67,7 @@ export class PreparedAudioPool {
     plan: AudioRenderPlan,
     mode: PlaybackMode,
     sources: AudioSource[],
-    resolveOriginal: (id: AudioSourceId) => Promise<string>,
+    resolvePcm: RenderPcmResolver,
   ) {
     if (this.closed) throw new Error('Prepared audio pool is closed')
     const key = preparedAudioKey(plan, sources)
@@ -85,7 +86,7 @@ export class PreparedAudioPool {
       this.entries.set(key, entry)
       const created = entry
       try {
-        created.result = service.prepare(plan, mode, sources, resolveOriginal, (progress) => {
+        created.result = service.prepare(plan, mode, sources, resolvePcm, (progress) => {
           created.progress = { ...progress }
         })
       } catch (error) {

@@ -2,7 +2,7 @@ import { EventEmitter } from 'events'
 import { mkdtemp, readFile, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { PassThrough } from 'stream'
+import { PassThrough, Writable } from 'stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExportJobId } from '../../shared/ipc.types'
 import {
@@ -40,10 +40,20 @@ import type { WorkspaceController } from '../project/WorkspaceController'
 const TOKEN = 'workspace-a' as WorkspaceToken
 const SOURCE_ID = '00000000-0000-4000-8000-000000000001' as AudioSourceId
 const roots: string[] = []
+let pcmPath: string
 
 class FakeChild extends EventEmitter implements ExportChild {
+  stdin = new Writable({ write: (_chunk, _encoding, done) => done() })
   stderr = new PassThrough()
   kill = vi.fn(() => true)
+
+  override emit(name: string, ...args: unknown[]) {
+    if (name === 'close' && args[0] === 0 && !this.stdin.writableFinished) {
+      this.stdin.once('finish', () => super.emit(name, ...args))
+      return true
+    }
+    return super.emit(name, ...args)
+  }
 }
 
 function project() {
@@ -140,7 +150,7 @@ function sender(id = 1) {
 function controllerStub() {
   let revision = 7
   const authoritative = project()
-  const resolveOriginal = vi.fn(async () => '/main-only/voice.wav')
+  const resolvePcm = vi.fn(async () => ({ path: pcmPath, channels: 2, frameCount: 0 }))
   return {
     workspace: { project: authoritative },
     setRevision(value: number) {
@@ -150,8 +160,8 @@ function controllerStub() {
       if (expected.workspaceToken !== TOKEN) throw new Error('Stale workspace token')
       if (expected.revision !== revision) throw new Error('Stale workspace revision')
     }),
-    captureOriginalResolver: vi.fn(() => resolveOriginal),
-    resolveOriginal,
+    captureRenderPcmResolver: vi.fn(() => resolvePcm),
+    resolvePcm,
   }
 }
 
@@ -165,9 +175,11 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
-beforeEach(() => {
+beforeEach(async () => {
   mocks.handlers.clear()
   mocks.showSaveDialog.mockReset()
+  pcmPath = join(await temporaryRoot(), 'voice.f32le')
+  await writeFile(pcmPath, '')
 })
 
 describe('render IPC', () => {
@@ -189,7 +201,7 @@ describe('render IPC', () => {
         value: false,
       },
     })
-    expect(controller.captureOriginalResolver).toHaveBeenCalledWith(request())
+    expect(controller.captureRenderPcmResolver).toHaveBeenCalledWith(request())
   })
 
   it('rejects a closing token and a stale session before dialog, resolver, or spawn side effects', async () => {
@@ -204,7 +216,7 @@ describe('render IPC', () => {
       mocks.handlers.get('render:start-export')!({ sender: sender() }, request()),
     ).resolves.toMatchObject({ ok: false })
     expect(mocks.showSaveDialog).not.toHaveBeenCalled()
-    expect(controller.captureOriginalResolver).not.toHaveBeenCalled()
+    expect(controller.captureRenderPcmResolver).not.toHaveBeenCalled()
     expect(spawn).not.toHaveBeenCalled()
 
     jobs.reopen(TOKEN)
@@ -213,7 +225,7 @@ describe('render IPC', () => {
       mocks.handlers.get('render:start-export')!({ sender: sender() }, request()),
     ).resolves.toMatchObject({ ok: false, error: { code: 'stale-session' } })
     expect(mocks.showSaveDialog).not.toHaveBeenCalled()
-    expect(controller.captureOriginalResolver).not.toHaveBeenCalled()
+    expect(controller.captureRenderPcmResolver).not.toHaveBeenCalled()
   })
 
   it('forwards progress only while its exact starting session remains current', async () => {
@@ -233,7 +245,7 @@ describe('render IPC', () => {
     )
     const ownedSender = sender()
     const exporting = mocks.handlers.get('render:start-export')!({ sender: ownedSender }, request())
-    await vi.waitFor(() => expect(controller.resolveOriginal).toHaveBeenCalled())
+    await vi.waitFor(() => expect(controller.resolvePcm).toHaveBeenCalled())
 
     child.stderr.write('time=00:00:03.00\r')
     await vi.waitFor(() => expect(ownedSender.send).toHaveBeenCalledTimes(1))
@@ -266,7 +278,7 @@ describe('render IPC', () => {
     registerRenderIpc(controller as unknown as WorkspaceController, jobs, vi.fn(), coordinator)
     const event = { sender: sender() }
     const exporting = mocks.handlers.get('render:start-export')!(event, request())
-    await vi.waitFor(() => expect(controller.resolveOriginal).toHaveBeenCalled())
+    await vi.waitFor(() => expect(controller.resolvePcm).toHaveBeenCalled())
     controller.setRevision(8)
 
     await expect(
@@ -304,7 +316,7 @@ describe('render IPC', () => {
     )
     const ownedSender = sender()
     const exporting = mocks.handlers.get('render:start-export')!({ sender: ownedSender }, request())
-    await vi.waitFor(() => expect(controller.resolveOriginal).toHaveBeenCalled())
+    await vi.waitFor(() => expect(controller.resolvePcm).toHaveBeenCalled())
 
     ownedSender.destroy()
     await vi.waitFor(() => expect(child.kill).toHaveBeenCalledTimes(1))
@@ -326,7 +338,7 @@ describe('render IPC', () => {
     mocks.showSaveDialog.mockResolvedValue({ canceled: false, filePath: join(root, 'episode.mp3') })
     registerRenderIpc(controller as unknown as WorkspaceController, jobs, vi.fn(), coordinator)
     const exporting = mocks.handlers.get('render:start-export')!({ sender: sender() }, request())
-    await vi.waitFor(() => expect(controller.resolveOriginal).toHaveBeenCalled())
+    await vi.waitFor(() => expect(controller.resolvePcm).toHaveBeenCalled())
 
     jobs.beginClosing(TOKEN)
     const settlement = jobs.cancelAndSettleToken(TOKEN)

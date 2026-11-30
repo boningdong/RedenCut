@@ -2,8 +2,8 @@ import { EventEmitter } from 'events'
 import { access, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { PassThrough } from 'stream'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PassThrough, Writable } from 'stream'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExportJobId } from '../../../shared/ipc.types'
 import {
   AudioSourceSchema,
@@ -19,6 +19,8 @@ vi.mock('../../runtime/AppRuntimeLocator', () => ({ getFfmpegPath: () => '/test-
 const TOKEN = 'workspace-a' as WorkspaceToken
 const SOURCE_ID = '00000000-0000-4000-8000-000000000001' as AudioSourceId
 const roots: string[] = []
+let pcmPath: string
+const resolveAudioPcm = async () => ({ path: pcmPath, channels: 2, frameCount: 0 })
 
 function project(): ProjectFile {
   const value = createEmptyProject('2026-01-01T00:00:00.000Z')
@@ -84,8 +86,17 @@ function deferred<T = void>() {
 }
 
 class FakeChild extends EventEmitter implements ExportChild {
+  stdin = new Writable({ write: (_chunk, _encoding, done) => done() })
   stderr = new PassThrough()
   kill = vi.fn(() => true)
+
+  override emit(name: string, ...args: unknown[]) {
+    if (name === 'close' && args[0] === 0 && !this.stdin.writableFinished) {
+      this.stdin.once('finish', () => super.emit(name, ...args))
+      return true
+    }
+    return super.emit(name, ...args)
+  }
 }
 
 async function temporaryRoot(): Promise<string> {
@@ -98,17 +109,22 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
+beforeEach(async () => {
+  pcmPath = join(await temporaryRoot(), 'voice.f32le')
+  await writeFile(pcmPath, '')
+})
+
 describe('ExportCoordinator', () => {
   it('settles a cancelled destination dialog without resolving sources or spawning FFmpeg', async () => {
     const spawn = vi.fn()
-    const resolveOriginal = vi.fn(async () => '/outside/voice.mp3')
+    const resolvePcm = vi.fn(resolveAudioPcm)
     const coordinator = new ExportCoordinator({ spawn, createId: () => 'unique-a' })
 
     const execution = coordinator.start({
       identity: identity(),
       project: project(),
       selectDestination: vi.fn(async () => null),
-      resolveOriginal,
+      resolvePcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -119,7 +135,7 @@ describe('ExportCoordinator', () => {
       revision: 7,
       value: false,
     })
-    expect(resolveOriginal).not.toHaveBeenCalled()
+    expect(resolvePcm).not.toHaveBeenCalled()
     expect(spawn).not.toHaveBeenCalled()
   })
 
@@ -142,7 +158,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -161,7 +177,7 @@ describe('ExportCoordinator', () => {
       identity: identity('export-a'),
       project: project(),
       selectDestination: () => firstDialog.promise,
-      resolveOriginal: vi.fn(),
+      resolvePcm: vi.fn(),
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -172,7 +188,7 @@ describe('ExportCoordinator', () => {
         identity: identity('export-b'),
         project: project(),
         selectDestination: secondDialog,
-        resolveOriginal: vi.fn(),
+        resolvePcm: vi.fn(),
         revalidate: vi.fn(),
         onProgress: vi.fn(),
       }),
@@ -204,7 +220,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: progress,
     })
@@ -251,7 +267,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: snapshot,
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: progress,
     })
@@ -284,7 +300,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -326,7 +342,7 @@ describe('ExportCoordinator', () => {
         identity: identity(),
         project: project(),
         selectDestination: async () => destination,
-        resolveOriginal: async () => '/outside/voice.mp3',
+        resolvePcm: resolveAudioPcm,
         revalidate: vi.fn(),
         onProgress: vi.fn(),
       })
@@ -375,7 +391,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -417,7 +433,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -453,7 +469,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -488,7 +504,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -531,7 +547,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -563,7 +579,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -605,7 +621,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -643,7 +659,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate,
       onProgress: vi.fn(),
     })
@@ -675,7 +691,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -710,7 +726,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -744,7 +760,7 @@ describe('ExportCoordinator', () => {
       identity: identity('export-a'),
       project: project(),
       selectDestination: async () => join(root, 'episode.mp3'),
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -757,7 +773,7 @@ describe('ExportCoordinator', () => {
         identity: identity('export-b'),
         project: project(),
         selectDestination: async () => null,
-        resolveOriginal: vi.fn(),
+        resolvePcm: vi.fn(),
         revalidate: vi.fn(),
         onProgress: vi.fn(),
       }),
@@ -769,7 +785,7 @@ describe('ExportCoordinator', () => {
       identity: identity('export-b'),
       project: project(),
       selectDestination: async () => null,
-      resolveOriginal: vi.fn(),
+      resolvePcm: vi.fn(),
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -785,7 +801,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: () => selected.promise,
-      resolveOriginal: vi.fn(),
+      resolvePcm: vi.fn(),
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -811,7 +827,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => destination,
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -837,7 +853,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => join(root, 'episode.mp3'),
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })
@@ -866,7 +882,7 @@ describe('ExportCoordinator', () => {
       identity: identity(),
       project: project(),
       selectDestination: async () => join(root, 'episode.mp3'),
-      resolveOriginal: async () => '/outside/voice.mp3',
+      resolvePcm: resolveAudioPcm,
       revalidate: vi.fn(),
       onProgress: vi.fn(),
     })

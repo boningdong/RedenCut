@@ -54,6 +54,13 @@ export class AudioSourceCacheStore {
 
   async resolvePcm(source: AudioSource): Promise<string> {
     const manifest = await this.requireValid(source)
+    return this.resolveValidatedPcm(source, manifest)
+  }
+
+  async resolveValidatedPcm(
+    source: AudioSource,
+    manifest: AudioSourceCacheManifest,
+  ): Promise<string> {
     this.assertArtifactScope(source.id, manifest.pcm.file)
     return this.resolver.resolve(manifest.pcm.file)
   }

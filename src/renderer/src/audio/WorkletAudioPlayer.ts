@@ -21,6 +21,7 @@ import {
 import { WorkerPreviewRefill, type PreparedPreview, type PreviewRefill } from './PreviewRefill'
 
 interface TrackQueue {
+  trackId: string
   node: AudioWorkletNode
   gain: GainNode
   generation: number
@@ -67,6 +68,9 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
   private rebuildToken = 0
   private queueGeneration = 0
   private prefillRequest = 0
+  private readonly traceQueues =
+    typeof sessionStorage !== 'undefined' &&
+    sessionStorage.getItem('redencut:trace-preview') === '1'
   private diagnostics: PlaybackDiagnostics = {
     underruns: 0,
     maximumQueuedFrames: 0,
@@ -96,7 +100,7 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
     if (this.destroyed) return
     const volumeOnlyChange =
       this.planMode === this.mode && hasSamePlaybackStructure(this.tracks, tracks)
-    if (this.context && !volumeOnlyChange) this.suspendForRebuild()
+    if (this.context && !volumeOnlyChange) this.suspendForRebuild('composition')
     this.planMode = this.mode
     this.tracks = tracks
     if (volumeOnlyChange) {
@@ -190,7 +194,7 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
 
   seekTo(outputTime: number): void {
     if (this.destroyed) return
-    this.suspendForRebuild()
+    this.suspendForRebuild('seek')
     this.currentTime = Math.max(0, Math.min(this.duration, outputTime))
     this.timeCallbacks.forEach((callback) => callback(this.currentTime))
     void this.rebuildQueues(this.currentTime).catch((error) => this.emitError(error))
@@ -370,6 +374,7 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
     node.connect(gain)
     gain.connect(context.destination)
     const queue: TrackQueue = {
+      trackId: plan.trackId,
       node,
       gain,
       generation: ++this.queueGeneration,
@@ -378,6 +383,11 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
       prefillWaiter: null,
     }
     this.queues.set(track.id, queue)
+    this.traceQueue(queue, 'activate', {
+      startFrame,
+      endFrame: this.renderPlan.durationFrames,
+      prepared: Boolean(prepared),
+    })
     node.port.onmessage = ({ data }) => this.onQueueMessage(queue, data)
     queue.attachment = this.refill.attach(
       { plan, startFrame, endFrame: this.renderPlan.durationFrames, generation: queue.generation },
@@ -398,7 +408,10 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
   }
 
   private onQueueMessage(queue: TrackQueue, data: Record<string, number | string>): void {
+    if (data.type === 'retired' && data.generation === queue.generation)
+      this.traceQueue(queue, 'retired', data)
     if (queue.controller.signal.aborted || data.generation !== queue.generation) return
+    if (data.type === 'started') this.traceQueue(queue, 'started', data)
     if (
       data.type === 'started' &&
       data.startId === this.playbackStartId &&
@@ -419,6 +432,7 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
         queue.prefillWaiter = null
       }
     } else if (report.type === 'metrics') {
+      this.traceQueue(queue, 'metrics', report)
       this.diagnostics.maximumReadFrames = Math.max(
         this.diagnostics.maximumReadFrames,
         report.maximumReadFrames,
@@ -449,27 +463,44 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
     )
   }
 
-  private suspendForRebuild(): void {
+  private suspendForRebuild(reason: string): void {
     this.rebuildToken++
     if (this.playing) this.updateTime()
-    this.retireQueues()
+    this.retireQueues(reason)
     this.positionAtStart = this.currentTime
     this.startedAt = null
     this.awaitingStart = false
     this.stopClock()
   }
 
-  private retireQueues(): void {
+  private retireQueues(reason = 'teardown'): void {
     for (const queue of this.queues.values()) {
       queue.gain.gain.value = 0
       queue.node.disconnect()
       queue.gain.disconnect()
+      this.traceQueue(queue, 'invalidate', { reason })
       this.cancelPrefill(queue)
       queue.controller.abort()
       queue.node.port.postMessage({ type: 'close-refill' })
       this.refill.retire(queue.generation)
     }
     this.queues.clear()
+  }
+
+  private traceQueue(queue: TrackQueue, type: string, payload: object): void {
+    if (!this.traceQueues) return
+    window.dispatchEvent(
+      new CustomEvent('redencut:preview-queue', {
+        detail: {
+          ...payload,
+          type,
+          generation: queue.generation,
+          trackId: queue.trackId,
+          observedAt: performance.now(),
+          outputClock: this.context?.getOutputTimestamp?.(),
+        },
+      }),
+    )
   }
 
   private startClock(): void {

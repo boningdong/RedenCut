@@ -55,7 +55,7 @@ export function registerPreparedAudioIpc(
       const plan = buildAudioRenderPlan(tracks, candidate.mode as 'timeline' | 'edited')
       const track = plan.tracks.find((track) => track.trackId === candidate.trackId)
       if (!track || plan.durationFrames <= 0) throw new PublicIpcError('invalid-request')
-      const resolveOriginal = controller.captureOriginalResolver(request)
+      const resolvePcm = controller.captureRenderPcmResolver(request)
       const sources = controller.workspace.project.audioSources
       const key = leaseKey(event.sender.id, request.workspaceToken, requestId)
       const poolKey = JSON.stringify([event.sender.id, request.workspaceToken])
@@ -114,7 +114,7 @@ export function registerPreparedAudioIpc(
             selectedPlan,
             candidate.mode as 'timeline' | 'edited',
             sources,
-            resolveOriginal,
+            resolvePcm,
           )
         } catch (error) {
           unregister()
@@ -182,7 +182,7 @@ export function registerPreparedAudioIpc(
       }
       lease.closeReadPort = close
       port1.once('close', release)
-      port1.on('message', async ({ data }) => {
+      const readMessage = async (data: { startFrame?: unknown; frameCount?: unknown } | null) => {
         if (closed) return
         if (
           reading ||
@@ -203,6 +203,9 @@ export function registerPreparedAudioIpc(
         } finally {
           reading = false
         }
+      }
+      port1.on('message', ({ data }) => {
+        void readMessage(data)
       })
       try {
         event.senderFrame!.postMessage(PREPARED_PCM_PORT, connectionId, [port2])

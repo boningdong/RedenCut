@@ -1,4 +1,40 @@
 import type { AudioContribution, AudioRenderPlan } from '@shared/audio/AudioRenderPlan'
+import { buildAudioRenderPlan } from '@shared/audio/AudioRenderPlanBuilder'
+import type { ProjectFile } from '@shared/ProjectTypes'
+import { formatToEncodeArgs } from '../Renderer'
+
+/** Reference for regression tests against the previous FFmpeg-based assembly. */
+export function buildRenderArgs(
+  project: ProjectFile,
+  sourcePaths: ReadonlyMap<string, string>,
+  outputPath: string,
+): string[] {
+  const plan = buildAudioRenderPlan(project.tracks, 'edited')
+  if (plan.durationFrames <= 0) throw new Error('No retained timeline to export')
+  const sourceIndexes = new Map<string, number>()
+  const inputs: string[] = []
+  for (const source of project.audioSources) {
+    const path = sourcePaths.get(source.id)
+    if (!path) throw new Error(`Missing resolved path for audio source: ${source.id}`)
+    sourceIndexes.set(source.id, sourceIndexes.size)
+    inputs.push('-i', path)
+  }
+  const graph = compileFfmpegPlan(
+    plan,
+    sourceIndexes,
+    new Map(project.audioSources.map((source) => [source.id, source.metadata.channels])),
+  )
+  return [
+    '-y',
+    ...inputs,
+    '-filter_complex',
+    graph,
+    '-map',
+    '[export]',
+    ...formatToEncodeArgs(project.export?.format ?? 'mp3'),
+    outputPath,
+  ]
+}
 
 /** Compile the shared sample-domain plan. Clip and track gain each apply once. */
 export function compileFfmpegPlan(

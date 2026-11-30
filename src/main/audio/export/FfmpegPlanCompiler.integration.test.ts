@@ -7,7 +7,6 @@ import type { AudioSourceId, Track } from '@shared/ProjectTypes'
 import type { AudioRenderPlan } from '@shared/audio/AudioRenderPlan'
 import { getFfmpegPath, getFfprobePath } from '../../runtime/AppRuntimeLocator'
 // Cross-backend integration test intentionally compares the actual playback executor.
-// eslint-disable-next-line no-restricted-imports
 import { renderTrackBlock } from '../../../shared/audio/TrackBlockRenderer'
 import type { AudioSampleProvider } from '@shared/PlayerTypes'
 import { buildAudioRenderPlan } from '@shared/audio/AudioRenderPlanBuilder'

@@ -13,7 +13,7 @@ export interface BoundedByteRange {
 const MAX_RANGE_BYTES = 32 * 1024 * 1024
 
 export function createCacheProtocolHandler(
-  getActiveProject: () => { root: string; project: ProjectFile },
+  getActiveProject: () => { root: string; project: ProjectFile; workspaceToken?: string },
   fetchFile: CacheResourceFetcher,
 ): (request: Request) => Promise<Response> {
   return async (request) => {
@@ -36,6 +36,8 @@ export function createCacheProtocolHandler(
     }
     try {
       const active = getActiveProject()
+      const workspaceToken = url.searchParams.get('workspaceToken')
+      if (workspaceToken && workspaceToken !== active.workspaceToken) return notFound()
       const source = active.project.audioSources.find((candidate) => candidate.id === parsedId.data)
       if (!source) return notFound()
       const store = new AudioSourceCacheStore(active.root)
@@ -54,6 +56,10 @@ export function createCacheProtocolHandler(
         return new Response('Unable to read cache resource', { status: 500 })
       }
       if (response.status === 416) return response
+      if (workspaceToken && workspaceToken !== getActiveProject().workspaceToken) {
+        await cancelResponseBody(response)
+        return notFound()
+      }
       const contentRange = response.headers
         .get('content-range')
         ?.match(/^bytes (\d+)-(\d+)\/(\d+)$/)

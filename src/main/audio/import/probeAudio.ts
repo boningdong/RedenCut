@@ -12,6 +12,7 @@ interface FFprobeStream {
   codec_name: string
   sample_rate: string
   channels: number
+  channel_layout?: string
   duration?: string
   bit_rate?: string
 }
@@ -44,6 +45,30 @@ export async function probeAudio(
   signal: AbortSignal = new AbortController().signal,
   dependencies: ProbeDependencies = DEFAULT_DEPENDENCIES,
 ): Promise<AudioMetadata> {
+  const { stream, format } = await probeAudioStream(filePath, signal, dependencies)
+  const durationSeconds = Number.parseFloat(stream.duration || format?.duration || '')
+  const bitRate = stream.bit_rate || format?.bit_rate
+  return {
+    durationSeconds: Number.isNaN(durationSeconds) ? 0 : durationSeconds,
+    sampleRate: Number.parseInt(stream.sample_rate, 10),
+    channels: stream.channels,
+    codec: stream.codec_name,
+    bitrateKbps: bitRate ? Math.round(Number.parseInt(bitRate, 10) / 1000) : 0,
+  }
+}
+
+export async function probeAudioChannelLayout(filePath: string, signal: AbortSignal) {
+  const { stream } = await probeAudioStream(filePath, signal, DEFAULT_DEPENDENCIES)
+  return stream.channel_layout && stream.channel_layout !== 'unknown'
+    ? stream.channel_layout
+    : undefined
+}
+
+async function probeAudioStream(
+  filePath: string,
+  signal: AbortSignal,
+  dependencies: ProbeDependencies,
+) {
   throwIfAborted(signal)
   let child: ProbeChild
   try {
@@ -113,15 +138,7 @@ export async function probeAudio(
   }
   const stream = output.streams.find((candidate) => candidate.codec_type === 'audio')
   if (!stream) throw new Error(`No audio stream found in "${filePath}"`)
-  const durationSeconds = Number.parseFloat(stream.duration || output.format?.duration || '')
-  const bitRate = stream.bit_rate || output.format?.bit_rate
-  return {
-    durationSeconds: Number.isNaN(durationSeconds) ? 0 : durationSeconds,
-    sampleRate: Number.parseInt(stream.sample_rate, 10),
-    channels: stream.channels,
-    codec: stream.codec_name,
-    bitrateKbps: bitRate ? Math.round(Number.parseInt(bitRate, 10) / 1000) : 0,
-  }
+  return { stream, format: output.format }
 }
 
 function throwIfAborted(signal: AbortSignal): void {

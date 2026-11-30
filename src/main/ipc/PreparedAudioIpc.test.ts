@@ -33,7 +33,7 @@ function setup() {
   const jobs = new SessionJobRegistry()
   const controller = {
     assertCurrent: vi.fn(),
-    captureOriginalResolver: vi.fn(() => vi.fn()),
+    captureRenderPcmResolver: vi.fn(() => vi.fn()),
     workspace: {
       project: {
         version: 4,

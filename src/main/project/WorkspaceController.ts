@@ -13,7 +13,12 @@ import { randomUUID } from 'crypto'
 import { realpath, stat } from 'fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import type { AudioSourceCacheDescriptor } from '../../shared/import.types'
-import { ProjectFileSchema, type AudioSourceId, type ProjectFile } from '../../shared/ProjectTypes'
+import {
+  ProjectFileSchema,
+  type AudioSource,
+  type AudioSourceId,
+  type ProjectFile,
+} from '../../shared/ProjectTypes'
 import type {
   ProjectDraft,
   ProjectMutationRequest,
@@ -22,8 +27,10 @@ import type {
   WorkspaceToken,
 } from '../../shared/session.types'
 import { AudioSourceCacheStore } from '../audio/cache/AudioSourceCacheStore'
+import type { RenderPcmResolver } from '../audio/cache/FilePcmSource'
 import { FfmpegAudioSourceCacheBuilder } from '../audio/import/FfmpegAudioSourceCacheBuilder'
 import { verifyAudioFingerprint } from '../audio/import/audioFingerprint'
+import { probeAudioChannelLayout } from '../audio/import/probeAudio'
 import type { SpeechArtifact } from '../../shared/speechArtifact.schema'
 import { SpeechArtifactStore } from '../speech/SpeechArtifactStore'
 import type { RenameSpeakerRequest } from '../../shared/speakerLabel.types'
@@ -75,6 +82,7 @@ export class WorkspaceController {
   private revision = 0
   private readonly retainedRetiredWorkspaces = new Set<ProjectWorkspace>()
   private readonly preparedAgainstWorkspace = new WeakMap<PreparedWorkspace, ProjectWorkspace>()
+  private readonly cacheRepairs = new Map<string, { mutex: AsyncMutex; users: number }>()
 
   constructor(
     private readonly cacheBuilder = new FfmpegAudioSourceCacheBuilder(),
@@ -102,6 +110,10 @@ export class WorkspaceController {
   get workspace(): ProjectWorkspace {
     if (!this.current) throw new Error('Project workspace has not been initialized')
     return this.current
+  }
+
+  get activeWorkspaceToken(): WorkspaceToken | undefined {
+    return this.workspaceToken ?? undefined
   }
 
   async describe(signal?: AbortSignal): Promise<RendererSession> {
@@ -408,6 +420,46 @@ export class WorkspaceController {
     }
   }
 
+  captureRenderPcmResolver(expected: SessionPrecondition): RenderPcmResolver {
+    this.assertCurrent(expected)
+    const workspace = this.workspace
+    const sources = new Map(workspace.project.audioSources.map((source) => [source.id, source]))
+    const store = new AudioSourceCacheStore(workspace.root)
+    const assertWorkspace = () => {
+      this.assertWorkspaceCurrent(expected)
+      if (this.workspace !== workspace) throw new Error('Stale audio cache workspace')
+    }
+    return async (id, signal) => {
+      assertWorkspace()
+      const source = sources.get(id)
+      const current = workspace.project.audioSources.find((item) => item.id === id)
+      if (!source || current?.fingerprint.sha256 !== source.fingerprint.sha256)
+        throw new Error('Render audio source is no longer available')
+      signal.throwIfAborted()
+      const original = await resolveOriginal(workspace, source)
+      await verifyAudioFingerprint(original, source.fingerprint, 'full', signal)
+      const manifest = await this.ensureSourceCache(
+        workspace,
+        store,
+        source,
+        original,
+        'full',
+        signal,
+      )
+      const path = await store.resolveValidatedPcm(source, manifest)
+      const channelLayout =
+        manifest.pcm.channels > 2 ? await probeAudioChannelLayout(original, signal) : undefined
+      signal.throwIfAborted()
+      assertWorkspace()
+      return {
+        path,
+        channels: manifest.pcm.channels,
+        frameCount: manifest.pcm.frameCount,
+        channelLayout,
+      }
+    }
+  }
+
   captureSpeechPcmResolver(expected: SessionPrecondition) {
     this.assertCurrent(expected)
     return this.captureBackgroundSpeechPcmResolver(expected)
@@ -655,12 +707,45 @@ export class WorkspaceController {
       const original = await resolveOriginal(workspace, source)
       await verifyAudioFingerprint(original, source.fingerprint, originalValidation)
       report('checking-cache')
-      let manifest = await store.validate(source)
-      if (!manifest) {
+      const manifest = await this.ensureSourceCache(
+        workspace,
+        store,
+        source,
+        original,
+        originalValidation,
+        new AbortController().signal,
+        report,
+      )
+      result.push(store.descriptor(manifest))
+    }
+    return result
+  }
+
+  private async ensureSourceCache(
+    workspace: ProjectWorkspace,
+    store: AudioSourceCacheStore,
+    source: AudioSource,
+    original: string,
+    originalValidation: 'full' | 'quick',
+    signal: AbortSignal,
+    report?: (stage: PreparationUpdate['stage'], fraction?: number) => void,
+  ) {
+    const key = JSON.stringify([await realpath(workspace.root), source.id])
+    let repair = this.cacheRepairs.get(key)
+    if (!repair) {
+      repair = { mutex: new AsyncMutex(), users: 0 }
+      this.cacheRepairs.set(key, repair)
+    }
+    repair.users++
+    try {
+      return await repair.mutex.runExclusive(async () => {
+        signal.throwIfAborted()
+        const manifest = await store.validate(source)
+        if (manifest) return manifest
         if (originalValidation === 'quick')
-          await verifyAudioFingerprint(original, source.fingerprint, 'full')
-        report('building-cache', 0)
-        manifest = await this.cacheBuilder.build(
+          await verifyAudioFingerprint(original, source.fingerprint, 'full', signal)
+        report?.('building-cache', 0)
+        const rebuilt = await this.cacheBuilder.build(
           {
             projectRoot: workspace.root,
             stagingRoot: join(workspace.root, '.staging', `cache-rebuild-${randomUUID()}`),
@@ -670,15 +755,16 @@ export class WorkspaceController {
             metadata: source.metadata,
             processingSampleRate: 48_000,
           },
-          new AbortController().signal,
-          (fraction) => report('building-cache', fraction),
+          signal,
+          (fraction) => report?.('building-cache', fraction),
         )
-        report('verifying-audio')
-        await verifyAudioFingerprint(original, source.fingerprint, 'full')
-      }
-      result.push(store.descriptor(manifest))
+        report?.('verifying-audio')
+        await verifyAudioFingerprint(original, source.fingerprint, 'full', signal)
+        return rebuilt
+      }, signal)
+    } finally {
+      if (--repair.users === 0) this.cacheRepairs.delete(key)
     }
-    return result
   }
 }
 

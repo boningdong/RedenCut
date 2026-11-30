@@ -4,11 +4,12 @@ import { RedactionContextMenu } from './RedactionContextMenu'
 import type { Clip, ClipRedaction } from '@shared/ProjectTypes'
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { useTranslation } from '../../i18n/useTranslation'
+import { redactionSecondsForPixels } from './RedactionGeometry'
 
 interface Props {
   clip: Clip
   redaction: ClipRedaction
-  pxPerSec: number
+  pxPerSec?: number
   onFocusTimeline(): void
   onEditingDrag?(): void
 }
@@ -168,6 +169,7 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
         e.stopPropagation()
         const { edge, original, x, moved } = drag.current
         const deltaX = e.clientX - x
+        const deltaTime = redactionSecondsForPixels(e.currentTarget, deltaX, pxPerSec)
         if (!moved) {
           if (edge === 'move' ? Math.abs(deltaX) < 3 : deltaX === 0) return
           drag.current.moved = true
@@ -178,7 +180,7 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
           const visibleEnd = Math.min(clip.sourceEnd, original.sourceEnd)
           const delta = Math.max(
             clip.sourceStart - visibleStart,
-            Math.min(clip.sourceEnd - visibleEnd, deltaX / pxPerSec),
+            Math.min(clip.sourceEnd - visibleEnd, deltaTime),
           )
           drag.current.value = {
             ...original,
@@ -192,7 +194,7 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
           edge === 'sourceStart'
             ? Math.max(clip.sourceStart, original.sourceStart)
             : Math.min(clip.sourceEnd, original.sourceEnd)
-        const seconds = visibleEdge + deltaX / pxPerSec
+        const seconds = visibleEdge + deltaTime
         const bounded =
           edge === 'sourceStart'
             ? Math.max(

@@ -23,6 +23,9 @@ class RedenCutPlayerProcessor extends AudioWorkletProcessor {
     this.queue = []
     this.queuedFrames = 0
     this.acceptedFrames = 0
+    this.maximumQueuedFrames = 0
+    this.underruns = 0
+    this.overflows = 0
     this.generation = 0
     this.playing = false
     this.started = false
@@ -40,6 +43,14 @@ class RedenCutPlayerProcessor extends AudioWorkletProcessor {
         this.refillPort.onmessage = ({ data: message }) => this.receiveRefill(message)
       } else if (data.type === 'close-refill') {
         this.playing = false
+        this.port.postMessage({
+          type: 'retired',
+          generation: this.generation,
+          acceptedFrames: this.acceptedFrames,
+          maximumQueuedFrames: this.maximumQueuedFrames,
+          underruns: this.underruns,
+          overflows: this.overflows,
+        })
         this.queue = []
         this.queuedFrames = 0
         this.ended = true
@@ -54,11 +65,13 @@ class RedenCutPlayerProcessor extends AudioWorkletProcessor {
         if (data.generation !== this.generation) return
         const frames = data.channels[0]?.length ?? 0
         if (this.queuedFrames + frames > this.maxFrames) {
+          this.overflows++
           this.refillPort.postMessage({ type: 'overflow', generation: this.generation })
           return
         }
         this.queue.push({ channels: data.channels, gain: data.gain, offset: 0 })
         this.queuedFrames += frames
+        this.maximumQueuedFrames = Math.max(this.maximumQueuedFrames, this.queuedFrames)
         this.acceptedFrames += frames
         if (data.final) this.ended = true
         this.requestOutstanding = false
@@ -114,9 +127,13 @@ class RedenCutPlayerProcessor extends AudioWorkletProcessor {
       }
       if (filled > 0 && !this.started) {
         this.started = true
-        this.port.postMessage({ type: 'started', generation: this.generation, startId: this.startId })
+        this.port.postMessage({
+          type: 'started', generation: this.generation, startId: this.startId,
+          ...(typeof currentFrame === 'number' ? { contextFrame: currentFrame } : {}),
+        })
       }
       if (filled < blockSize && !this.ended) {
+        this.underruns++
         this.refillPort.postMessage({ type: 'underrun', generation: this.generation })
       }
     }
