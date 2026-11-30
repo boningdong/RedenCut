@@ -1122,6 +1122,95 @@ describe('canonical transcript editability', () => {
     expect(useTimelineStore.getState().tracks[0].clips.every((c) => !c.muted)).toBe(true)
     expect(screen.getByRole('status').textContent).toContain('changed')
   })
+  it('discloses uncertain attribution for timed speech in Continuous text and still seeks', () => {
+    const transcript = useTranscriptStore.getState()
+    const [analysis] = transcript.analyses
+    transcript.loadAnalyses([
+      {
+        ...analysis,
+        speakerAttribution: {
+          ...analysis.speakerAttribution!,
+          attributions: [{ acousticEditUnitId: 'acoustic', ambiguous: true }],
+        },
+      } as never,
+    ])
+    transcript.setDisplayMode('continuous')
+    const seekTo = vi.fn()
+    setAudioPlayerInstance({ seekTo } as never)
+    try {
+      render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
+      const word = screen.getByText('觉')
+      window.getSelection()?.removeAllRanges()
+      fireEvent.pointerOver(word)
+      expect(word.title).toBe('Speaker uncertain · same-track separation unavailable')
+      fireEvent.click(word)
+      expect(seekTo).toHaveBeenCalledWith(0.5)
+    } finally {
+      setAudioPlayerInstance(null)
+    }
+  })
+
+  it.each(['continuous', 'speakers'] as const)(
+    'clears pending redaction highlighting on retained text when a split replaces its clip in %s',
+    (mode) => {
+      const transcript = useTranscriptStore.getState()
+      const [analysis] = transcript.analyses
+      transcript.loadAnalyses([
+        {
+          ...analysis,
+          transcript: {
+            ...analysis.transcript,
+            units: [
+              analysis.transcript.units[0],
+              { id: 'second' as TranscriptUnitId, text: '好', kind: 'speech' },
+            ],
+          },
+          alignment: {
+            ...analysis.alignment,
+            acousticEditUnits: [
+              {
+                ...analysis.alignment.acousticEditUnits[0],
+                transcriptUnitIds: ['speech', 'second'] as TranscriptUnitId[],
+              },
+            ],
+          },
+        },
+      ])
+      transcript.setDisplayMode(mode)
+      useTimelineStore.getState().setSelectedClipId('clip')
+      render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
+      const word = screen.getByText('觉')
+      const expandedWord = screen.getByText('好')
+      const selection = window.getSelection()!
+      selection.removeAllRanges()
+      const range = document.createRange()
+      range.selectNodeContents(word)
+      selection.addRange(range)
+      fireEvent.keyDown(screen.getByTestId('canonical-transcript'), {
+        key: 'Delete',
+        code: 'Delete',
+      })
+      const confirm = screen.getByRole('button', { name: 'Confirm redaction' })
+      expect(word.style.background).toBe('var(--color-warning-muted)')
+      expect(expandedWord.style.background).toBe('var(--color-warning-muted)')
+
+      selection.removeAllRanges()
+      act(() => useTimelineStore.getState().splitAt(1.5))
+      const { clips } = useTimelineStore.getState().tracks[0]
+      expect(clips).toHaveLength(2)
+      expect(clips.every((clip) => clip.id !== 'clip')).toBe(true)
+      expect(screen.getByText('觉')).toBe(word)
+      expect(screen.getByText('好')).toBe(expandedWord)
+      expect(word.style.background).toBe('')
+      expect(expandedWord.style.background).toBe('')
+
+      fireEvent.click(confirm)
+      expect(screen.getByRole('status').textContent).toContain('changed')
+      expect(
+        useTimelineStore.getState().tracks[0].clips.every((clip) => !clip.redactions?.length),
+      ).toBe(true)
+    },
+  )
   it('keeps native text selection while publishing a highlight to its waveform track', () => {
     vi.stubGlobal(
       'ResizeObserver',

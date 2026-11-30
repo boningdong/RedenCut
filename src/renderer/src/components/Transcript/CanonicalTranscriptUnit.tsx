@@ -12,6 +12,7 @@ export function transcriptWordHint(u: TranscriptOccurrence, t: Translate): strin
   if (u.unit.kind === 'punctuation') return t('transcript.punctuationHint')
   if (!hasValidatedTiming(u.analysis)) return t('transcript.unverifiedHint')
   if (u.outputStart === null) return t('transcript.unalignedHint')
+  if (u.ambiguous) return t('transcript.uncertainHint')
   return t(
     u.partial
       ? 'transcript.partialUnitHint'

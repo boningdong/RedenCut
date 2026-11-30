@@ -284,7 +284,7 @@ export function CanonicalTranscriptPanel({
               : undefined
           }
           inlineBookmarks={inlineBookmarks}
-          isHighlighted={isHighlighted}
+          isHighlighted={pending ? isHighlighted : undefined}
         />
       )
     }

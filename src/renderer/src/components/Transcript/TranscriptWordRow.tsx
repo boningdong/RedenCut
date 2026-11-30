@@ -13,7 +13,7 @@ interface Props {
   bind: BindTranscriptWord
   color?: string
   inlineBookmarks: ReadonlyMap<string, PositionedBookmark[]>
-  isHighlighted: (unit: TranscriptOccurrence) => boolean
+  isHighlighted?: (unit: TranscriptOccurrence) => boolean
 }
 
 /** Compare text and its decorations; current timing belongs to the document controller. */
@@ -28,22 +28,27 @@ export const TranscriptWordRow = memo(
           unit={unit}
           bind={bind}
           color={color}
-          highlighted={isHighlighted(unit)}
+          highlighted={isHighlighted?.(unit) ?? false}
         />
       </Fragment>
     ))
   },
-  (a, b) =>
-    a.bind === b.bind &&
-    a.color === b.color &&
-    a.units.length === b.units.length &&
-    a.units.every((unit, index) => {
-      const next = b.units[index]
-      return (
-        sameTranscriptWord(unit, next) &&
-        a.inlineBookmarks.get(transcriptWordKey(unit)) ===
-          b.inlineBookmarks.get(transcriptWordKey(next)) &&
-        (a.isHighlighted === b.isHighlighted || a.isHighlighted(unit) === b.isHighlighted(next))
-      )
-    }),
+  (a, b) => {
+    const compareHighlight = a.isHighlighted || b.isHighlighted
+    return (
+      a.bind === b.bind &&
+      a.color === b.color &&
+      a.units.length === b.units.length &&
+      a.units.every((unit, index) => {
+        const next = b.units[index]
+        return (
+          sameTranscriptWord(unit, next) &&
+          a.inlineBookmarks.get(transcriptWordKey(unit)) ===
+            b.inlineBookmarks.get(transcriptWordKey(next)) &&
+          (!compareHighlight ||
+            (a.isHighlighted?.(unit) ?? false) === (b.isHighlighted?.(next) ?? false))
+        )
+      })
+    )
+  },
 )
