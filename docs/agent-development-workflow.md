@@ -38,7 +38,8 @@ The implementer and reviewer wait for the requirements handoff in their separate
 
 ### Confirm requirements with the user
 
-For tasks with a planner, the planner discusses requirements with the user over as many rounds as needed and updates `product-spec.md` as decisions are made.
+For tasks with a planner, start `product-spec.md` from the [product spec template](templates/product-spec.md).
+The planner discusses requirements with the user over as many rounds as needed and updates the spec as decisions are made.
 The planner and user can revise the spec and UI mocks together throughout those rounds.
 When ready for sign-off, the planner presents the current spec and any UI mocks or other visual references together.
 The user explicitly approves them as one package and confirms implementation can proceed.
