@@ -11,16 +11,32 @@ import { useTimelineStore } from '../../stores/TimelineStore'
 import { useTranslation } from '../../i18n/useTranslation'
 import { CrossfadePopover } from './CrossfadePopover'
 
-const resolutionCache = new WeakMap<Track[], ReturnType<typeof resolveRedactionTransitions>>()
-let latestResolution:
-  { tracks: Track[]; result: ReturnType<typeof resolveRedactionTransitions> } | undefined
+type Resolution = ReturnType<typeof resolveRedactionTransitions>[number]
+type ResolutionIndex = Map<string, Map<string, Resolution>>
+
+const resolutionCache = new WeakMap<Track[], ResolutionIndex>()
+let latestResolution: { tracks: Track[]; result: ResolutionIndex } | undefined
+
+function indexTransitions(tracks: Track[]): ResolutionIndex {
+  const result: ResolutionIndex = new Map()
+  for (const resolution of resolveRedactionTransitions(tracks)) {
+    const { clipId, redactionIds } = resolution.owner
+    let clipResolutions = result.get(clipId)
+    if (!clipResolutions) result.set(clipId, (clipResolutions = new Map()))
+    for (const id of redactionIds) {
+      if (!clipResolutions.has(id)) clipResolutions.set(id, resolution)
+    }
+  }
+  return result
+}
+
 function transitionsFor(tracks: Track[]) {
   let result = resolutionCache.get(tracks)
   if (!result) {
     result =
       latestResolution && hasSamePlaybackStructure(latestResolution.tracks, tracks)
         ? latestResolution.result
-        : resolveRedactionTransitions(tracks)
+        : indexTransitions(tracks)
     resolutionCache.set(tracks, result)
   }
   latestResolution = { tracks, result }
@@ -45,9 +61,20 @@ export function RedactionCrossfadeOverlay({
   onEditingDrag?(): void
 }) {
   const { t } = useTranslation()
-  const tracks = useTimelineStore((s) => s.tracks)
-  const selection = useTimelineStore((s) => s.timelineSelection)
+  const committedResolution = useTimelineStore((s) =>
+    transitionsFor(s.tracks).get(clip.id)?.get(redaction.id),
+  )
+  const groupEditing = useTimelineStore((s) => {
+    const selection = s.timelineSelection
+    return Boolean(
+      selection?.kind === 'redaction' &&
+      selection.editingCrossfade &&
+      selection.clipId === clip.id &&
+      committedResolution?.owner.redactionIds.includes(selection.redactionId),
+    )
+  })
   const [draft, setDraft] = useState<CrossfadeSettings | null>(null)
+  const draftTracks = useTimelineStore((s) => (draft ? s.tracks : null))
   const gesture = useRef<{
     x: number
     moved: boolean
@@ -57,36 +84,27 @@ export function RedactionCrossfadeOverlay({
     clip: Clip
   } | null>(null)
   const settings = draft ?? redaction.crossfade ?? { ...DEFAULT_CROSSFADE_SETTINGS, enabled: false }
-  const resolutions = useMemo(
-    () =>
-      transitionsFor(
-        draft
-          ? tracks.map((track) => ({
-              ...track,
-              clips: track.clips.map((c) =>
-                c.id === clip.id
-                  ? {
-                      ...c,
-                      redactions: c.redactions?.map((r) =>
-                        r.id === redaction.id ? { ...r, crossfade: draft } : r,
-                      ),
-                    }
-                  : c,
-              ),
-            }))
-          : tracks,
-      ),
-    [tracks, draft, clip.id, redaction.id],
-  )
-  const resolution = resolutions.find(
-    (r) => r.owner.clipId === clip.id && r.owner.redactionIds.includes(redaction.id),
-  )
+  const resolution = useMemo(() => {
+    if (!draft || !draftTracks) return committedResolution
+    return indexTransitions(
+      draftTracks.map((track) => ({
+        ...track,
+        clips: track.clips.map((c) =>
+          c.id === clip.id
+            ? {
+                ...c,
+                redactions: c.redactions?.map((r) =>
+                  r.id === redaction.id ? { ...r, crossfade: draft } : r,
+                ),
+              }
+            : c,
+        ),
+      })),
+    )
+      .get(clip.id)
+      ?.get(redaction.id)
+  }, [committedResolution, draftTracks, draft, clip.id, redaction.id])
   const transition = resolution?.status === 'active' ? resolution.transition : null
-  const groupEditing =
-    selection?.kind === 'redaction' &&
-    selection.editingCrossfade &&
-    selection.clipId === clip.id &&
-    resolution?.owner.redactionIds.includes(selection.redactionId)
   const showWings =
     transition && (editing || (!groupEditing && resolution?.owner.redactionIds[0] === redaction.id))
   const start = Math.max(clip.sourceStart, redaction.sourceStart)

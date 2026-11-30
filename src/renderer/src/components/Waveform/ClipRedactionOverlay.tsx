@@ -13,7 +13,37 @@ interface Props {
   onEditingDrag?(): void
 }
 
-export function ClipRedactionOverlay({
+const overlapIndexes = new WeakMap<
+  NonNullable<Clip['redactions']>,
+  { start: number; end: number; groups: Map<string, ClipRedaction[]> }
+>()
+
+function redactionOverlaps(clip: Clip, redaction: ClipRedaction): ClipRedaction[] {
+  const { redactions, sourceStart, sourceEnd } = clip
+  if (!redactions?.length) return [redaction]
+  let index = overlapIndexes.get(redactions)
+  if (!index || index.start !== sourceStart || index.end !== sourceEnd) {
+    const groups = new Map<string, ClipRedaction[]>()
+    let group: ClipRedaction[] = []
+    let groupEnd = -Infinity
+    for (const item of [...redactions].sort((a, b) => a.sourceStart - b.sourceStart)) {
+      if (item.sourceEnd <= sourceStart || item.sourceStart >= sourceEnd) continue
+      if (item.sourceStart >= groupEnd) {
+        group = []
+        groupEnd = item.sourceEnd
+      } else {
+        groupEnd = Math.max(groupEnd, item.sourceEnd)
+      }
+      group.push(item)
+      groups.set(item.id, group)
+    }
+    index = { start: sourceStart, end: sourceEnd, groups }
+    overlapIndexes.set(redactions, index)
+  }
+  return index.groups.get(redaction.id) ?? [redaction]
+}
+
+export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
   clip,
   redaction,
   pxPerSec,
@@ -21,15 +51,19 @@ export function ClipRedactionOverlay({
   onEditingDrag,
 }: Props) {
   const { t } = useTranslation()
-  const selection = useTimelineStore((s) => s.timelineSelection)
-  const selected =
-    selection?.kind === 'redaction' &&
-    selection.clipId === clip.id &&
-    selection.redactionId === redaction.id
+  const selection = useTimelineStore((s) => {
+    const current = s.timelineSelection
+    return current?.kind === 'redaction' &&
+      current.clipId === clip.id &&
+      current.redactionId === redaction.id
+      ? current
+      : null
+  })
+  const selected = selection !== null
   const anchor = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
-  const editing = selected && selection?.kind === 'redaction' && !!selection.editingCrossfade
+  const editing = !!selection?.editingCrossfade
   const closeEditor = useCallback(() => {
     useTimelineStore.getState().setCrossfadeEditing(clip.id, redaction.id, false)
     if (body.current?.isConnected) body.current.focus({ preventScroll: true })
@@ -77,17 +111,7 @@ export function ClipRedactionOverlay({
   const range = preview ?? redaction
   const start = Math.max(clip.sourceStart, range.sourceStart)
   const end = Math.min(clip.sourceEnd, range.sourceEnd)
-  // Stable connected groups keep nested overlays reachable (A covers B and C).
-  const groups: ClipRedaction[][] = []
-  for (const item of [...(clip.redactions ?? [])].sort((a, b) => a.sourceStart - b.sourceStart)) {
-    if (item.sourceEnd <= clip.sourceStart || item.sourceStart >= clip.sourceEnd) continue
-    const group = groups[groups.length - 1]
-    if (group && item.sourceStart < Math.max(...group.map((r) => r.sourceEnd))) group.push(item)
-    else groups.push([item])
-  }
-  const overlapping = groups.find((group) => group.some((item) => item.id === redaction.id)) ?? [
-    redaction,
-  ]
+  const overlapping = redactionOverlaps(clip, redaction)
   if (end <= start) return null
   const select = () => {
     onFocusTimeline()
@@ -362,4 +386,4 @@ export function ClipRedactionOverlay({
       )}
     </div>
   )
-}
+})

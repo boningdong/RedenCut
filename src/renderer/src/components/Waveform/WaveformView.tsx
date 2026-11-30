@@ -42,7 +42,7 @@ import { useTranslation } from '../../i18n/useTranslation'
 import { splitAtPlayhead, muteSelection, deleteSelection } from '../../actions/timelineActions'
 import { Icon } from '../ui/Icon'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import type { AudioSourceId } from '@shared/ProjectTypes'
+import type { AudioSourceId, Clip } from '@shared/ProjectTypes'
 import { getAudioPlayerInstance } from '@shared/PlayerTypes'
 import { useEditorStore } from '../../stores/editor.store'
 import { useTimelineStore } from '../../stores/TimelineStore'
@@ -78,6 +78,54 @@ const HEADER_WIDTH = 190 // px — header column width
 const RULER_HEIGHT = 28 // px — ruler row height
 const LANE_HEIGHT = 92 // px — ordinary clip lane height
 const MIX_LANE_HEIGHT = 108 // linked master has room for source presentation
+
+function TimelinePlayhead({ pxPerSec }: { pxPerSec: number }) {
+  const currentTime = usePlaybackStore((state) => state.currentTime)
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: 0,
+        bottom: 0,
+        left: currentTime * pxPerSec,
+        width: 1,
+        backgroundColor: 'var(--color-playhead)',
+        pointerEvents: 'none',
+        zIndex: 30,
+      }}
+    />
+  )
+}
+
+function TimelineSplitButton({
+  clip,
+  label,
+  title,
+  onClick,
+}: {
+  clip?: Clip
+  label: string
+  title: string
+  onClick: () => void
+}) {
+  const insideClip = usePlaybackStore(({ currentTime }) =>
+    Boolean(
+      clip &&
+      currentTime > clip.outputStart &&
+      currentTime < clip.outputStart + clip.sourceEnd - clip.sourceStart,
+    ),
+  )
+  return (
+    <button
+      aria-label={label}
+      title={title}
+      disabled={!insideClip || !getAudioPlayerInstance()}
+      onClick={onClick}
+    >
+      <Icon name="split" />
+    </button>
+  )
+}
 
 export function WaveformView({
   workspaceControls,
@@ -165,8 +213,6 @@ export function WaveformView({
   const timelineSelection = useTimelineStore((s) => s.timelineSelection)
   const setSelectedTrackId = useTimelineStore((s) => s.setSelectedTrackId)
 
-  const currentTime = usePlaybackStore((s) => s.currentTime)
-
   // Duration = furthest output end across all clips on all tracks.
   // Falls back to the source duration when there are no clips.
   // This ensures the ruler and seek mapping always cover the full timeline,
@@ -227,13 +273,6 @@ export function WaveformView({
   const selectedClip = tracks
     .flatMap((track) => track.clips)
     .find((clip) => clip.id === selectedClipId)
-  const canSplit = Boolean(
-    getAudioPlayerInstance() &&
-    selectedClipIds.length === 1 &&
-    selectedClip &&
-    currentTime > selectedClip.outputStart &&
-    currentTime < selectedClip.outputStart + selectedClip.sourceEnd - selectedClip.sourceStart,
-  )
 
   const [rulerHoverX, setRulerHoverX] = useState<number | null>(null)
   const [altPressed, setAltPressed] = useState(false)
@@ -375,7 +414,6 @@ export function WaveformView({
   }, [isInteracting, stopFollowing, zoomBy])
 
   // ── Shared playhead position ──────────────────────────────────────────────
-  const playheadLeft = currentTime * pxPerSec
 
   // ── Seek on lane/ruler click ───────────────────────────────────────────────
   const handleLaneClick = useCallback(
@@ -448,14 +486,12 @@ export function WaveformView({
         <span className="feature-title">{t('waveform.audio')}</span>
         <span className="panel-count">{t('common.trackCount', { count: tracks.length })}</span>
         <span className="transport-separator" />
-        <button
-          aria-label={t('waveform.split')}
+        <TimelineSplitButton
+          label={t('waveform.split')}
           title={hasTranscriptSelection ? transcriptEditHint : t('waveform.splitHint')}
-          disabled={hasTranscriptSelection || !canSplit}
+          clip={selectedClipIds.length === 1 && !hasTranscriptSelection ? selectedClip : undefined}
           onClick={splitAtPlayhead}
-        >
-          <Icon name="split" />
-        </button>
+        />
         <button
           aria-label={t(selectedClipId ? 'waveform.mute' : 'waveform.redact')}
           title={
@@ -964,18 +1000,7 @@ export function WaveformView({
               )}
 
               {/* Global playhead — inside scrollable content so it scrolls with clips */}
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  bottom: 0,
-                  left: playheadLeft,
-                  width: 1,
-                  backgroundColor: 'var(--color-playhead)',
-                  pointerEvents: 'none',
-                  zIndex: 30,
-                }}
-              />
+              <TimelinePlayhead pxPerSec={pxPerSec} />
             </div>
           </div>
         </div>
