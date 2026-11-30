@@ -117,7 +117,9 @@ export function ExportModal({ session, draft, trigger, onClose }: ExportModalPro
   }, [draft, format, session.revision, session.workspaceToken])
 
   const close = useCallback(() => {
-    dialog.current?.close()
+    const element = dialog.current
+    if (!element) return
+    element.close()
     if (trigger?.isConnected) trigger.focus()
     onClose()
   }, [trigger, onClose])
