@@ -12,6 +12,8 @@ import { WORKLET_CODE, sendPcmChunk } from './AudioPlayerWorklet'
 import { buildAudioRenderPlan } from '@shared/audio/AudioRenderPlanBuilder'
 import type { TrackRenderPlan } from '@shared/audio/AudioRenderPlan'
 import { renderTrackBlock } from './TrackBlockRenderer'
+import { ContinuousPcmSampleProvider } from './samples/ContinuousPcmSampleProvider'
+import { PcmPageCache } from './samples/PcmPageCache'
 
 const SAMPLE_RATE = 48_000
 const TARGET_FRAMES = SAMPLE_RATE * 2
@@ -55,6 +57,7 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
   private destroyed = false
   private destruction: Promise<void> | null = null
   private providers = new Map<AudioSourceId, AudioSampleProvider>()
+  private readonly pages = new PcmPageCache()
   private tracks: Track[] = []
   private mode: PlaybackMode = 'timeline'
   private planMode: PlaybackMode = 'timeline'
@@ -87,11 +90,17 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
     if (this.destroyed) throw createAbortError()
     if (id !== samples.audioSourceId) throw new Error('Audio source provider identity mismatch')
     if (samples.sampleRate !== SAMPLE_RATE) throw new Error('Audio source cache must use 48000 Hz')
-    this.providers.set(id, samples)
+    if (this.providers.has(id)) this.pages.clear()
+    this.providers.set(
+      id,
+      samples instanceof ContinuousPcmSampleProvider
+        ? new ContinuousPcmSampleProvider(samples.descriptor, this.pages)
+        : samples,
+    )
   }
 
   removeAudioSource(id: AudioSourceId): void {
-    this.providers.delete(id)
+    if (this.providers.delete(id)) this.pages.clear()
   }
 
   setTracks(tracks: Track[]): void {
@@ -259,6 +268,7 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
     }
     this.queues.clear()
     this.providers.clear()
+    this.pages.clear()
     const context = this.context
     const initialization = this.contextInitialization
     this.context = null
