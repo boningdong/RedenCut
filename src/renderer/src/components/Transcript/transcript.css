@@ -142,11 +142,15 @@
 }
 .transcript-unit[data-current='true'] {
   color: var(--color-text-primary);
+  text-decoration: underline;
   background: color-mix(
     in srgb,
     var(--track-color, var(--color-accent)) 22%,
     transparent
   ) !important;
+}
+.transcript-unit[data-current='true'][data-has-speaker-color='true'] {
+  border-bottom: 2px solid var(--track-color);
 }
 .transcript-overlap {
   border: 1px solid color-mix(in srgb, var(--color-accent) 25%, var(--color-border));

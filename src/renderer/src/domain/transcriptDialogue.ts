@@ -27,7 +27,9 @@ export function dialogueScopes(
   tracks?: TrackContent[],
 ): Map<string, string> {
   const scopes = new Map<string, string>()
-  const records = [...new Map(units.map((unit) => [unit.scopeId, unit])).values()]
+  const byScope = new Map<string, TranscriptOccurrence>()
+  for (const unit of units) byScope.set(unit.scopeId, unit)
+  const records = [...byScope.values()]
   for (const unit of records) scopes.set(unit.scopeId, unit.scopeId)
   const groups = new Map<string, typeof records>()
   for (const unit of records) {
@@ -86,6 +88,7 @@ export function buildDialogueBlocks(
   }
   // Coarse acoustic context can bridge disjoint overlaps. Keep the true intervals, including gaps.
   for (const unit of units) {
+    if (regions.length < 2) break
     if (unit.muted || unit.outputStart === null || unit.outputEnd === null) continue
     const hits = regions
       .map((r, i) => (unit.outputStart! < r.end && unit.outputEnd! > r.start ? i : -1))
@@ -138,6 +141,7 @@ export function buildDialogueBlocks(
     }
   })
   for (const unit of units) {
+    if (!contextRegion.size) break
     if (unit.muted || unit.outputStart !== null || unit.unit.kind !== 'punctuation') continue
     const anchor = units.find(
       (candidate) =>
@@ -167,14 +171,15 @@ export function buildDialogueBlocks(
         previousByScope.delete(lastAudibleScope)
       lastAudibleScope = scope
     }
-    const hit = unit.muted
-      ? -1
-      : (contextRegion.get(unit.id) ??
-        regions.findIndex((r) =>
-          unit.outputStart !== null && unit.outputEnd !== null
-            ? unit.outputStart < r.end && unit.outputEnd > r.start
-            : unit.orderTime >= r.start && unit.orderTime < r.end,
-        ))
+    const hit =
+      unit.muted || !regions.length
+        ? -1
+        : (contextRegion.get(unit.id) ??
+          regions.findIndex((r) =>
+            unit.outputStart !== null && unit.outputEnd !== null
+              ? unit.outputStart < r.end && unit.outputEnd > r.start
+              : unit.orderTime >= r.start && unit.orderTime < r.end,
+          ))
     if (hit >= 0) {
       cards[hit].units.push(unit)
       previousByScope.delete(scope)
@@ -182,11 +187,13 @@ export function buildDialogueBlocks(
     }
     // Interleaved muted/solo-suppressed occurrences still form one source paragraph.
     // Region boundaries keep natural context on each side of a card separate.
-    const band = regions.reduce(
-      (count, region) =>
-        count + Number(unit.orderTime >= region.start) + Number(unit.orderTime >= region.end),
-      0,
-    )
+    const band = regions.length
+      ? regions.reduce(
+          (count, region) =>
+            count + Number(unit.orderTime >= region.start) + Number(unit.orderTime >= region.end),
+          0,
+        )
+      : 0
     const candidate = previousByScope.get(scope)
     const previous = candidate?.band === band ? candidate.block : undefined
     if (

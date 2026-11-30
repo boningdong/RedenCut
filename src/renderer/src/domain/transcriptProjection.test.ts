@@ -52,7 +52,10 @@ describe('timeline transcript projection', () => {
   it('projects every source occurrence with distinct identity and output times', () => {
     const a = track('a')
     a.clips.push({ ...a.clips[0], id: 'duplicate', outputStart: 10 })
-    const result = projectTranscript([analysis(), analysis('other')], [a, track('b', 5, 'other')])
+    const { units: result, wordsByKey } = projectTranscript(
+      [analysis(), analysis('other')],
+      [a, track('b', 5, 'other')],
+    )
     expect(
       result
         .filter((u) => u.unit.id === 'a')
@@ -63,13 +66,15 @@ describe('timeline transcript projection', () => {
       ['a', 'duplicate', 11, 13],
     ])
     expect(new Set(result.map((u) => u.id)).size).toBe(result.length)
+    expect(wordsByKey.size).toBe(result.length)
+    expect(result.every((unit) => wordsByKey.get(unit.wordKey!) === unit)).toBe(true)
   })
   it('clips acoustic intervals to source trims and preserves untimed punctuation without inventing timing', () => {
     const a = track('a')
     a.clips[0].sourceStart = 2
     a.clips[0].sourceEnd = 2.5
     a.clips[0].outputStart = 8
-    const result = projectTranscript([analysis()], [a])
+    const { units: result } = projectTranscript([analysis()], [a])
     expect(result[0]).toMatchObject({
       sourceStart: 2,
       sourceEnd: 2.5,
@@ -79,10 +84,46 @@ describe('timeline transcript projection', () => {
     })
     expect(result.find((u) => u.unit.id === 'p')?.outputStart).toBeNull()
     expect(result.find((u) => u.unit.id === 'u')?.outputStart).toBeNull()
-    expect(projectTranscript([analysis()], [])).toEqual([])
+    expect(projectTranscript([analysis()], []).units).toEqual([])
+  })
+  it('finds nested intervals but excludes touching units and retains only their own untimed neighbors', () => {
+    const source = analysis()
+    source.transcript.units = [
+      { id: 'long', text: 'Words', kind: 'speech' },
+      { id: 'p', text: '.', kind: 'punctuation' },
+      { id: 'edge', text: 'Edge', kind: 'speech' },
+      { id: 'inside', text: 'Inside', kind: 'speech' },
+      { id: 'after', text: 'After', kind: 'speech' },
+    ] as never
+    source.alignment.acousticEditUnits = [
+      { id: 'edge', transcriptUnitIds: ['edge'], sourceStart: 3, sourceEnd: 5 },
+      { id: 'inside', transcriptUnitIds: ['inside'], sourceStart: 5.5, sourceEnd: 6 },
+      { id: 'long', transcriptUnitIds: ['long'], sourceStart: 1, sourceEnd: 9 },
+      { id: 'after', transcriptUnitIds: ['after'], sourceStart: 7, sourceEnd: 8 },
+    ] as never
+    const a = track('a')
+    a.clips[0] = { ...a.clips[0], sourceStart: 5, sourceEnd: 7, outputStart: 10 }
+    const read = (tracks: Track[]) =>
+      projectTranscript([source], tracks).units.map((o) => [o.unit.id, o.outputStart, o.outputEnd])
+    expect(read([a])).toEqual([
+      ['long', 10, 12],
+      ['p', null, null],
+      ['inside', 10.5, 11],
+    ])
+    const moved = { ...a, clips: [{ ...a.clips[0], outputStart: 20 }] }
+    expect(read([moved])).toEqual([
+      ['long', 20, 22],
+      ['p', null, null],
+      ['inside', 20.5, 21],
+    ])
+    expect(read([a])).toEqual([
+      ['long', 10, 12],
+      ['p', null, null],
+      ['inside', 10.5, 11],
+    ])
   })
   it('finds only positive audible cross-track intersections, including three tracks', () => {
-    const units = projectTranscript(
+    const { units } = projectTranscript(
       [analysis()],
       [track('a'), track('b', 1), track('c', 1.5), track('touch', 2)],
     )
@@ -94,18 +135,20 @@ describe('timeline transcript projection', () => {
     ])
     const muted = track('b', 1)
     muted.muted = true
-    expect(findTranscriptOverlaps(projectTranscript([analysis()], [track('a'), muted]))).toEqual([])
     expect(
-      findTranscriptOverlaps(projectTranscript([analysis()], [track('a'), track('b', 2)])),
+      findTranscriptOverlaps(projectTranscript([analysis()], [track('a'), muted]).units),
+    ).toEqual([])
+    expect(
+      findTranscriptOverlaps(projectTranscript([analysis()], [track('a'), track('b', 2)]).units),
     ).toEqual([])
   })
   it('does not classify duplicate same-track speech as cross-track overlap', () => {
     const a = track('a')
     a.clips.push({ ...a.clips[0], id: 'duplicate' })
-    expect(findTranscriptOverlaps(projectTranscript([analysis()], [a]))).toEqual([])
+    expect(findTranscriptOverlaps(projectTranscript([analysis()], [a]).units)).toEqual([])
   })
   it('keeps natural Latin punctuation spacing without altering transcript text', () => {
-    const result = projectTranscript([analysis()], [track('a')])
+    const { units: result } = projectTranscript([analysis()], [track('a')])
     expect(result.map((u) => `${u.leadingSpace ? ' ' : ''}${u.unit.text}`).join('')).toBe(
       'Hello. uncertain',
     )
@@ -115,7 +158,7 @@ describe('timeline transcript projection', () => {
 it('keeps legacy text readable without advertising unverified playback or overlap bounds', () => {
   const legacy = analysis()
   delete legacy.alignment.validation
-  const units = projectTranscript([legacy], [track('a'), track('b')])
+  const { units } = projectTranscript([legacy], [track('a'), track('b')])
   expect(
     units
       .filter((u) => u.unit.kind === 'speech')
@@ -141,7 +184,7 @@ it('preserves shared recovered timing metadata instead of presenting fabricated 
       granularity: 'phrase',
     },
   ] as never
-  const units = projectTranscript([recovered], [track('a')])
+  const { units } = projectTranscript([recovered], [track('a')])
   expect(
     units.map((u) => [u.outputStart, u.outputEnd, u.timingOrigin, u.acousticUnitSize]),
   ).toEqual([
