@@ -38,7 +38,8 @@ The implementer and reviewer wait for the requirements handoff in their separate
 
 ### Confirm requirements with the user
 
-For tasks with a planner, the planner discusses requirements with the user over as many rounds as needed and updates `product-spec.md` as decisions are made.
+For tasks with a planner, start `product-spec.md` from the [product spec template](templates/product-spec.md).
+The planner discusses requirements with the user over as many rounds as needed and updates the spec as decisions are made.
 The planner and user can revise the spec and UI mocks together throughout those rounds.
 When ready for sign-off, the planner presents the current spec and any UI mocks or other visual references together.
 The user explicitly approves them as one package and confirms implementation can proceed.
@@ -122,6 +123,11 @@ On the three-role path, return the task to `requirements` and pause the affected
 Then update the contract's spec reference and hash and submit a fresh proposal for review.
 
 ## Implement and review
+
+### Run the app during development
+
+Use the [Docker MCP harness](../harness/container/README.md) for development checks that launch or drive RedenCut.
+If Docker blocks a check that requires the host, use an isolated run and record the blocker and result in the handoff; this does not replace [Docker acceptance](#verify-user-visible-changes-in-docker).
 
 ### Hand off the code
 

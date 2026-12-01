@@ -24,6 +24,10 @@ export const AudioSourceCacheManifestSchema = z
       channels: z.number().int().positive(),
       frameCount: z.number().int().nonnegative(),
       byteLength: z.number().int().nonnegative(),
+      sha256: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
     }),
     waveform: z.object({
       representation: z.literal('min-max-f32le'),

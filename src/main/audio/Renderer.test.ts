@@ -5,7 +5,7 @@ import {
   type ProjectFile,
   type Track,
 } from '@shared/ProjectTypes'
-import { buildRenderArgs } from './Renderer'
+import { buildRenderArgs } from './export/FfmpegPlanCompiler'
 
 const SOURCE_A = AudioSourceSchema.parse({
   id: '00000000-0000-4000-8000-000000000001',

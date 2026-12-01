@@ -85,6 +85,8 @@
 - Serve only validated cache artifacts through `redencut://cache/<audio-source-id>/pcm` and `/waveform/<level>`; do not expose arbitrary paths or direct renderer `file://` access.
 - Require and forward bounded byte ranges, and preserve binary MIME and CORS headers when changing the custom protocol.
 - Treat continuous Float32 PCM, binary waveform levels, and cache manifests as regenerable data; copied files under `media/` remain durable originals.
+- Preview PCM range reads identify the active workspace. Main-owned render jobs use positional reads on validated cache artifacts and share staged cache repair with project preparation.
+- Record a PCM SHA-256 when decoding. Verify it at render admission, rebuilding artifacts with missing or incorrect digests; keep playback range reads structural. Publish a repair only after the staged decode passes the original fingerprint and active job/workspace checks. Retain the previous cache until publication succeeds and restore it if the final guard or replacement fails.
 - Resolve FFmpeg, FFprobe, and whisper.cpp binaries through [`src/main/runtime/AppRuntimeLocator.ts`](../src/main/runtime/AppRuntimeLocator.ts) so manifest validation, architecture checks, file integrity and actionable errors remain centralized. No system/Homebrew/npm fallback is permitted.
 
 ## Playback
@@ -99,7 +101,8 @@
 - Waveform UI depends on `WaveformDataProvider`; playback remains owned by the preview player through `IAudioPlayer`; storage and decoding must not leak into the renderer.
 - Use [`WorkletAudioPlayer`](../src/renderer/src/audio/WorkletAudioPlayer.ts) with managed PCM providers; compressed WebCodecs chunking and media-element fallbacks are not supported playback paths.
 - Push current track and clip state through `IAudioPlayer.setTracks` after timeline changes rather than reading renderer stores from shared playback contracts.
-- Keep one acknowledged queue per track, share stateless providers by `AudioSourceId`, and represent muted ranges and output gaps as silence so every queue stays aligned with the output timeline.
+- Keep one acknowledged queue per track. A Web Worker shares bounded source PCM pages by `AudioSourceId` within the player, mixes the frame plan, and refills each AudioWorklet directly. Represent muted ranges and output gaps as silence so every queue stays aligned with the output timeline.
+- Keep PCM page size independent of playback block size. On seek, edit, or workspace replacement, silence the old graph before any asynchronous queue rebuild; reject stale reads and refill by generation.
 - Build every cache and `AudioContext` at the project processing rate of 48 kHz.
 - Target two buffered seconds and enforce a three-second hard maximum per active track.
 - Keep the AudioWorklet processor alive for the player lifetime by returning `true` from `process()`.
@@ -109,6 +112,7 @@
 - Export removes Redact intervals by default, independently of the interactive Preview toggle.
 - Share interval eligibility and retained-overlap protection through [`RedactionTimeline.ts`](../src/shared/RedactionTimeline.ts); do not maintain a second export-specific skip policy.
 - Contract retained clip positions and export progress by those intervals, preserving natural gaps and ordinary clip/track-mute duration.
+- Reuse the shared preview block mixer for dry Auto Level input and edited export. Stream the final mix to FFmpeg for encoding, respecting backpressure; retain temporary PCM only for per-track effect preparation and the encoded publication artifact.
 - Share overlay union/complement through `ClipRedactions.ts`; rendering subranges are ephemeral, never persisted clips.
 - Export remains non-destructive; source audio and project clip positions do not change.
 
@@ -176,7 +180,7 @@ The [transcript processing contract](transcript-processing.md) defines task sele
 - `TrackEffects.ts` owns parameter validation and the shared speech-leveling/loudness filter definition; resolve replacements and mix contributions before applying Normalize, then apply manual gain and volume once.
 - Main owns prepared Float32 PCM and FFmpeg processes behind session-scoped leases; renderer requests use source IDs, track metadata and opaque handles, never file paths.
 - Playback preparation uses the current render mode's exact composition; export uses the edited composition and the identical filter sequence. Prepared audio is regenerated after composition changes, not after post-effect gain or volume changes.
-- Prepared reads are bounded and active-session validated; late results cannot attach to a replaced playback generation. Project closure and player disposal settle preparation and remove owned temporary artifacts.
+- Prepared PCM reads are bounded and active-session validated, with a lease-scoped port between main and the preview worker. Late results cannot attach to a replaced playback generation. Project closure and player disposal settle preparation and remove owned temporary artifacts.
 - Auto Level follows the composed track’s active-level reference using streamed PCM preparation; it is not a fixed LUFS target or speaker separation. Manual positive gain or summing multiple tracks can exceed the per-effect peak ceiling.
 - Level gestures and effect toggles use track snapshot history; UI checked/highlight state derives from saved effect state rather than separate booleans.
 

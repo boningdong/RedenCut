@@ -3,8 +3,9 @@ import { runtimeEnvironment } from '../../runtime/RuntimeEnvironment'
 import { spawn } from 'child_process'
 import { once } from 'events'
 import type { EventEmitter } from 'events'
-import { createWriteStream } from 'fs'
-import { mkdir, rename, rm, writeFile } from 'fs/promises'
+import { createWriteStream, lstatSync, renameSync } from 'fs'
+import { mkdir, rm, writeFile } from 'fs/promises'
+import { createHash } from 'node:crypto'
 import { basename, join } from 'path'
 import type { Readable } from 'stream'
 import type {
@@ -37,6 +38,7 @@ interface CacheBuilderDependencies {
   ) => FfmpegChild
   createWriteStream: typeof createWriteStream
   remove?: typeof rm
+  rename?: typeof renameSync
 }
 
 export interface CacheBuildRequest {
@@ -47,6 +49,8 @@ export interface CacheBuildRequest {
   sourceSha256: string
   metadata: AudioMetadata
   processingSampleRate: 48_000
+  verifyBeforePublish?: () => Promise<void>
+  assertCanPublish?: () => void
 }
 
 export class FfmpegAudioSourceCacheBuilder {
@@ -66,6 +70,8 @@ export class FfmpegAudioSourceCacheBuilder {
     if (signal.aborted) throw new DOMException('Cache build aborted', 'AbortError')
     const finalRoot = join(request.projectRoot, 'cache', request.audioSourceId)
     const stageRoot = join(request.stagingRoot, 'cache')
+    const previousRoot = join(request.stagingRoot, 'previous-cache')
+    const rename = this.dependencies.rename ?? renameSync
     const waveformRoot = join(stageRoot, 'waveform')
     await mkdir(waveformRoot, { recursive: true })
 
@@ -158,12 +164,15 @@ export class FfmpegAudioSourceCacheBuilder {
       onProgress?.(expected > 0 ? Math.min(0.99, accumulator.frameCount / expected) : 0)
     }, 200)
     let stagingCleanupAttempted = false
+    let restorePreviousCache = false
+    const pcmHash = createHash('sha256')
 
     try {
       if (!child) throw firstFailure
       for await (const value of child.stdout) {
         if (firstFailure) throw firstFailure
         const chunk = value as Buffer
+        pcmHash.update(chunk)
         if (!pcm.write(chunk)) drains.add(pcm)
         accumulator.push(chunk)
         if (drains.size > 0) {
@@ -199,6 +208,7 @@ export class FfmpegAudioSourceCacheBuilder {
           channels: request.metadata.channels,
           frameCount: accumulator.frameCount,
           byteLength: accumulator.frameCount * request.metadata.channels * 4,
+          sha256: pcmHash.digest('hex'),
         },
         waveform: {
           representation: 'min-max-f32le',
@@ -211,11 +221,36 @@ export class FfmpegAudioSourceCacheBuilder {
       })
       await writeFile(join(stageRoot, 'manifest.json'), JSON.stringify(manifest, null, 2))
       await mkdir(join(request.projectRoot, 'cache'), { recursive: true })
-      await rm(finalRoot, { recursive: true, force: true })
-      await rename(stageRoot, finalRoot)
+      await request.verifyBeforePublish?.()
+      if (firstFailure) throw firstFailure
+      signal.throwIfAborted()
+      request.assertCanPublish?.()
+      // Keep the journal, final guard, publication and any rollback in one main-process turn.
+      if (lstatSync(finalRoot, { throwIfNoEntry: false })) {
+        rename(finalRoot, previousRoot)
+        restorePreviousCache = true
+      }
+      signal.throwIfAborted()
+      request.assertCanPublish?.()
+      signal.throwIfAborted()
+      rename(stageRoot, finalRoot)
+      restorePreviousCache = false
       onProgress?.(1)
       return manifest
     } catch (error) {
+      const rollbackErrors: unknown[] = []
+      if (restorePreviousCache) {
+        try {
+          rename(previousRoot, finalRoot)
+          restorePreviousCache = false
+        } catch (rollbackError) {
+          rollbackErrors.push(
+            new Error(`Could not restore previous cache retained at ${previousRoot}`, {
+              cause: rollbackError,
+            }),
+          )
+        }
+      }
       killOnce()
       await childClose
       const teardownResults = await Promise.allSettled([
@@ -237,15 +272,21 @@ export class FfmpegAudioSourceCacheBuilder {
           },
         )
       }
-      const cleanupErrors = teardownResults.flatMap((result) =>
-        result.status === 'rejected' ? [result.reason] : [],
-      )
+      const cleanupErrors = [
+        ...rollbackErrors,
+        ...teardownResults.flatMap((result) =>
+          result.status === 'rejected' ? [result.reason] : [],
+        ),
+      ]
       stagingCleanupAttempted = true
       try {
-        await (this.dependencies.remove ?? rm)(request.stagingRoot, {
-          recursive: true,
-          force: true,
-        })
+        await (this.dependencies.remove ?? rm)(
+          restorePreviousCache ? stageRoot : request.stagingRoot,
+          {
+            recursive: true,
+            force: true,
+          },
+        )
       } catch (cleanupError) {
         cleanupErrors.push(cleanupError)
       }

@@ -10,17 +10,34 @@ import { resolveRedactionTransitions } from '@shared/audio/RedactionTransitionRe
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { useTranslation } from '../../i18n/useTranslation'
 import { CrossfadePopover } from './CrossfadePopover'
+import { redactionPixelLength, redactionSecondsForPixels } from './RedactionGeometry'
 
-const resolutionCache = new WeakMap<Track[], ReturnType<typeof resolveRedactionTransitions>>()
-let latestResolution:
-  { tracks: Track[]; result: ReturnType<typeof resolveRedactionTransitions> } | undefined
+type Resolution = ReturnType<typeof resolveRedactionTransitions>[number]
+type ResolutionIndex = Map<string, Map<string, Resolution>>
+
+const resolutionCache = new WeakMap<Track[], ResolutionIndex>()
+let latestResolution: { tracks: Track[]; result: ResolutionIndex } | undefined
+
+function indexTransitions(tracks: Track[]): ResolutionIndex {
+  const result: ResolutionIndex = new Map()
+  for (const resolution of resolveRedactionTransitions(tracks)) {
+    const { clipId, redactionIds } = resolution.owner
+    let clipResolutions = result.get(clipId)
+    if (!clipResolutions) result.set(clipId, (clipResolutions = new Map()))
+    for (const id of redactionIds) {
+      if (!clipResolutions.has(id)) clipResolutions.set(id, resolution)
+    }
+  }
+  return result
+}
+
 function transitionsFor(tracks: Track[]) {
   let result = resolutionCache.get(tracks)
   if (!result) {
     result =
       latestResolution && hasSamePlaybackStructure(latestResolution.tracks, tracks)
         ? latestResolution.result
-        : resolveRedactionTransitions(tracks)
+        : indexTransitions(tracks)
     resolutionCache.set(tracks, result)
   }
   latestResolution = { tracks, result }
@@ -38,16 +55,27 @@ export function RedactionCrossfadeOverlay({
 }: {
   clip: Clip
   redaction: ClipRedaction
-  pxPerSec: number
+  pxPerSec?: number
   editing: boolean
   anchor: RefObject<HTMLElement | null>
   onClose(): void
   onEditingDrag?(): void
 }) {
   const { t } = useTranslation()
-  const tracks = useTimelineStore((s) => s.tracks)
-  const selection = useTimelineStore((s) => s.timelineSelection)
+  const committedResolution = useTimelineStore((s) =>
+    transitionsFor(s.tracks).get(clip.id)?.get(redaction.id),
+  )
+  const groupEditing = useTimelineStore((s) => {
+    const selection = s.timelineSelection
+    return Boolean(
+      selection?.kind === 'redaction' &&
+      selection.editingCrossfade &&
+      selection.clipId === clip.id &&
+      committedResolution?.owner.redactionIds.includes(selection.redactionId),
+    )
+  })
   const [draft, setDraft] = useState<CrossfadeSettings | null>(null)
+  const draftTracks = useTimelineStore((s) => (draft ? s.tracks : null))
   const gesture = useRef<{
     x: number
     moved: boolean
@@ -57,48 +85,38 @@ export function RedactionCrossfadeOverlay({
     clip: Clip
   } | null>(null)
   const settings = draft ?? redaction.crossfade ?? { ...DEFAULT_CROSSFADE_SETTINGS, enabled: false }
-  const resolutions = useMemo(
-    () =>
-      transitionsFor(
-        draft
-          ? tracks.map((track) => ({
-              ...track,
-              clips: track.clips.map((c) =>
-                c.id === clip.id
-                  ? {
-                      ...c,
-                      redactions: c.redactions?.map((r) =>
-                        r.id === redaction.id ? { ...r, crossfade: draft } : r,
-                      ),
-                    }
-                  : c,
-              ),
-            }))
-          : tracks,
-      ),
-    [tracks, draft, clip.id, redaction.id],
-  )
-  const resolution = resolutions.find(
-    (r) => r.owner.clipId === clip.id && r.owner.redactionIds.includes(redaction.id),
-  )
+  const resolution = useMemo(() => {
+    if (!draft || !draftTracks) return committedResolution
+    return indexTransitions(
+      draftTracks.map((track) => ({
+        ...track,
+        clips: track.clips.map((c) =>
+          c.id === clip.id
+            ? {
+                ...c,
+                redactions: c.redactions?.map((r) =>
+                  r.id === redaction.id ? { ...r, crossfade: draft } : r,
+                ),
+              }
+            : c,
+        ),
+      })),
+    )
+      .get(clip.id)
+      ?.get(redaction.id)
+  }, [committedResolution, draftTracks, draft, clip.id, redaction.id])
   const transition = resolution?.status === 'active' ? resolution.transition : null
-  const groupEditing =
-    selection?.kind === 'redaction' &&
-    selection.editingCrossfade &&
-    selection.clipId === clip.id &&
-    resolution?.owner.redactionIds.includes(selection.redactionId)
   const showWings =
     transition && (editing || (!groupEditing && resolution?.owner.redactionIds[0] === redaction.id))
   const start = Math.max(clip.sourceStart, redaction.sourceStart)
   const end = Math.min(clip.sourceEnd, redaction.sourceEnd)
   const timelineStart = clip.outputStart + start - clip.sourceStart
-  const width = showWings ? (transition.frameCount / 48000) * pxPerSec : 0
-  const left = showWings
-    ? (transition.leftTimelineStartFrame / 48000 - timelineStart) * pxPerSec
-    : 0
-  const right = showWings
-    ? (transition.rightTimelineStartFrame / 48000 - timelineStart) * pxPerSec
-    : (end - start) * pxPerSec
+  const width = showWings ? transition.frameCount / 48000 : 0
+  const left = showWings ? transition.leftTimelineStartFrame / 48000 - timelineStart : 0
+  const right = showWings ? transition.rightTimelineStartFrame / 48000 - timelineStart : end - start
+  const leftPixels = redactionPixelLength(left, pxPerSec)
+  const rightPixels = redactionPixelLength(right, pxPerSec)
+  const widthPixels = redactionPixelLength(width, pxPerSec)
   const cancel = useCallback(() => {
     gesture.current = null
     setDraft(null)
@@ -132,9 +150,9 @@ export function RedactionCrossfadeOverlay({
           aria-hidden="true"
           style={
             {
-              left,
-              width: right + width - left,
-              '--fade-width': `${width}px`,
+              left: leftPixels,
+              width: redactionPixelLength(right + width - left, pxPerSec),
+              '--fade-width': widthPixels,
             } as React.CSSProperties
           }
         />
@@ -144,19 +162,19 @@ export function RedactionCrossfadeOverlay({
           <div
             className="crossfade-wing crossfade-wing-left"
             aria-hidden="true"
-            style={{ left, width }}
+            style={{ left: leftPixels, width: widthPixels }}
           />
           <div
             className="crossfade-wing crossfade-wing-right"
             aria-hidden="true"
-            style={{ left: right, width }}
+            style={{ left: rightPixels, width: widthPixels }}
           />
           {editing && (
             <>
               <svg
                 className="crossfade-envelope"
                 aria-hidden="true"
-                style={{ left, width }}
+                style={{ left: leftPixels, width: widthPixels }}
                 viewBox="0 0 100 100"
                 preserveAspectRatio="none"
               >
@@ -167,7 +185,7 @@ export function RedactionCrossfadeOverlay({
               <svg
                 className="crossfade-envelope"
                 aria-hidden="true"
-                style={{ left: right, width }}
+                style={{ left: rightPixels, width: widthPixels }}
                 viewBox="0 0 100 100"
                 preserveAspectRatio="none"
               >
@@ -195,7 +213,10 @@ export function RedactionCrossfadeOverlay({
                 aria-valuemin={1}
                 aria-valuemax={MAX_CROSSFADE_DURATION_MS}
                 aria-valuenow={settings.durationMs}
-                style={{ left: side === 'left' ? left : right + width }}
+                style={{
+                  left:
+                    side === 'left' ? leftPixels : redactionPixelLength(right + width, pxPerSec),
+                }}
                 onPointerDown={(e) => {
                   if (e.button !== 0 || e.altKey) return
                   e.preventDefault()
@@ -228,7 +249,12 @@ export function RedactionCrossfadeOverlay({
                       Math.min(
                         MAX_CROSSFADE_DURATION_MS,
                         current.original.durationMs +
-                          ((current.direction * deltaX) / pxPerSec) * 1000,
+                          redactionSecondsForPixels(
+                            e.currentTarget,
+                            current.direction * deltaX,
+                            pxPerSec,
+                          ) *
+                            1000,
                       ),
                     ),
                   }

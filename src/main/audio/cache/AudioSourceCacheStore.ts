@@ -4,6 +4,7 @@ import type { AudioSourceCacheDescriptor } from '../../../shared/import.types'
 import type { AudioSource, AudioSourceId } from '../../../shared/ProjectTypes'
 import { ProjectPathResolver } from '../../project/ProjectPathResolver'
 import { AudioSourceCacheManifestSchema, type AudioSourceCacheManifest } from './cacheManifest'
+import { fingerprintAudioFile } from '../import/audioFingerprint'
 
 export class AudioSourceCacheStore {
   private readonly resolver: ProjectPathResolver
@@ -39,6 +40,26 @@ export class AudioSourceCacheStore {
     }
   }
 
+  async validateForRender(
+    source: AudioSource,
+    signal: AbortSignal,
+  ): Promise<AudioSourceCacheManifest | null> {
+    signal.throwIfAborted()
+    const manifest = await this.validate(source)
+    if (!manifest?.pcm.sha256) return null
+    try {
+      const path = await this.resolveValidatedPcm(source, manifest)
+      const fingerprint = await fingerprintAudioFile(path, signal)
+      return fingerprint.sha256 === manifest.pcm.sha256 &&
+        fingerprint.byteLength === manifest.pcm.byteLength
+        ? manifest
+        : null
+    } catch {
+      signal.throwIfAborted()
+      return null
+    }
+  }
+
   descriptor(manifest: AudioSourceCacheManifest): AudioSourceCacheDescriptor {
     return {
       audioSourceId: manifest.audioSourceId,
@@ -54,6 +75,13 @@ export class AudioSourceCacheStore {
 
   async resolvePcm(source: AudioSource): Promise<string> {
     const manifest = await this.requireValid(source)
+    return this.resolveValidatedPcm(source, manifest)
+  }
+
+  async resolveValidatedPcm(
+    source: AudioSource,
+    manifest: AudioSourceCacheManifest,
+  ): Promise<string> {
     this.assertArtifactScope(source.id, manifest.pcm.file)
     return this.resolver.resolve(manifest.pcm.file)
   }

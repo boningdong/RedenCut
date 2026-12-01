@@ -113,7 +113,7 @@ export default function App() {
   const [importState, setImportState] = useState<ImportState | null>(null)
   const [error, setError] = useState<PublicMessage | null>(null)
   const [reportIds, setReportIds] = useState<string[] | null>(null)
-  const [showExport, setShowExport] = useState(false)
+  const [exportTrigger, setExportTrigger] = useState<HTMLButtonElement | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [settingsNavigationId, setSettingsNavigationId] = useState(0)
   const showOnboarding = useLocaleStore(
@@ -165,7 +165,10 @@ export default function App() {
           for (const source of result.sources) {
             await player.registerAudioSource(
               source.id,
-              new ContinuousPcmSampleProvider(source.cache),
+              new ContinuousPcmSampleProvider({
+                ...source.cache,
+                workspaceToken: result.workspaceToken,
+              }),
             )
             waveformProviders.set(source.id, new BinaryWaveformDataProvider(source.cache))
           }
@@ -340,7 +343,10 @@ export default function App() {
         if (!before.sources.some((existing) => existing.id === source.id)) {
           await player?.registerAudioSource(
             source.id,
-            new ContinuousPcmSampleProvider(source.cache),
+            new ContinuousPcmSampleProvider({
+              ...source.cache,
+              workspaceToken: incoming.workspaceToken,
+            }),
           )
         }
       }
@@ -512,7 +518,7 @@ export default function App() {
         invalidateImportJob()
         importJob.current = null
         setImportState(null)
-        setShowExport(false)
+        setExportTrigger(null)
         try {
           await (loadCoordinator.current?.invalidate() ?? Promise.resolve())
           await destroyPlayer()
@@ -924,7 +930,7 @@ export default function App() {
       (maximum, clip) => Math.max(maximum, clip.outputStart + clip.sourceEnd - clip.sourceStart),
       0,
     )
-  const exportDraft = showExport ? snapshot() : null
+  const exportDraft = exportTrigger ? snapshot() : null
 
   return (
     <div
@@ -972,7 +978,7 @@ export default function App() {
           <Button
             size="sm"
             variant="primary"
-            onClick={() => setShowExport(true)}
+            onClick={(event) => setExportTrigger(event.currentTarget)}
             disabled={!tracks.length}
           >
             <Icon name="upload" /> {t('export.title')}
@@ -1105,8 +1111,13 @@ export default function App() {
           }}
         />
       )}
-      {showExport && exportDraft && session ? (
-        <ExportModal session={session} draft={exportDraft} onClose={() => setShowExport(false)} />
+      {exportTrigger && exportDraft && session ? (
+        <ExportModal
+          session={session}
+          draft={exportDraft}
+          trigger={exportTrigger}
+          onClose={() => setExportTrigger(null)}
+        />
       ) : null}
     </div>
   )

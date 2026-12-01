@@ -41,7 +41,7 @@ export function registerRenderIpc(
       cancellationOutcomes.delete(cancellationKey)
       let operation!: Promise<SessionJobResult<boolean, ExportJobId>>
       const unregister = jobs.register(identity, () => {
-        const resolveOriginal = controller.captureOriginalResolver(request)
+        const resolvePcm = controller.captureRenderPcmResolver(request)
         const authoritative = mergeProjectDraft(controller.workspace.project, request.draft)
         const project = ProjectFileSchema.parse({
           ...authoritative,
@@ -52,7 +52,7 @@ export function registerRenderIpc(
         const execution = coordinator.start({
           identity,
           project,
-          resolveOriginal,
+          resolvePcm,
           selectDestination: () => dialogs.exportAudio(window, project.export.format),
           revalidate: () => controller.assertCurrent(request),
           onProgress: (progress) => {

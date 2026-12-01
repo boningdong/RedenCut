@@ -253,7 +253,11 @@ startApplicationLifecycle({
     protocol.handle(
       'redencut',
       createCacheProtocolHandler(
-        () => ({ root: controller.workspace.root, project: controller.workspace.project }),
+        () => ({
+          root: controller.workspace.root,
+          project: controller.workspace.project,
+          workspaceToken: controller.activeWorkspaceToken,
+        }),
         createFileRangeResponse,
       ),
     )

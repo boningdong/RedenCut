@@ -1,8 +1,13 @@
 import { appLogger } from '../logging/AppLogger'
-import { ipcMain } from 'electron'
+import { ipcMain, MessageChannelMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { ProjectFileSchema } from '../../shared/ProjectTypes'
 import { buildAudioRenderPlan } from '../../shared/audio/AudioRenderPlanBuilder'
+import {
+  PREPARED_PCM_CONNECT,
+  PREPARED_PCM_PORT,
+  type PreparedPcmReadResponse,
+} from '../../shared/PreparedAudioTypes'
 import {
   PreparedAudioPool,
   preparedAudioKey,
@@ -12,19 +17,19 @@ import type { WorkspaceController } from '../project/WorkspaceController'
 import type { SessionJobRegistry } from '../project/SessionJobRegistry'
 import { PublicIpcError, requireJobId, requireSessionPrecondition, toIpcResult } from './ipcResult'
 
+interface LeaseBinding {
+  service: PreparedAudioLease
+  pool: PreparedAudioPool
+  workspace: WorkspaceController['workspace']
+  dispose: () => Promise<void>
+  closeReadPort?: () => void
+}
+
 export function registerPreparedAudioIpc(
   controller: WorkspaceController,
   jobs: SessionJobRegistry,
 ): void {
-  const leases = new Map<
-    string,
-    {
-      service: PreparedAudioLease
-      pool: PreparedAudioPool
-      workspace: WorkspaceController['workspace']
-      dispose: () => Promise<void>
-    }
-  >()
+  const leases = new Map<string, LeaseBinding>()
   const pools = new Map<
     string,
     { pool: PreparedAudioPool; workspace: WorkspaceController['workspace'] }
@@ -50,7 +55,7 @@ export function registerPreparedAudioIpc(
       const plan = buildAudioRenderPlan(tracks, candidate.mode as 'timeline' | 'edited')
       const track = plan.tracks.find((track) => track.trackId === candidate.trackId)
       if (!track || plan.durationFrames <= 0) throw new PublicIpcError('invalid-request')
-      const resolveOriginal = controller.captureOriginalResolver(request)
+      const resolvePcm = controller.captureRenderPcmResolver(request)
       const sources = controller.workspace.project.audioSources
       const key = leaseKey(event.sender.id, request.workspaceToken, requestId)
       const poolKey = JSON.stringify([event.sender.id, request.workspaceToken])
@@ -109,18 +114,19 @@ export function registerPreparedAudioIpc(
             selectedPlan,
             candidate.mode as 'timeline' | 'edited',
             sources,
-            resolveOriginal,
+            resolvePcm,
           )
         } catch (error) {
           unregister()
           throw error
         }
-        const created = {
+        const created: LeaseBinding = {
           service,
           pool: owner.pool,
           workspace: owner.workspace,
           dispose: async () => {
             if (leases.get(key) === created) leases.delete(key)
+            created.closeReadPort?.()
             unregister()
             await service.release()
           },
@@ -141,6 +147,74 @@ export function registerPreparedAudioIpc(
       if (leases.get(key) !== lease || controller.workspace !== lease.workspace)
         throw new PublicIpcError('stale-session')
       return result
+    }, appLogger.reportError),
+  )
+  ipcMain.handle(PREPARED_PCM_CONNECT, (event, input: unknown) =>
+    toIpcResult(async () => {
+      const request = requireSessionPrecondition(input)
+      const candidate = input as Record<string, unknown>
+      const connectionId = requireJobId(candidate.connectionId)
+      const key = leaseKey(
+        event.sender.id,
+        request.workspaceToken,
+        requireJobId(candidate.requestId),
+      )
+      const lease = leases.get(key)
+      const isCurrent = () =>
+        lease && leases.get(key) === lease && controller.workspace === lease.workspace
+      if (!lease || !isCurrent() || typeof candidate.handle !== 'string')
+        throw new PublicIpcError('invalid-request')
+      const { handle } = await lease.service.result
+      if (!isCurrent() || handle !== candidate.handle) throw new PublicIpcError('stale-session')
+      lease.closeReadPort?.()
+      const { port1, port2 } = new MessageChannelMain()
+      let reading = false
+      let closed = false
+      const close = () => {
+        if (closed) return
+        release()
+        port1.postMessage({ type: 'closed' } satisfies PreparedPcmReadResponse)
+        port1.close()
+      }
+      const release = () => {
+        closed = true
+        if (lease.closeReadPort === close) delete lease.closeReadPort
+      }
+      lease.closeReadPort = close
+      port1.once('close', release)
+      const readMessage = async (data: { startFrame?: unknown; frameCount?: unknown } | null) => {
+        if (closed) return
+        if (
+          reading ||
+          !isCurrent() ||
+          typeof data?.startFrame !== 'number' ||
+          typeof data?.frameCount !== 'number'
+        ) {
+          close()
+          return
+        }
+        reading = true
+        try {
+          const chunk = await lease.service.read(handle, data.startFrame, data.frameCount)
+          if (closed || !isCurrent()) return
+          port1.postMessage({ type: 'samples', chunk } satisfies PreparedPcmReadResponse)
+        } catch {
+          close()
+        } finally {
+          reading = false
+        }
+      }
+      port1.on('message', ({ data }) => {
+        void readMessage(data)
+      })
+      try {
+        event.senderFrame!.postMessage(PREPARED_PCM_PORT, connectionId, [port2])
+        port1.start()
+      } catch (error) {
+        close()
+        port2.close()
+        throw error
+      }
     }, appLogger.reportError),
   )
   ipcMain.handle('effects:read', (event, input: unknown) =>

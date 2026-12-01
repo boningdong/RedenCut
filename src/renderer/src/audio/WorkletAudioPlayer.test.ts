@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AudioSampleChunk, AudioSampleProvider } from '@shared/PlayerTypes'
 import type { AudioSourceId, Track } from '@shared/ProjectTypes'
 import * as renderPlans from '@shared/audio/AudioRenderPlanBuilder'
-import { WorkletAudioPlayer } from './WorkletAudioPlayer'
-import { renderTrackBlock } from './TrackBlockRenderer'
+import { WorkletAudioPlayer as ProductionWorkletAudioPlayer } from './WorkletAudioPlayer'
+import { PreviewQueue } from './PreviewQueue'
+import type { PreviewRefill } from './PreviewRefill'
+import { renderTrackBlock } from '@shared/audio/TrackBlockRenderer'
 import { PlaybackTimelineAdapter } from './PlaybackTimelineAdapter'
 
 const SOURCE_ID = '00000000-0000-4000-8000-000000000001' as AudioSourceId
@@ -62,6 +64,45 @@ class FakeContext {
   close = vi.fn(async () => undefined)
   constructor() {
     FakeContext.instances.push(this)
+  }
+}
+
+class TestRefill implements PreviewRefill {
+  private readonly sources = new Map<AudioSourceId, AudioSampleProvider>()
+  private readonly queues = new Map<number, PreviewQueue>()
+
+  register(samples: AudioSampleProvider) {
+    this.sources.set(samples.audioSourceId, samples)
+  }
+  remove(sourceId: AudioSourceId) {
+    this.sources.delete(sourceId)
+  }
+  async attach(...[config, port, prepared, _signal, report]: Parameters<PreviewRefill['attach']>) {
+    const queue = new PreviewQueue(config, port, this.sources, prepared, report)
+    this.queues.set(config.generation, queue)
+    const receiveControl = port.onmessage!
+    port.onmessage = (event) => {
+      receiveControl.call(port, event)
+      queue.receive(event.data)
+    }
+    port.postMessage({ type: 'flush', generation: config.generation })
+    queue.start()
+  }
+  prefill(generation: number, requestId: number) {
+    this.queues.get(generation)?.requestPrefill(requestId)
+  }
+  retire(generation: number) {
+    this.queues.get(generation)?.close()
+    this.queues.delete(generation)
+  }
+  dispose() {
+    for (const generation of this.queues.keys()) this.retire(generation)
+  }
+}
+
+class WorkletAudioPlayer extends ProductionWorkletAudioPlayer {
+  constructor(preparation?: ConstructorParameters<typeof ProductionWorkletAudioPlayer>[0]) {
+    super(preparation, new TestRefill())
   }
 }
 
@@ -315,7 +356,7 @@ describe('WorkletAudioPlayer bounded scheduling', () => {
           data: { type: 'depth', generation, queuedFrames: 95000, acceptedFrames: 120001 },
         } as MessageEvent)
         if (failRead) {
-          await vi.waitFor(() => expect(resumeError).toBe(readError))
+          await vi.waitFor(() => expect(resumeError).toMatchObject({ message: readError.message }))
           expect(player.isPlaying()).toBe(false)
           return
         }

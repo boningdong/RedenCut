@@ -6,6 +6,7 @@ import { CanvasWaveform } from './CanvasWaveform'
 import { ClipRedactionOverlay } from './ClipRedactionOverlay'
 import type { WaveformDataProvider } from './WaveformDataProvider'
 import { calculateVisibleWaveformRange } from './waveformRange'
+import { REDACTION_PIXEL_SCALE } from './RedactionGeometry'
 
 interface Props {
   clip: Clip
@@ -86,6 +87,7 @@ export function ClipView({
           bottom: readOnly ? 6 : 8,
           borderRadius: 6,
           '--track-color': trackPresentationColor(track.color),
+          [REDACTION_PIXEL_SCALE]: `${pxPerSec}px`,
           opacity: dimmed ? 0.28 : undefined,
           cursor: readOnly ? 'default' : 'grab',
           pointerEvents: readOnly ? 'none' : undefined,
@@ -121,17 +123,13 @@ export function ClipView({
             />
           ))}
       </div>
-      {!readOnly &&
-        (clip.redactions ?? []).map((redaction) => (
-          <ClipRedactionOverlay
-            key={redaction.id}
-            clip={clip}
-            redaction={redaction}
-            pxPerSec={pxPerSec}
-            onFocusTimeline={onFocusTimeline}
-            onEditingDrag={onEditingDrag}
-          />
-        ))}
+      {!readOnly && clip.redactions?.length ? (
+        <ClipRedactions
+          clip={clip}
+          onFocusTimeline={onFocusTimeline}
+          onEditingDrag={onEditingDrag}
+        />
+      ) : null}
       {!readOnly &&
         (['start', 'end'] as const).map((edge) => (
           <button
@@ -148,3 +146,19 @@ export function ClipView({
     </div>
   )
 }
+
+const ClipRedactions = React.memo(function ClipRedactions({
+  clip,
+  onFocusTimeline,
+  onEditingDrag,
+}: Pick<Props, 'clip' | 'onFocusTimeline' | 'onEditingDrag'>) {
+  return clip.redactions?.map((redaction) => (
+    <ClipRedactionOverlay
+      key={redaction.id}
+      clip={clip}
+      redaction={redaction}
+      onFocusTimeline={onFocusTimeline}
+      onEditingDrag={onEditingDrag}
+    />
+  ))
+})

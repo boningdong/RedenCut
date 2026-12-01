@@ -364,6 +364,7 @@ function installApi(initial: RendererSession) {
       }),
     },
     preparedAudio: {
+      connectPcm: vi.fn(),
       progress: vi.fn().mockResolvedValue(null),
       prepare: vi.fn(),
       read: vi.fn(),

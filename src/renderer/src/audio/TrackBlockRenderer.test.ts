@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AudioSourceId } from '@shared/ProjectTypes'
 import type { AudioSampleProvider } from '@shared/PlayerTypes'
 import type { TrackRenderPlan } from '@shared/audio/AudioRenderPlan'
-import { renderTrackBlock } from './TrackBlockRenderer'
+import { renderTrackBlock } from '@shared/audio/TrackBlockRenderer'
 
 const id = 'source' as AudioSourceId
 function provider(): AudioSampleProvider {

@@ -11,7 +11,7 @@ import {
   type Track,
 } from '@shared/ProjectTypes'
 import { getFfmpegPath } from '../runtime/AppRuntimeLocator'
-import { buildRenderArgs } from './Renderer'
+import { buildRenderArgs } from './export/FfmpegPlanCompiler'
 
 const rate = 48_000
 const root = mkdtempSync(join(tmpdir(), 'redencut-redaction-export-'))

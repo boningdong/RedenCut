@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { AudioSource, AudioSourceId, Track } from '../../../shared/ProjectTypes'
 import { buildAudioRenderPlan } from '../../../shared/audio/AudioRenderPlanBuilder'
 import { NORMALIZE_DEFAULTS } from '../../../shared/TrackEffects'
@@ -11,6 +11,8 @@ import { getFfmpegPath } from '../../runtime/AppRuntimeLocator'
 import { AutoLevelAnalyzer } from './AutoLevelPcm'
 import { PreparedTrackService } from './PreparedTrackService'
 import { compileFfmpegPlan } from '../export/FfmpegPlanCompiler'
+import { decodePcmFixture, unexpectedPcmRead } from '../PcmTestFixture'
+import type { FilePcmDescriptor } from '../cache/FilePcmSource'
 
 it('levels alternating speakers after replacement mixing, matches shared PCM processing, and preserves original stereo PCM', async () => {
   const root = mkdtempSync(join(tmpdir(), 'effects-evidence-'))
@@ -87,7 +89,9 @@ it('levels alternating speakers after replacement mixing, matches shared PCM pro
     expect(plan.tracks[0].contributions.every((c) => c.source.audioSourceId === sourceId)).toBe(
       true,
     )
-    const prepared = await service.prepare(plan, 'edited', [source], async () => sourcePath)
+    const prepared = await service.prepare(plan, 'edited', [source], async () =>
+      decodePcmFixture(sourcePath, 2),
+    )
     const loud = await service.read(prepared.handle, 9 * 48000, 16384)
     const quiet = await service.read(prepared.handle, 3 * 48000, 16384)
     const waveform = await service.waveform(prepared.handle, 3 * 48000, 3 * 48000 + 16384, 1)
@@ -99,7 +103,7 @@ it('levels alternating speakers after replacement mixing, matches shared PCM pro
       { ...plan, tracks: [{ ...plan.tracks[0], normalize: undefined, gainDb: 12, volume: 0.1 }] },
       'timeline',
       [source],
-      async () => sourcePath,
+      async () => decodePcmFixture(sourcePath, 2),
     )
     const rawQuiet = await service.waveform(raw.handle, 3 * 48000, 3 * 48000 + 16384, 1)
     const rawLoud = await service.waveform(raw.handle, 9 * 48000, 9 * 48000 + 16384, 1)
@@ -160,7 +164,7 @@ it('levels alternating speakers after replacement mixing, matches shared PCM pro
   }
 }, 30_000)
 
-it('renders finite silence, rejects missing sources and failed FFmpeg, and invalidates replaced handles', async () => {
+it('renders finite silence, rejects missing sources and unreadable PCM, and invalidates replaced handles', async () => {
   const service = new PreparedTrackService()
   const base = {
     ...buildAudioRenderPlan([], 'timeline'),
@@ -168,7 +172,7 @@ it('renders finite silence, rejects missing sources and failed FFmpeg, and inval
     tracks: [{ trackId: 'silent', volume: 1, normalize: NORMALIZE_DEFAULTS, contributions: [] }],
   }
   try {
-    const first = await service.prepare(base, 'timeline', [], async () => '')
+    const first = await service.prepare(base, 'timeline', [], unexpectedPcmRead)
     expect(
       (await service.read(first.handle, 0, 100)).channels[0].every((value) => value === 0),
     ).toBe(true)
@@ -176,7 +180,7 @@ it('renders finite silence, rejects missing sources and failed FFmpeg, and inval
       { ...base, durationFrames: 24000 },
       'timeline',
       [],
-      async () => '',
+      unexpectedPcmRead,
     )
     expect(changed.frameCount).toBe(24000)
     await expect(service.read(first.handle, 0, 100)).rejects.toThrow('Unknown')
@@ -199,7 +203,7 @@ it('renders finite silence, rejects missing sources and failed FFmpeg, and inval
         },
       ],
     }
-    await expect(service.prepare(invalid, 'timeline', [], async () => '')).rejects.toThrow(
+    await expect(service.prepare(invalid, 'timeline', [], unexpectedPcmRead)).rejects.toThrow(
       'Unknown normalization source',
     )
     await expect(
@@ -207,9 +211,9 @@ it('renders finite silence, rejects missing sources and failed FFmpeg, and inval
         invalid,
         'timeline',
         [{ id, metadata: { channels: 1 }, fingerprint: { sha256: 'missing' } } as AudioSource],
-        async () => '/missing-source.wav',
+        async () => ({ path: '/missing-source.f32le', channels: 1, frameCount: 48000 }),
       ),
-    ).rejects.toThrow('Preparation failed')
+    ).rejects.toMatchObject({ code: 'ENOENT' })
   } finally {
     await service.dispose()
   }
@@ -240,7 +244,7 @@ it('cancels obsolete composition before processing and disposes pending preparat
       },
     ],
   }
-  let resolve!: (path: string) => void
+  let resolve!: (pcm: FilePcmDescriptor) => void
   const pending = service.prepare(
     plan,
     'timeline',
@@ -251,13 +255,14 @@ it('cancels obsolete composition before processing and disposes pending preparat
       }),
   )
   const observed = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  await vi.waitFor(() => expect(resolve).toBeTypeOf('function'))
   const replacement = service.prepare(
     { ...plan, tracks: [{ ...plan.tracks[0], contributions: [] }] },
     'timeline',
     [],
-    async () => '',
+    unexpectedPcmRead,
   )
-  resolve('/unused.wav')
+  resolve({ path: '/unused.f32le', channels: 1, frameCount: 48000 })
   await observed
   const result = await replacement
   expect(result.frameCount).toBe(48000)
@@ -326,7 +331,7 @@ it('levels mono identically before unity stereo duplication alongside a silent i
       { ...plan, tracks: [normalized] },
       'edited',
       [source],
-      async () => monoPath,
+      async () => decodePcmFixture(monoPath, 1),
     )
     expect(descriptor.channels).toBe(1)
     const block = await service.read(descriptor.handle, 3 * 48000, 16384)
@@ -444,12 +449,10 @@ it('prepares four concurrent unequal-length tracks with offset stereo sources an
       const plan = buildAudioRenderPlan(tracks, mode)
       const results = await Promise.all(
         plan.tracks.map((track) =>
-          service.prepare(
-            { ...plan, tracks: [track] },
-            mode,
-            sources,
-            async (id) => sources.find((s) => s.id === id)!.path,
-          ),
+          service.prepare({ ...plan, tracks: [track] }, mode, sources, async (id) => {
+            const source = sources.find((s) => s.id === id)!
+            return decodePcmFixture(source.path, source.metadata.channels)
+          }),
         ),
       )
       expect(results.every((result) => result.frameCount === plan.durationFrames)).toBe(true)
@@ -475,12 +478,12 @@ it('keeps raw timeline and normalized edited modes alive concurrently in the sam
   }
   try {
     const [raw, normalized] = await Promise.all([
-      service.prepare(plan, 'timeline', [], async () => ''),
+      service.prepare(plan, 'timeline', [], unexpectedPcmRead),
       service.prepare(
         { ...plan, tracks: [{ ...plan.tracks[0], normalize: NORMALIZE_DEFAULTS }] },
         'edited',
         [],
-        async () => '',
+        unexpectedPcmRead,
       ),
     ])
     for (const descriptor of [raw, normalized]) {
@@ -570,12 +573,10 @@ it('uses one reference across the original master and a quieter Replace source',
     expect(
       new Set(plan.tracks[0].contributions.map((entry) => entry.source.audioSourceId)).size,
     ).toBe(2)
-    const descriptor = await service.prepare(
-      plan,
-      'edited',
-      sources,
-      async (id) => sources.find((source) => source.id === id)!.path,
-    )
+    const descriptor = await service.prepare(plan, 'edited', sources, async (id) => {
+      const source = sources.find((item) => item.id === id)!
+      return decodePcmFixture(source.path, source.metadata.channels)
+    })
     const original = (await service.read(descriptor.handle, 2 * 48000, 16384)).channels[0]
     const replacement = (await service.read(descriptor.handle, 8 * 48000, 16384)).channels[0]
     const rms = (values: Float32Array) =>
