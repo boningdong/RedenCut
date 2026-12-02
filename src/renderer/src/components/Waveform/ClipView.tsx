@@ -1,5 +1,5 @@
 import React from 'react'
-import type { Clip, Track } from '@shared/ProjectTypes'
+import type { Clip, ClipRedaction, Track } from '@shared/ProjectTypes'
 import { trackPresentationColor } from '../../themes/trackColors'
 import { useTranslation } from '../../i18n/useTranslation'
 import { CanvasWaveform } from './CanvasWaveform'
@@ -7,6 +7,7 @@ import { ClipRedactionOverlay } from './ClipRedactionOverlay'
 import type { WaveformDataProvider } from './WaveformDataProvider'
 import { calculateVisibleWaveformRange } from './waveformRange'
 import { REDACTION_PIXEL_SCALE } from './RedactionGeometry'
+import { REDACTION_CLIP_INSET, REDACTION_CLIP_RADIUS } from './RedactionOverviewGeometry'
 
 interface Props {
   clip: Clip
@@ -27,6 +28,9 @@ interface Props {
   onTrimKey(event: React.KeyboardEvent<HTMLElement>, clip: Clip, edge: 'start' | 'end'): void
   onFocusTimeline(): void
   onEditingDrag(): void
+  detailedRedactions?: readonly ClipRedaction[]
+  layeredRedactions?: boolean
+  onRedactionPin?: React.ComponentProps<typeof ClipRedactionOverlay>['onPin']
 }
 export function ClipView({
   clip,
@@ -47,6 +51,9 @@ export function ClipView({
   onTrimKey,
   onFocusTimeline,
   onEditingDrag,
+  detailedRedactions,
+  layeredRedactions = false,
+  onRedactionPin,
 }: Props) {
   const { t } = useTranslation()
   const visible =
@@ -72,6 +79,7 @@ export function ClipView({
       data-audio-source-id={clip.audioSourceId}
       data-source-start={clip.sourceStart}
       data-source-end={clip.sourceEnd}
+      data-redaction-layered={layeredRedactions || undefined}
       onPointerDown={(event) => {
         if (!readOnly) onBegin(event, clip)
       }}
@@ -83,16 +91,16 @@ export function ClipView({
           position: 'absolute',
           left: clip.outputStart * pxPerSec,
           width: (clip.sourceEnd - clip.sourceStart) * pxPerSec,
-          top: readOnly ? 6 : 8,
-          bottom: readOnly ? 6 : 8,
-          borderRadius: 6,
+          top: readOnly ? 6 : REDACTION_CLIP_INSET,
+          bottom: readOnly ? 6 : REDACTION_CLIP_INSET,
+          borderRadius: REDACTION_CLIP_RADIUS,
           '--track-color': trackPresentationColor(track.color),
           [REDACTION_PIXEL_SCALE]: `${pxPerSec}px`,
           opacity: dimmed ? 0.28 : undefined,
           cursor: readOnly ? 'default' : 'grab',
           pointerEvents: readOnly ? 'none' : undefined,
           touchAction: 'none',
-          zIndex: 5,
+          zIndex: layeredRedactions ? undefined : 5,
           boxSizing: 'border-box',
           overflow: 'hidden',
         } as React.CSSProperties
@@ -123,11 +131,13 @@ export function ClipView({
             />
           ))}
       </div>
-      {!readOnly && clip.redactions?.length ? (
+      {!readOnly && detailedRedactions?.length ? (
         <ClipRedactions
           clip={clip}
+          detailedRedactions={detailedRedactions}
           onFocusTimeline={onFocusTimeline}
           onEditingDrag={onEditingDrag}
+          onRedactionPin={onRedactionPin}
         />
       ) : null}
       {!readOnly &&
@@ -151,14 +161,20 @@ const ClipRedactions = React.memo(function ClipRedactions({
   clip,
   onFocusTimeline,
   onEditingDrag,
-}: Pick<Props, 'clip' | 'onFocusTimeline' | 'onEditingDrag'>) {
-  return clip.redactions?.map((redaction) => (
+  detailedRedactions,
+  onRedactionPin,
+}: Pick<
+  Props,
+  'clip' | 'onFocusTimeline' | 'onEditingDrag' | 'detailedRedactions' | 'onRedactionPin'
+>) {
+  return detailedRedactions?.map((redaction) => (
     <ClipRedactionOverlay
       key={redaction.id}
       clip={clip}
       redaction={redaction}
       onFocusTimeline={onFocusTimeline}
       onEditingDrag={onEditingDrag}
+      onPin={onRedactionPin}
     />
   ))
 })

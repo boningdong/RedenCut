@@ -41,7 +41,7 @@ import { useTranslation } from '../../i18n/useTranslation'
 
 import { splitAtPlayhead, muteSelection, deleteSelection } from '../../actions/timelineActions'
 import { Icon } from '../ui/Icon'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AudioSourceId, Clip } from '@shared/ProjectTypes'
 import { getAudioPlayerInstance } from '@shared/PlayerTypes'
 import { useEditorStore } from '../../stores/editor.store'
@@ -63,6 +63,9 @@ import { RulerBookmarks } from '../Bookmarks/BookmarkList'
 import { useBookmarks } from '../../hooks/UseBookmarks'
 import { useTimelineZoom } from './UseTimelineZoom'
 import { useTimelinePlaybackNavigation } from './UseTimelinePlaybackNavigation'
+import { useRedactionPresentation } from './UseRedactionPresentation'
+import { buildRedactionOverview } from './RedactionOverviewGeometry'
+import { OVERVIEW_BAND_INSET, RedactionOverview } from './RedactionOverview'
 
 interface WaveformViewProps {
   workspaceControls?: React.ReactNode
@@ -284,6 +287,7 @@ export function WaveformView({
   }, [])
   const [altPressed, setAltPressed] = useState(false)
   const [pointerOwner, setPointerOwner] = useState<'clip' | 'redaction' | null>(null)
+  const suppressEdgeClick = useRef(false)
   useEffect(() => {
     const key = (event: KeyboardEvent) => setAltPressed(event.altKey)
     const blur = () => {
@@ -359,6 +363,43 @@ export function WaveformView({
     onScrollChange: updateViewportScroll,
   })
   const pxPerSec = basePxPerSec * zoomLevel
+  const redactionPresentation = useRedactionPresentation(
+    tracks,
+    pxPerSec,
+    projectGeneration,
+    timelineSelection?.kind === 'redaction' ? timelineSelection : null,
+  )
+  const {
+    details: redactionDetails,
+    overlaps: overlappingClips,
+    onPin: onRedactionPin,
+  } = redactionPresentation
+  const redactionOverviews = useMemo(() => {
+    const children = new Set(tracks.flatMap((track) => track.mixLink?.stemTrackIds ?? []))
+    return new Map(
+      tracks
+        .filter(
+          (track) =>
+            !children.has(track.id) &&
+            track.clips.some(
+              (clip) =>
+                clip.redactions?.length &&
+                redactionDetails.get(clip.id)?.ids.size !== clip.redactions.length,
+            ),
+        )
+        .map((track) => [
+          track.id,
+          buildRedactionOverview({
+            clips: track.clips,
+            details: redactionDetails,
+            overlappingClips: !!overlappingClips.get(track.id),
+            scale: pxPerSec,
+            scrollLeft: viewport.scrollLeft,
+            width: viewport.width,
+          }),
+        ]),
+    )
+  }, [tracks, redactionDetails, overlappingClips, pxPerSec, viewport])
 
   const navigation = useTimelinePlaybackNavigation(
     scrollViewportRef,
@@ -479,11 +520,21 @@ export function WaveformView({
       onPointerDownCapture={(e) => {
         setActionFailed(false)
         if (e.button !== 0) return
+        suppressEdgeClick.current = false
         const target = e.target as HTMLElement
         if (target.closest('.waveform-clip'))
           setPointerOwner(!e.altKey && target.closest('.clip-redaction') ? 'redaction' : 'clip')
       }}
-      onPointerUpCapture={() => setPointerOwner(null)}
+      onPointerUpCapture={(e) => {
+        suppressEdgeClick.current =
+          pointerOwner === 'redaction' && (e.target as Element).matches('.redaction-edge')
+        setPointerOwner(null)
+      }}
+      onClickCapture={(e) => {
+        if (!suppressEdgeClick.current || e.detail === 0) return
+        suppressEdgeClick.current = false
+        if (!(e.target as Element).closest('.clip-redaction')) e.stopPropagation()
+      }}
       onPointerCancelCapture={() => setPointerOwner(null)}
       onLostPointerCapture={() => setPointerOwner(null)}
     >
@@ -741,6 +792,16 @@ export function WaveformView({
 
               {/* Track lanes */}
               {visibleTracks.map((track) => {
+                const laneHeight = childIds.has(track.id)
+                  ? 44
+                  : track.mixLink
+                    ? MIX_LANE_HEIGHT
+                    : LANE_HEIGHT
+                const overview = redactionOverviews.get(track.id)
+                const layeredRedactions =
+                  !overlappingClips.get(track.id) &&
+                  track.clips.some((clip) => redactionDetails.has(clip.id))
+                const dimmedClips = interaction.preview ? new Set<string>() : undefined
                 return (
                   <div
                     key={track.id}
@@ -749,11 +810,7 @@ export function WaveformView({
                     data-track-name={track.name}
                     data-linked-child={childIds.has(track.id)}
                     style={{
-                      height: childIds.has(track.id)
-                        ? 44
-                        : track.mixLink
-                          ? MIX_LANE_HEIGHT
-                          : LANE_HEIGHT,
+                      height: laneHeight,
                       position: 'relative',
                       cursor: 'crosshair',
                       overflow: 'hidden',
@@ -808,6 +865,7 @@ export function WaveformView({
                         !!interaction.preview &&
                         (interaction.preview.clipIds.includes(clip.id) ||
                           proposed?.outputStart !== clip.outputStart)
+                      if (dimmed) dimmedClips?.add(clip.id)
                       return (
                         <ClipView
                           key={clip.id}
@@ -872,9 +930,23 @@ export function WaveformView({
                           onTrimKey={interaction.trimKey}
                           onFocusTimeline={focusTimeline}
                           onEditingDrag={stopFollowing}
+                          detailedRedactions={redactionDetails.get(clip.id)?.redactions}
+                          layeredRedactions={layeredRedactions}
+                          onRedactionPin={onRedactionPin}
                         />
                       )
                     })}
+                    {!!overview?.clips.length && (
+                      <RedactionOverview
+                        key={projectGeneration}
+                        geometry={overview}
+                        width={viewport.width}
+                        height={laneHeight - 1 - OVERVIEW_BAND_INSET * 2}
+                        scrollLeft={viewport.scrollLeft}
+                        dimmedClips={dimmedClips}
+                        overlappingClips={!!overlappingClips.get(track.id)}
+                      />
+                    )}
                     {interaction.preview && (
                       <ClipDragPreview
                         original={track}

@@ -478,6 +478,8 @@ export const englishResources = {
     redactionStart: 'Adjust redaction start',
     redactionEnd: 'Adjust redaction end',
     redactionSelected: 'Redaction selected',
+    overviewRedactionSingle: '1 redaction',
+    overviewRedactionCount: '{{count}} grouped redactions',
     redactionCycle: 'Select next overlapping redaction',
     redactionHint: 'Drag to move · Edges to resize · Alt to select clip · Delete to restore',
     clipSelected: 'Clip selected',
