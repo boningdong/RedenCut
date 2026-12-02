@@ -102,6 +102,14 @@ describe('redaction overview geometry', () => {
     expect(byColumn.every((run) => run === undefined)).toBe(true)
   })
 
+  it('uses a drawable column when a fractional edge would clip almost all of it', () => {
+    const { byColumn } = overview([
+      clip('fractional', 2.000000000000004, 20, [edit('end', 19.9, 20)]),
+    ])
+    expect(byColumn[20]).toEqual({ left: 20, right: 21, count: 1 })
+    expect(byColumn[21]).toBeUndefined()
+  })
+
   it('classifies using clip-clamped width, preserving exact-width and pinned controls', () => {
     const trimmed = {
       ...clip('clip', 0, 50, [

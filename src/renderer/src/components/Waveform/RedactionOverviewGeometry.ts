@@ -89,12 +89,17 @@ function subtract(spans: PixelSpan[], cover: PixelSpan): PixelSpan[] {
 }
 
 function paintFragment(left: number, right: number, exposed: PixelSpan): PixelSpan {
-  // An edit wholly in the clip frame still gets the nearest drawable column.
-  if (right <= exposed.left)
-    return { left: exposed.left, right: Math.min(Math.floor(exposed.left) + 1, exposed.right) }
-  if (left >= exposed.right)
-    return { left: Math.max(Math.ceil(exposed.right) - 1, exposed.left), right: exposed.right }
-  return { left: Math.max(left, exposed.left), right: Math.min(right, exposed.right) }
+  const visibleLeft = Math.max(Math.floor(left), exposed.left)
+  const visibleRight = Math.min(Math.ceil(right), exposed.right)
+  if (visibleRight - visibleLeft >= 0.5) return { left: visibleLeft, right: visibleRight }
+
+  // A fraction of a column at the frame edge can vanish during rasterization.
+  // Move it to the nearest complete column inside the same exposed fragment.
+  const first = Math.ceil(exposed.left)
+  const last = Math.floor(exposed.right) - 1
+  if (first > last) return exposed
+  const column = Math.max(first, Math.min(last, Math.floor(left)))
+  return { left: column, right: column + 1 }
 }
 
 export function buildRedactionOverview({
