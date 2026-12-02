@@ -60,6 +60,48 @@ describe('WaveformView managed providers', () => {
     })
   })
 
+  it('keeps an unselected focused edit mounted below the detail cutoff until focus leaves', () => {
+    const store = useTimelineStore.getState()
+    store.initFromAudioSource(source)
+    const track = useTimelineStore.getState().tracks[0]
+    store.loadFromProject(
+      [source],
+      [
+        {
+          ...track,
+          clips: [
+            {
+              ...track.clips[0],
+              redactions: [{ id: 'focused', sourceStart: 1, sourceEnd: 1.24 }],
+            },
+          ],
+        },
+      ],
+    )
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    try {
+      const { container } = render(
+        <WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />,
+      )
+      const viewport = container.querySelector<HTMLElement>('.audio-timeline-viewport')!
+      Object.defineProperties(viewport, {
+        clientWidth: { value: 800 },
+        scrollWidth: { value: 2400 },
+      })
+      const focused = screen.getByRole('button', { name: 'Redaction 1.00–1.24 s' })
+      act(() => focused.focus())
+      expect(focused.getAttribute('aria-pressed')).toBe('false')
+      fireEvent.click(screen.getByTitle('Zoom out'))
+      expect(document.activeElement).toBe(focused)
+      expect(container.querySelector('[data-redaction-id="focused"] button')).toBe(focused)
+      act(() => focused.blur())
+      expect(container.querySelector('[data-redaction-id="focused"]')).toBeNull()
+      expect(container.querySelectorAll('.redaction-overview-canvas')).toHaveLength(1)
+    } finally {
+      canvas.mockRestore()
+    }
+  })
+
   it('jumps and follows the editing-time playhead without treating its scroll as manual pan', () => {
     useTimelineStore.getState().initFromAudioSource(source)
     const playback = usePlaybackStore.getState()

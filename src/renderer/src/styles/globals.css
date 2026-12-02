@@ -642,10 +642,40 @@ summary:focus-visible,
   cursor: pointer;
 }
 
-/* Plain redactions retain their original rounded, broad-stripe appearance. */
+/* Detailed stripes and overview marks share their theme palette. */
+:root {
+  --redaction-normal-ink: #a997bf;
+  --redaction-normal-first: #2b233be0;
+  --redaction-normal-second: #40324ee0;
+  --redaction-highlight-ink: #ddc3ff;
+  --redaction-highlight-first: #382947df;
+  --redaction-highlight-second: #574066df;
+  --redaction-normal-fill: color-mix(
+    in srgb,
+    var(--redaction-normal-first),
+    var(--redaction-normal-second)
+  );
+  --redaction-highlight-fill: color-mix(
+    in srgb,
+    var(--redaction-highlight-first),
+    var(--redaction-highlight-second)
+  );
+}
+[data-theme='light'] {
+  --redaction-normal-ink: #9b8caf;
+  --redaction-normal-first: #e5e0ece0;
+  --redaction-normal-second: #d3cadfe0;
+  --redaction-highlight-ink: #80659f;
+  --redaction-highlight-first: #dfd6e9df;
+  --redaction-highlight-second: #c7b8d9df;
+}
 .clip-redaction {
-  --redaction-ink: #a997bf;
-  --redaction-stripes: repeating-linear-gradient(135deg, #2b233be0 0 5px, #40324ee0 5px 10px);
+  --redaction-ink: var(--redaction-normal-ink);
+  --redaction-stripes: repeating-linear-gradient(
+    135deg,
+    var(--redaction-normal-first) 0 5px,
+    var(--redaction-normal-second) 5px 10px
+  );
   border: 1px solid var(--redaction-ink);
   border-radius: 4px;
   background: var(--redaction-stripes);
@@ -653,19 +683,12 @@ summary:focus-visible,
 .clip-redaction:hover,
 .clip-redaction[data-selected='true'],
 .clip-redaction:has(> button:not(.redaction-cycle):focus-visible) {
-  --redaction-ink: #ddc3ff;
-  --redaction-stripes: repeating-linear-gradient(135deg, #382947df 0 5px, #574066df 5px 10px);
-}
-/* Light surfaces need a translucent mask instead of the dark theme's opaque ink. */
-[data-theme='light'] .clip-redaction {
-  --redaction-ink: #9b8caf;
-  --redaction-stripes: repeating-linear-gradient(135deg, #e5e0ece0 0 5px, #d3cadfe0 5px 10px);
-}
-[data-theme='light'] .clip-redaction:hover,
-[data-theme='light'] .clip-redaction[data-selected='true'],
-[data-theme='light'] .clip-redaction:has(> button:not(.redaction-cycle):focus-visible) {
-  --redaction-ink: #80659f;
-  --redaction-stripes: repeating-linear-gradient(135deg, #dfd6e9df 0 5px, #c7b8d9df 5px 10px);
+  --redaction-ink: var(--redaction-highlight-ink);
+  --redaction-stripes: repeating-linear-gradient(
+    135deg,
+    var(--redaction-highlight-first) 0 5px,
+    var(--redaction-highlight-second) 5px 10px
+  );
 }
 [data-theme='light'] .redaction-edge:focus-visible::after {
   background: var(--redaction-ink);

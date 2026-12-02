@@ -30,6 +30,26 @@ test.each(['transcript-editing-high-precision.redencut', 'transcript-editing.red
           .poll(() => ui.page.locator('.waveform-clip canvas').count(), { timeout: 40_000 })
           .toBeGreaterThan(0)
       }
+      const revealRedactionControls = async () => {
+        const detail = ui.page.locator('.clip-redaction')
+        if (await detail.count()) return
+        expect(await ui.page.locator('.redaction-overview-canvas').count()).toBeGreaterThan(0)
+        const bounds = await ui.page.locator('.audio-timeline-viewport').boundingBox()
+        if (!bounds) throw new Error('TIMELINE_VIEWPORT_MISSING')
+        // The chosen words are near the start of both fixtures. Anchor zoom
+        // at the left edge so their controls stay in view.
+        await ui.call('browser_mouse_move_xy', { x: bounds.x + 4, y: bounds.y + 12 })
+        for (let step = 0; step < 16 && (await detail.count()) === 0; step++) {
+          await ui.call('browser_mouse_wheel', { deltaY: -120 })
+          await ui.page.evaluate(
+            () =>
+              new Promise<void>((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(() => done())),
+              ),
+          )
+        }
+        expect(await detail.count()).toBe(1)
+      }
       await open()
       const clipCount = await ui.page.locator('.waveform-clip').count()
       await ui.screenshot('transcript-fixture-open')
@@ -53,6 +73,7 @@ test.each(['transcript-editing-high-precision.redencut', 'transcript-editing.red
           .evaluate((node) => getComputedStyle(node).textDecorationLine)
       await expect.poll(strike).toContain('line-through')
       expect(await ui.page.locator('.waveform-clip').count()).toBe(clipCount)
+      await revealRedactionControls()
       expect(await ui.page.locator('.clip-redaction').count()).toBe(1)
       await ui.screenshot('transcript-fixture-redacted')
       await ui.call('browser_press_key', { key: 'Control+z' })
@@ -164,6 +185,7 @@ test.each(['transcript-editing-high-precision.redencut', 'transcript-editing.red
       await ui.restart()
       await open()
       await expect.poll(strike).toContain('line-through')
+      await revealRedactionControls()
       expect(
         Number(await ui.page.locator('.clip-redaction').first().getAttribute('data-source-end')),
       ).toBeCloseTo(originalEnd + 0.02, 6)

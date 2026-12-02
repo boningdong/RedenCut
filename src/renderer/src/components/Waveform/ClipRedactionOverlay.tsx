@@ -5,6 +5,7 @@ import type { Clip, ClipRedaction } from '@shared/ProjectTypes'
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { useTranslation } from '../../i18n/useTranslation'
 import { redactionSecondsForPixels } from './RedactionGeometry'
+import { redactionOverlapGroups } from './RedactionOverlap'
 
 interface Props {
   clip: Clip
@@ -12,36 +13,7 @@ interface Props {
   pxPerSec?: number
   onFocusTimeline(): void
   onEditingDrag?(): void
-}
-
-const overlapIndexes = new WeakMap<
-  NonNullable<Clip['redactions']>,
-  { start: number; end: number; groups: Map<string, ClipRedaction[]> }
->()
-
-function redactionOverlaps(clip: Clip, redaction: ClipRedaction): ClipRedaction[] {
-  const { redactions, sourceStart, sourceEnd } = clip
-  if (!redactions?.length) return [redaction]
-  let index = overlapIndexes.get(redactions)
-  if (!index || index.start !== sourceStart || index.end !== sourceEnd) {
-    const groups = new Map<string, ClipRedaction[]>()
-    let group: ClipRedaction[] = []
-    let groupEnd = -Infinity
-    for (const item of [...redactions].sort((a, b) => a.sourceStart - b.sourceStart)) {
-      if (item.sourceEnd <= sourceStart || item.sourceStart >= sourceEnd) continue
-      if (item.sourceStart >= groupEnd) {
-        group = []
-        groupEnd = item.sourceEnd
-      } else {
-        groupEnd = Math.max(groupEnd, item.sourceEnd)
-      }
-      group.push(item)
-      groups.set(item.id, group)
-    }
-    index = { start: sourceStart, end: sourceEnd, groups }
-    overlapIndexes.set(redactions, index)
-  }
-  return index.groups.get(redaction.id) ?? [redaction]
+  onPin?(kind: 'focus' | 'gesture', clipId: string, redactionId: string, active: boolean): void
 }
 
 export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
@@ -50,6 +22,7 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
   pxPerSec,
   onFocusTimeline,
   onEditingDrag,
+  onPin,
 }: Props) {
   const { t } = useTranslation()
   const selection = useTimelineStore((s) => {
@@ -100,19 +73,31 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
     value: ClipRedaction
   } | null>(null)
   const ownsClick = useRef(false)
+  const setGesturePin = useCallback(
+    (active: boolean) => onPin?.('gesture', clip.id, redaction.id, active),
+    [clip.id, redaction.id, onPin],
+  )
   useEffect(() => {
     const blur = () => {
       drag.current = null
       ownsClick.current = false
       setPreview(null)
+      setGesturePin(false)
     }
     window.addEventListener('blur', blur)
     return () => window.removeEventListener('blur', blur)
-  }, [])
+  }, [setGesturePin])
+  useEffect(
+    () => () => {
+      onPin?.('focus', clip.id, redaction.id, false)
+      setGesturePin(false)
+    },
+    [clip.id, redaction.id, onPin, setGesturePin],
+  )
   const range = preview ?? redaction
   const start = Math.max(clip.sourceStart, range.sourceStart)
   const end = Math.min(clip.sourceEnd, range.sourceEnd)
-  const overlapping = redactionOverlaps(clip, redaction)
+  const overlapping = redactionOverlapGroups(clip).get(redaction.id) ?? [redaction]
   if (end <= start) return null
   const select = () => {
     onFocusTimeline()
@@ -121,6 +106,7 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
   const cancel = () => {
     drag.current = null
     setPreview(null)
+    setGesturePin(false)
   }
   const finish = (pointerTarget: HTMLElement) => {
     if (!drag.current) return
@@ -157,6 +143,14 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
       data-selected={selected}
       data-source-start={start}
       data-source-end={end}
+      onFocus={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget))
+          onPin?.('focus', clip.id, redaction.id, true)
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget))
+          onPin?.('focus', clip.id, redaction.id, false)
+      }}
       onClick={(e) => {
         if (!e.altKey || ownsClick.current) e.stopPropagation()
         ownsClick.current = false
@@ -255,6 +249,7 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
         anchor={anchor}
         onClose={closeEditor}
         onEditingDrag={onEditingDrag}
+        onGesturePin={setGesturePin}
       />
       {menu && selected && (
         <RedactionContextMenu
@@ -283,6 +278,7 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
           e.currentTarget.focus({ preventScroll: true })
           e.currentTarget.setPointerCapture(e.pointerId)
           drag.current = { edge: 'move', x: e.clientX, clip, original: redaction, value: redaction }
+          setGesturePin(true)
         }}
         onClick={(e) => {
           if (e.altKey && !ownsClick.current) return
@@ -322,6 +318,7 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
               e.currentTarget.focus({ preventScroll: true })
               e.currentTarget.setPointerCapture(e.pointerId)
               drag.current = { edge, x: e.clientX, clip, original: redaction, value: redaction }
+              setGesturePin(true)
             }}
             onKeyDown={(e) => {
               if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return

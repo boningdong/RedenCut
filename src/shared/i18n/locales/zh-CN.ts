@@ -453,6 +453,8 @@ export const simplifiedChineseResources = {
     redactionStart: '调整删除区域起点',
     redactionEnd: '调整删除区域终点',
     redactionSelected: '已选择删除区域',
+    overviewRedactionSingle: '1 处删除区域',
+    overviewRedactionCount: '合计 {{count}} 处删除区域',
     redactionCycle: '选择下一个重叠删除区域',
     redactionHint: '拖动移动 · 边缘微调 · Option/Alt 选择剪辑 · Delete 恢复',
     clipSelected: '已选择片段',

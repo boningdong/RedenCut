@@ -88,6 +88,8 @@ Completing a pointer edge resize clears overlay selection and handle focus; clic
 Focused overlay handles use Left/Right for 10 ms adjustments and Shift+Left/Right for 100 ms adjustments.
 Overlays fill the clip height; hover highlights the overlay independently from its parent clip.
 Overlapping overlays keep separate identities; the count button selects the next overlapping object and raises it above its peers.
+At low zoom, narrow redactions appear as solid overview marks; hover a mark for its redaction count. Marks do not select or edit a redaction, so clicks and drags still act on the underlying timeline.
+Zoom in to see the striped editing controls. A selected, focused, or actively edited redaction stays interactive, including when an overlap count button selects a redaction from an overview mark.
 Option/Alt bypass is decided when the pointer gesture starts; pressing or releasing it during a drag does not change the target.
 Moving a trimmed overlay translates its full stored range, preserving hidden metadata while constraining its visible portion to the clip.
 

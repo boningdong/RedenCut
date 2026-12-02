@@ -52,6 +52,7 @@ export function RedactionCrossfadeOverlay({
   anchor,
   onClose,
   onEditingDrag,
+  onGesturePin,
 }: {
   clip: Clip
   redaction: ClipRedaction
@@ -60,6 +61,7 @@ export function RedactionCrossfadeOverlay({
   anchor: RefObject<HTMLElement | null>
   onClose(): void
   onEditingDrag?(): void
+  onGesturePin?(active: boolean): void
 }) {
   const { t } = useTranslation()
   const committedResolution = useTimelineStore((s) =>
@@ -120,7 +122,8 @@ export function RedactionCrossfadeOverlay({
   const cancel = useCallback(() => {
     gesture.current = null
     setDraft(null)
-  }, [])
+    onGesturePin?.(false)
+  }, [onGesturePin])
   const close = useCallback(() => {
     cancel()
     onClose()
@@ -131,8 +134,11 @@ export function RedactionCrossfadeOverlay({
   }
   useEffect(() => {
     window.addEventListener('blur', cancel)
-    return () => window.removeEventListener('blur', cancel)
-  }, [cancel])
+    return () => {
+      window.removeEventListener('blur', cancel)
+      if (gesture.current) onGesturePin?.(false)
+    }
+  }, [cancel, onGesturePin])
   const commit = (value: CrossfadeSettings) => {
     useTimelineStore.getState().updateRedactionCrossfade(clip.id, redaction.id, value)
   }
@@ -231,6 +237,7 @@ export function RedactionCrossfadeOverlay({
                     value: settings,
                     clip,
                   }
+                  onGesturePin?.(true)
                 }}
                 onPointerMove={(e) => {
                   const current = gesture.current
