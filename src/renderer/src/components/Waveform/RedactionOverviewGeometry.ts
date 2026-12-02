@@ -26,9 +26,15 @@ export interface RedactionDetail {
 
 interface OverviewClipPaint {
   clip: Clip
-  bounds: PixelSpan
+  paintBounds: PixelSpan
   exposed: PixelSpan[]
   runs: OverviewRun[]
+}
+
+interface ClipContribution {
+  paint: OverviewClipPaint
+  origin: number
+  spans: { visible: PixelSpan; exposed: PixelSpan }[]
 }
 
 export interface OverviewGeometry {
@@ -82,6 +88,15 @@ function subtract(spans: PixelSpan[], cover: PixelSpan): PixelSpan[] {
   })
 }
 
+function paintFragment(left: number, right: number, exposed: PixelSpan): PixelSpan {
+  // An edit wholly in the clip frame still gets the nearest drawable column.
+  if (right <= exposed.left)
+    return { left: exposed.left, right: Math.min(Math.floor(exposed.left) + 1, exposed.right) }
+  if (left >= exposed.right)
+    return { left: Math.max(Math.ceil(exposed.right) - 1, exposed.left), right: exposed.right }
+  return { left: Math.max(left, exposed.left), right: Math.min(right, exposed.right) }
+}
+
 export function buildRedactionOverview({
   clips,
   details,
@@ -102,28 +117,27 @@ export function buildRedactionOverview({
     const right = left + (clip.sourceEnd - clip.sourceStart) * scale
     return right <= 0 || left >= width ? [] : [{ clip, bounds: { left, right } }]
   })
-  const clipPaint: OverviewClipPaint[] = []
+  const contributions: ClipContribution[] = []
   const columns = new Uint8Array(Math.ceil(width))
   const byColumn: OverviewGeometry['byColumn'] = new Array(columns.length)
 
   function visit(
-    paint: OverviewClipPaint,
+    { paint: { clip }, origin, spans }: ClipContribution,
     contribute: (fragment: PixelSpan, firstFragment: boolean) => void,
   ) {
-    const { clip, exposed, bounds } = paint
     const detail = details.get(clip.id)
     for (const redaction of clip.redactions ?? []) {
       if (detail?.ids.has(redaction.id)) continue
       const left =
-        bounds.left + (Math.max(clip.sourceStart, redaction.sourceStart) - clip.sourceStart) * scale
+        origin + (Math.max(clip.sourceStart, redaction.sourceStart) - clip.sourceStart) * scale
       const right =
-        bounds.left + (Math.min(clip.sourceEnd, redaction.sourceEnd) - clip.sourceStart) * scale
+        origin + (Math.min(clip.sourceEnd, redaction.sourceEnd) - clip.sourceStart) * scale
       let firstFragment = true
-      for (const span of exposed) {
-        const fragmentLeft = Math.max(left, span.left)
-        const fragmentRight = Math.min(right, span.right)
+      for (const { visible, exposed } of spans) {
+        const fragmentLeft = Math.max(left, visible.left)
+        const fragmentRight = Math.min(right, visible.right)
         if (fragmentRight <= fragmentLeft) continue
-        contribute({ left: fragmentLeft, right: fragmentRight }, firstFragment)
+        contribute(paintFragment(fragmentLeft, fragmentRight, exposed), firstFragment)
         firstFragment = false
       }
     }
@@ -132,20 +146,28 @@ export function buildRedactionOverview({
   for (const [index, { clip, bounds }] of visible.entries()) {
     if (!clip.redactions?.length || details.get(clip.id)?.ids.size === clip.redactions.length)
       continue
-    const inset = {
-      left: Math.max(0, bounds.left + REDACTION_CLIP_BORDER),
-      right: Math.min(width, bounds.right - REDACTION_CLIP_BORDER),
-    }
-    if (inset.right <= inset.left) continue
-    let exposed = [inset]
+    const inset = Math.min(REDACTION_CLIP_BORDER, Math.max(0, (bounds.right - bounds.left - 1) / 2))
+    const paintBounds = { left: bounds.left + inset, right: bounds.right - inset }
+    let visibleSpans = [{ left: Math.max(0, bounds.left), right: Math.min(width, bounds.right) }]
     if (overlappingClips) {
-      for (let front = index + 1; front < visible.length && exposed.length; front++)
-        exposed = subtract(exposed, visible[front].bounds)
+      for (let front = index + 1; front < visible.length && visibleSpans.length; front++)
+        visibleSpans = subtract(visibleSpans, visible[front].bounds)
     }
-    if (!exposed.length) continue
-    const paint = { clip, bounds, exposed, runs: [] }
-    clipPaint.push(paint)
-    visit(paint, ({ left, right }) => columns.fill(1, Math.floor(left), Math.ceil(right)))
+    const spans = visibleSpans.flatMap((visible) => {
+      const exposed = {
+        left: Math.max(visible.left, paintBounds.left),
+        right: Math.min(visible.right, paintBounds.right),
+      }
+      return exposed.right > exposed.left ? [{ visible, exposed }] : []
+    })
+    if (!spans.length) continue
+    const contribution: ClipContribution = {
+      paint: { clip, paintBounds, exposed: spans.map(({ exposed }) => exposed), runs: [] },
+      origin: bounds.left,
+      spans,
+    }
+    contributions.push(contribution)
+    visit(contribution, ({ left, right }) => columns.fill(1, Math.floor(left), Math.ceil(right)))
   }
 
   for (let column = 0; column < columns.length;) {
@@ -161,9 +183,9 @@ export function buildRedactionOverview({
 
   const lastContributor = new Map<OverviewRun, number>()
   let ordinal = 0
-  for (const paint of clipPaint) {
+  for (const contribution of contributions) {
     const runs = new Set<OverviewRun>()
-    visit(paint, ({ left, right }, firstFragment) => {
+    visit(contribution, ({ left, right }, firstFragment) => {
       if (firstFragment) ordinal++
       for (let column = Math.floor(left); column < Math.ceil(right);) {
         const run = byColumn[column]!
@@ -175,7 +197,10 @@ export function buildRedactionOverview({
         column = Math.ceil(run.right)
       }
     })
-    paint.runs = [...runs]
+    contribution.paint.runs = [...runs]
   }
-  return { clips: clipPaint.filter((clip) => clip.runs.length), byColumn }
+  return {
+    clips: contributions.map(({ paint }) => paint).filter(({ runs }) => runs.length),
+    byColumn,
+  }
 }

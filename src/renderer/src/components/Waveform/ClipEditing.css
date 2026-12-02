@@ -482,22 +482,10 @@
   z-index: 8;
 }
 
-.redaction-overview-canvas,
-.redaction-overview-highlight {
+.redaction-overview-canvas {
   position: absolute;
   pointer-events: none;
   z-index: 7;
-}
-.redaction-overview-highlight {
-  border: 1px solid var(--redaction-highlight-ink);
-  background: var(--redaction-highlight-fill);
-  opacity: var(--redaction-highlight-opacity, 1);
-  animation: redaction-overview-highlight-in 140ms ease-out;
-}
-@keyframes redaction-overview-highlight-in {
-  from {
-    opacity: 0;
-  }
 }
 .redaction-overview-tooltip {
   position: fixed;
@@ -523,7 +511,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .redaction-overview-highlight,
   .redaction-overview-tooltip[data-open='true'] {
     animation: none;
   }

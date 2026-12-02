@@ -30,9 +30,31 @@ function roundRect(
   context.roundRect(left, top, width, height, Math.max(0, Math.min(radius, width / 2, height / 2)))
 }
 
+function paintRun(
+  context: CanvasRenderingContext2D,
+  { left, right }: OverviewRun,
+  height: number,
+  fill: string,
+  ink: string,
+) {
+  const width = right - left
+  context.beginPath()
+  roundRect(context, left, 0, width, height, 4)
+  context.fillStyle = width <= 1 ? ink : fill
+  context.fill()
+  if (width > 1) {
+    context.beginPath()
+    roundRect(context, left + 0.5, 0.5, width - 1, height - 1, 3.5)
+    context.strokeStyle = ink
+    context.stroke()
+  }
+}
+
 function paintOverview(
   canvas: HTMLCanvasElement,
   { geometry, width, height, dimmedClips, overlappingClips }: Props,
+  highlight: OverviewRun | null,
+  highlightOpacity: number,
 ) {
   const ratio = window.devicePixelRatio || 1
   const backingWidth = Math.ceil(width * ratio)
@@ -46,6 +68,8 @@ function paintOverview(
   const palette = getComputedStyle(canvas)
   const fill = palette.getPropertyValue('--redaction-normal-fill').trim()
   const ink = palette.getPropertyValue('--redaction-normal-ink').trim()
+  const highlightFill = palette.getPropertyValue('--redaction-highlight-fill').trim()
+  const highlightInk = palette.getPropertyValue('--redaction-highlight-ink').trim()
   const stackedClips =
     overlappingClips || geometry.clips.some(({ clip }) => clipOpacity(clip, dimmedClips) < 1)
       ? new Map(
@@ -55,15 +79,16 @@ function paintOverview(
         )
       : null
   const canvasBounds = stackedClips ? canvas.getBoundingClientRect() : null
-  for (const { clip, bounds, exposed, runs } of geometry.clips) {
+  for (const { clip, paintBounds, exposed, runs } of geometry.clips) {
+    const opacity = clipOpacity(clip, dimmedClips)
     context.save()
-    context.globalAlpha = clipOpacity(clip, dimmedClips)
+    context.globalAlpha = opacity
     context.beginPath()
     roundRect(
       context,
-      bounds.left + REDACTION_CLIP_BORDER,
+      paintBounds.left,
       0,
-      bounds.right - bounds.left - REDACTION_CLIP_BORDER * 2,
+      paintBounds.right - paintBounds.left,
       height,
       REDACTION_CLIP_RADIUS - REDACTION_CLIP_BORDER,
     )
@@ -71,26 +96,14 @@ function paintOverview(
     context.beginPath()
     for (const span of exposed) context.rect(span.left, 0, span.right - span.left, height)
     context.clip()
-    context.fillStyle = fill
-    context.strokeStyle = ink
-    for (const { left, right } of runs) {
-      const span = right - left
-      context.beginPath()
-      roundRect(context, left, 0, span, height, 4)
-      if (span <= 1) {
-        context.fillStyle = ink
-        context.fill()
-        context.fillStyle = fill
-      } else {
-        context.fill()
-        context.beginPath()
-        roundRect(context, left + 0.5, 0.5, span - 1, height - 1, 3.5)
-        context.stroke()
-      }
+    for (const run of runs) paintRun(context, run, height, fill, ink)
+    if (highlight && highlightOpacity > 0 && runs.includes(highlight)) {
+      context.globalAlpha = opacity * highlightOpacity
+      paintRun(context, highlight, height, highlightFill, highlightInk)
     }
     // A dimmed or overlapping clip retains its stacking context, so its
     // controls cannot be raised through the shared canvas with z-index.
-    if (canvasBounds && (overlappingClips || clipOpacity(clip, dimmedClips) < 1)) {
+    if (canvasBounds && (overlappingClips || opacity < 1)) {
       const foreground = stackedClips
         ?.get(clip.id)
         ?.querySelectorAll(
@@ -140,16 +153,50 @@ export const RedactionOverview = memo(function RedactionOverview({
     const lane = canvas?.parentElement
     if (!canvas || !lane) return
     const viewport = lane.closest('.audio-timeline-viewport')
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    let highlightFrame: number | undefined
+    let highlightOpacity = 0
+    const paint = () =>
+      paintOverview(
+        canvas,
+        { geometry, scrollLeft, width, height, dimmedClips, overlappingClips },
+        currentRun.current,
+        highlightOpacity,
+      )
+    const stopHighlight = () => {
+      if (highlightFrame !== undefined) cancelAnimationFrame(highlightFrame)
+      highlightFrame = undefined
+    }
     const dismiss = () => {
       if (!currentRun.current) return
+      stopHighlight()
       currentRun.current = null
       if (tooltipRef.current) tooltipRef.current.style.visibility = 'hidden'
       setHover(null)
+      paint()
     }
-    dismiss()
-    const paint = () =>
-      paintOverview(canvas, { geometry, scrollLeft, width, height, dimmedClips, overlappingClips })
-    paint()
+    const animateHighlight = () => {
+      stopHighlight()
+      if (!currentRun.current) return
+      if (motion?.matches) {
+        highlightOpacity = 1
+        paint()
+        return
+      }
+      const start = performance.now()
+      highlightOpacity = 0
+      paint()
+      const tick = (time: number) => {
+        const progress = Math.max(0, Math.min(1, (time - start) / 140))
+        highlightOpacity = 1 - (1 - progress) ** 3
+        paint()
+        highlightFrame = progress < 1 ? requestAnimationFrame(tick) : undefined
+      }
+      highlightFrame = requestAnimationFrame(tick)
+    }
+    if (currentRun.current) dismiss()
+    else paint()
+    motion?.addEventListener('change', animateHighlight)
     const theme = new MutationObserver(paint)
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     let resolution: MediaQueryList | undefined
@@ -205,6 +252,7 @@ export const RedactionOverview = memo(function RedactionOverview({
       }
       if (currentRun.current === run) return
       currentRun.current = run
+      animateHighlight()
       setHover({
         run,
         left: rect.left + (run.left + run.right) / 2,
@@ -220,6 +268,8 @@ export const RedactionOverview = memo(function RedactionOverview({
     window.addEventListener('resize', dismiss)
     window.addEventListener('blur', dismiss)
     return () => {
+      stopHighlight()
+      motion?.removeEventListener('change', animateHighlight)
       if (previewFrame !== undefined) cancelAnimationFrame(previewFrame)
       theme.disconnect()
       resolution?.removeEventListener('change', watchResolution)
@@ -250,34 +300,6 @@ export const RedactionOverview = memo(function RedactionOverview({
         ref={canvasRef}
         style={{ left: scrollLeft, top: OVERVIEW_BAND_INSET, width, height }}
       />
-      {hover &&
-        geometry.clips.flatMap(({ clip, bounds, exposed, runs }) =>
-          !runs.includes(hover.run)
-            ? []
-            : exposed.flatMap(({ left, right }) => {
-                const start = Math.max(left, hover.run.left)
-                const end = Math.min(right, hover.run.right)
-                if (end <= start) return []
-                return (
-                  <div
-                    aria-hidden="true"
-                    className="redaction-overview-highlight"
-                    key={`${clip.id}:${left}`}
-                    style={
-                      {
-                        left: scrollLeft + start,
-                        top: OVERVIEW_BAND_INSET,
-                        width: end - start,
-                        height,
-                        borderRadius: Math.min(4, (end - start) / 2),
-                        clipPath: `inset(0 ${end - bounds.right + REDACTION_CLIP_BORDER}px 0 ${bounds.left + REDACTION_CLIP_BORDER - start}px round ${REDACTION_CLIP_RADIUS - REDACTION_CLIP_BORDER}px)`,
-                        '--redaction-highlight-opacity': clipOpacity(clip, dimmedClips),
-                      } as React.CSSProperties
-                    }
-                  />
-                )
-              }),
-        )}
       {createPortal(
         <div
           ref={tooltipRef}

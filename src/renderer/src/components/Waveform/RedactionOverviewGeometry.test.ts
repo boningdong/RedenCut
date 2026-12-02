@@ -76,6 +76,32 @@ describe('redaction overview geometry', () => {
     ])
   })
 
+  it('preserves subpixel edits at both trimmed clip edges without painting the frame or gap', () => {
+    const trimmed = {
+      ...clip('trimmed', 2, 25, [
+        edit('before', 4.8, 5),
+        edit('start', 5, 5.1),
+        edit('interior', 17, 17.1),
+        edit('end', 24.9, 25),
+        edit('after', 25, 25.1),
+      ]),
+      sourceStart: 5,
+    }
+    const { byColumn } = overview([trimmed])
+    expect(byColumn[2]).toBeUndefined()
+    expect(byColumn[3]).toEqual({ left: 3, right: 4, count: 1 })
+    expect(byColumn[14]).toEqual({ left: 14, right: 15, count: 1 })
+    expect(byColumn[20]).toEqual({ left: 20, right: 21, count: 1 })
+    expect(byColumn[21]).toBeUndefined()
+    expect(byColumn[22]).toBeUndefined()
+  })
+
+  it('does not move an offscreen or covered boundary edit into view', () => {
+    const rear = clip('rear', 0, 20, [edit('start', 0, 0.1), edit('end', 19.9, 20)])
+    const { byColumn } = overview([rear, clip('front', 19.5, 4)], 0.25)
+    expect(byColumn.every((run) => run === undefined)).toBe(true)
+  })
+
   it('classifies using clip-clamped width, preserving exact-width and pinned controls', () => {
     const trimmed = {
       ...clip('clip', 0, 50, [
