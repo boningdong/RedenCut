@@ -618,9 +618,9 @@ summary:focus-visible,
   bottom: 5px;
   z-index: 29;
   box-sizing: border-box;
-  border: 1px solid currentColor;
   border-radius: 5px;
-  padding: 2px 5px;
+  /* Inset decoration and inner label preserve the duration span even below 2px. */
+  box-shadow: inset 0 0 0 1px currentColor;
   color: var(--color-accent);
   background: color-mix(in srgb, currentColor 14%, transparent);
   font-size: 11px;
@@ -632,7 +632,23 @@ summary:focus-visible,
 
 .audio-drop-outline[data-valid='false'] {
   color: var(--color-danger, #d65a5a);
-  border-style: dashed;
+  box-shadow: none;
+}
+
+.audio-drop-outline[data-valid='false']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px dashed currentColor;
+  border-radius: inherit;
+  box-sizing: border-box;
+}
+
+.audio-drop-outline > span {
+  display: block;
+  padding: 2px 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .audio-add-track:disabled {

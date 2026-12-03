@@ -8,6 +8,7 @@ import { ProjectFileSchema, type ProjectFile } from '../../../shared/ProjectType
 import type { CacheBuildRequest } from './FfmpegAudioSourceCacheBuilder'
 import { ImportCoordinator } from './ImportCoordinator'
 import { dragAudioFileIdentity } from './DragAudioFile'
+import { appLogger } from '../../logging/AppLogger'
 
 const SOURCE_ID = '00000000-0000-4000-8000-000000000001'
 const IMPORT_ID = '00000000-0000-4000-8000-000000000002'
@@ -92,6 +93,70 @@ function deferred<T = void>() {
 }
 
 describe('ImportCoordinator transaction', () => {
+  it('returns the committed drop when removing staging fails', async () => {
+    const { workspace, sourcePath } = await setup({ build: vi.fn(buildStagedCache) })
+    const remove = vi.fn().mockRejectedValue(new Error('staging cleanup failed'))
+    const warning = vi.spyOn(appLogger, 'warn')
+    try {
+      const coordinator = new ImportCoordinator(workspace, {
+        builder: { build: buildStagedCache },
+        probe: vi.fn(async () => metadata),
+        createId: () => SOURCE_ID,
+        availableBytes: async () => Number.MAX_SAFE_INTEGER,
+        remove,
+      })
+      const result = await coordinator.import(
+        IMPORT_ID,
+        sourcePath,
+        'copy',
+        workspace.project,
+        (operation) => operation((project) => workspace.save(project), workspace.project),
+        undefined,
+        {
+          duration: 1,
+          fileIdentity: (await dragAudioFileIdentity(sourcePath))!,
+          placement: { kind: 'new-track' },
+        },
+      )
+      expect(result.drop).toEqual({ kind: 'new-track', track: workspace.project.tracks[0] })
+      expect(workspace.project.audioSources).toHaveLength(1)
+      expect(warning).toHaveBeenCalledWith(
+        'Could not remove staging after committing an audio import.',
+      )
+      expect(remove).toHaveBeenCalledOnce()
+    } finally {
+      warning.mockRestore()
+    }
+  })
+
+  it('rejects a drag whose original is replaced during cache staging', async () => {
+    const { coordinator, workspace, sourcePath } = await setup({
+      build: async (request) => {
+        await writeFile(sourcePath, new Uint8Array([9, 8, 7, 6, 5]))
+        return buildStagedCache(request)
+      },
+    })
+    const publish = vi.fn(async (project: ProjectFile) => workspace.save(project))
+    await expect(
+      coordinator.import(
+        IMPORT_ID,
+        sourcePath,
+        'copy',
+        workspace.project,
+        (operation) => operation(publish, workspace.project),
+        undefined,
+        {
+          duration: 1,
+          fileIdentity: (await dragAudioFileIdentity(sourcePath))!,
+          placement: { kind: 'new-track' },
+        },
+      ),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(publish).not.toHaveBeenCalled()
+    expect(workspace.project.audioSources).toHaveLength(0)
+    expect(await readdir(join(workspace.root, '.staging'))).toEqual([])
+  })
+
   it('commits a drop into the exact existing track, including edits made during preparation', async () => {
     const { coordinator, workspace, sourcePath } = await setup({ build: vi.fn(buildStagedCache) })
     const previewedProject = ProjectFileSchema.parse({

@@ -1083,7 +1083,7 @@ export function WaveformView({
                             width: audioDrop.duration * rulerScale,
                           }}
                         >
-                          {audioDrop.displayName}
+                          <span>{audioDrop.displayName}</span>
                         </div>
                       )}
                   </div>
@@ -1128,7 +1128,7 @@ export function WaveformView({
                   width: audioDrop.duration * rulerScale,
                 }}
               >
-                {audioDrop.displayName}
+                <span>{audioDrop.displayName}</span>
               </div>
             )}
           </div>

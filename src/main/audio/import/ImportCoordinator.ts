@@ -29,6 +29,7 @@ import { fingerprintAudioFile, verifyAudioFingerprint } from './audioFingerprint
 
 import { nextTrackColor } from '../../../shared/trackColors'
 import { dragAudioFileIdentity } from './DragAudioFile'
+import { appLogger } from '../../logging/AppLogger'
 
 export type DraggedAudioImport = Omit<AudioDropCommitRequest, 'id'> & { fileIdentity: string }
 
@@ -195,6 +196,8 @@ export class ImportCoordinator {
           (!dropBase || !canPlaceAudioDrop(dropBase.tracks, drop.placement, drop.duration))
         )
           throw new DOMException('Drop destination changed', 'AbortError')
+        await assertDragFile()
+        this.throwIfAborted(controller.signal)
         active.state = 'committing'
         progress('publishing', 0.99)
         await mkdir(join(this.workspace.root, 'cache'), { recursive: true })
@@ -264,7 +267,12 @@ export class ImportCoordinator {
       try {
         await remove(target, { recursive: true, force: true })
       } catch (error) {
-        cleanupErrors.push(error)
+        if (result) {
+          // The media and project are durable. Return their delta even if staging remains.
+          appLogger.warn('Could not remove staging after committing an audio import.')
+        } else {
+          cleanupErrors.push(error)
+        }
       }
     }
     this.active = null

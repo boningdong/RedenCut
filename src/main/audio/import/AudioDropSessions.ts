@@ -18,7 +18,8 @@ export type AudioDropInput =
 
 export type AudioDropSource = (
   window: BrowserWindow,
-  dispatch: (event: AudioDropInput) => void,
+  dispatch: (event: AudioDropInput) => boolean,
+  accepts: (point: AudioDropPoint) => boolean,
 ) => () => void
 
 interface ActiveDrag {
@@ -40,7 +41,12 @@ export class AudioDropSessions {
 
   connect(window: BrowserWindow, source: AudioDropSource): void {
     const sender = window.webContents
-    const disconnect = source(window, (event) => this.input(sender, event))
+    const disconnect = source(
+      window,
+      (event) => this.input(sender, event),
+      (point) => this.accepts(sender, point),
+    )
+    sender.on('render-process-gone', () => this.clear(sender))
     sender.once('destroyed', () => {
       disconnect()
       this.clear(sender)
@@ -79,7 +85,23 @@ export class AudioDropSessions {
     this.send(sender, { kind: 'clear', id: active.id })
   }
 
-  private input(sender: WebContents, event: AudioDropInput): void {
+  private accepts(sender: WebContents, { x, y }: AudioDropPoint): boolean {
+    const active = this.active.get(sender.id)
+    return (
+      !!active &&
+      active.workspaceToken === this.workspaceToken() &&
+      active.releasedAt === undefined &&
+      active.regions.some(
+        (region) =>
+          y >= region.top &&
+          y < region.bottom &&
+          x >= region.left &&
+          (x < region.right || (region.includeRight && x === region.right)),
+      )
+    )
+  }
+
+  private input(sender: WebContents, event: AudioDropInput): boolean {
     if (event.kind === 'enter') {
       this.clear(sender)
       const workspaceToken = this.workspaceToken()
@@ -88,7 +110,7 @@ export class AudioDropSessions {
         !isAbsolute(event.path) ||
         !supportedAudioImportExtensions.includes(extname(event.path).slice(1).toLowerCase())
       )
-        return
+        return false
       const active: ActiveDrag = {
         id: randomUUID(),
         path: event.path,
@@ -99,36 +121,27 @@ export class AudioDropSessions {
       }
       this.active.set(sender.id, active)
       void this.probe(sender, active)
-      return
+      return false
     }
     const active = this.active.get(sender.id)
-    if (!active) return
+    if (!active) return false
     if (
       event.kind === 'leave' ||
       event.kind === 'cancel' ||
       active.workspaceToken !== this.workspaceToken()
     ) {
       this.clear(sender)
-      return
+      return false
     }
-    if (active.releasedAt !== undefined || !('point' in event)) return
+    if (active.releasedAt !== undefined || !('point' in event)) return false
     active.point = event.point
     if (event.kind === 'move') {
       this.publish(sender, active, 'hover')
-      return
+      return this.accepts(sender, event.point)
     }
-    const { x, y } = event.point
-    if (
-      !active.regions.some(
-        (region) =>
-          y >= region.top &&
-          y < region.bottom &&
-          x >= region.left &&
-          (x < region.right || (region.includeRight && x === region.right)),
-      )
-    ) {
+    if (!this.accepts(sender, event.point)) {
       this.clear(sender)
-      return
+      return false
     }
     active.releasedAt = Date.now()
     this.publish(sender, active, 'release')
@@ -136,6 +149,7 @@ export class AudioDropSessions {
       if (this.active.get(sender.id) === active) this.clear(sender)
     }, 5000)
     expiry.unref()
+    return true
   }
 
   private publish(sender: WebContents, active: ActiveDrag, kind: 'hover' | 'release'): void {

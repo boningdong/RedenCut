@@ -9,7 +9,12 @@ export const HarnessAudioDragSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('begin'),
-      fixture: z.enum(['short.wav', 'mandarin-short-female.wav', 'mandarin-short-female.m4a']),
+      fixture: z.enum([
+        'short.wav',
+        'tiny.wav',
+        'mandarin-short-female.wav',
+        'mandarin-short-female.m4a',
+      ]),
       point: AudioDropPointSchema,
     })
     .strict(),

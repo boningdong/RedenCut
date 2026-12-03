@@ -29,7 +29,7 @@ const repository = process.cwd()
 const run = promisify(execFile)
 
 async function stageFixture(
-  fixture: 'short.wav' | 'mandarin-short-female.wav' | 'mandarin-short-female.m4a',
+  fixture: 'short.wav' | 'tiny.wav' | 'mandarin-short-female.wav' | 'mandarin-short-female.m4a',
 ) {
   const destination = join(mailbox, fixture)
   if (
@@ -39,11 +39,20 @@ async function stageFixture(
     )
   )
     return destination
-  if (fixture === 'short.wav') {
+  if (fixture === 'short.wav' || fixture === 'tiny.wav') {
     const original = resolveHarnessAudioFixture(repository, 'mandarin-short-female.wav')
     await run(
       getFfmpegPath(),
-      ['-loglevel', 'error', '-n', '-i', original, '-t', '1.25', destination],
+      [
+        '-loglevel',
+        'error',
+        '-n',
+        '-i',
+        original,
+        '-t',
+        fixture === 'tiny.wav' ? '0.08' : '1.25',
+        destination,
+      ],
       {
         env: runtimeEnvironment(process.env),
         timeout: 1000,
