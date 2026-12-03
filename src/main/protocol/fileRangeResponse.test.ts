@@ -27,7 +27,10 @@ afterEach(async () => {
 
 describe('createFileRangeResponse', () => {
   it('is the cache adapter composed by the Electron main entrypoint', async () => {
-    const mainSource = await readFile(join(__dirname, '../index.ts'), 'utf8')
+    const entrypoint = await readFile(join(__dirname, '../index.ts'), 'utf8')
+    expect(entrypoint).toContain("import { startRedenCut } from './Application'")
+    expect(entrypoint).toContain('startRedenCut()')
+    const mainSource = await readFile(join(__dirname, '../Application.ts'), 'utf8')
     expect(mainSource).toContain(
       "import { createFileRangeResponse } from './protocol/fileRangeResponse'",
     )

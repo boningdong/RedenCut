@@ -1,4 +1,5 @@
-import type { AudioSource, AudioSourceId, ProjectFile } from './ProjectTypes'
+import type { AudioSource, AudioSourceId, Clip, ProjectFile, Track } from './ProjectTypes'
+import type { AudioDropPlacement } from './AudioDropPlacement'
 
 export type ImportMode = 'copy' | 'reference'
 export type ImportJobState = 'preparing' | 'committing' | 'committed' | 'cancelled' | 'failed'
@@ -9,6 +10,15 @@ type ImportStage =
 export interface ImportSelection {
   token: string
   displayName: string
+}
+
+export type AudioDropDelta =
+  { kind: 'new-track'; track: Track } | { kind: 'existing-track'; clip: Clip }
+
+export interface AudioDropCommitRequest {
+  id: string
+  placement: AudioDropPlacement
+  duration: number
 }
 
 export interface ImportProgress {
@@ -36,6 +46,7 @@ export interface ImportResult<CommitValue = void> {
   source: AudioSource
   cache: AudioSourceCacheDescriptor
   value: CommitValue
+  drop?: AudioDropDelta
 }
 
 export interface WorkspaceDescriptor {

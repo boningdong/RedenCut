@@ -32,6 +32,7 @@
 
 - Pure placement and trimming calculations belong to [`TimelinePlacement.ts`](../src/renderer/src/domain/TimelinePlacement.ts) and [`TimelineEdits.ts`](../src/renderer/src/domain/TimelineEdits.ts); pointer previews belong to [`UseClipInteraction.ts`](../src/renderer/src/components/Waveform/UseClipInteraction.ts).
 - Commit structural clip edits through `TimelineStore.commitStructuralEdit` against the expected track snapshot. Reject stale previews; canceled and unchanged gestures add no history entry.
+- External audio drop uses the shared exact-placement check in `AudioDropPlacement.ts`. Main owns file identity and duration and grants a single-use selection after release; the renderer owns editable viewport geometry. Revalidate placement with a reserved live draft before publishing managed media and apply the committed drop as one timeline history entry.
 - The project-local [`TimelineClipboardStore`](../src/renderer/src/stores/TimelineClipboardStore.ts) resets on project replacement. [`ClipClipboardActions`](../src/renderer/src/actions/ClipClipboardActions.ts) shares original audio sources while assigning independent clip and redaction identities to copies.
 - Keep user-facing placement, trimming, selection, and shortcut behavior in the [editor interaction reference](key-mappings.md#clip-clipboard-and-selection).
 

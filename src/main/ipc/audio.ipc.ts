@@ -2,6 +2,13 @@ import { appLogger } from '../logging/AppLogger'
 import { randomUUID } from 'crypto'
 import { basename } from 'path'
 import { BrowserWindow, ipcMain } from 'electron'
+import {
+  AudioDropChannels,
+  AudioDropRegionsSchema,
+  type AudioDropDelta,
+} from '../../shared/AudioDropTypes'
+import type { AudioDropSessions } from '../audio/import/AudioDropSessions'
+import { createAudioDropCommitAdmission } from '../audio/import/AudioDropCommitAdmission'
 import { nativeProjectDialogs } from '../dialogs/nativeProjectDialogs'
 import type { ProjectDialogs } from '../dialogs/ProjectDialogs'
 import type { ImportJobRequest, SessionJobResult } from '../../shared/ipc.types'
@@ -20,7 +27,16 @@ export function registerAudioIpc(
   jobs: SessionJobRegistry,
   diagnosticSink: DiagnosticSink = appLogger.reportError,
   dialogs: ProjectDialogs = nativeProjectDialogs,
+  drops?: AudioDropSessions,
 ): void {
+  const admitDropCommit = drops && createAudioDropCommitAdmission()
+  if (drops) {
+    ipcMain.on(AudioDropChannels.Regions, (event, input: unknown) => {
+      if (event.senderFrame !== event.sender.mainFrame) return
+      const result = AudioDropRegionsSchema.safeParse(input)
+      if (result.success) drops.setRegions(event.sender, result.data)
+    })
+  }
   const selections = new Map<
     string,
     {
@@ -74,91 +90,138 @@ export function registerAudioIpc(
   )
 
   ipcMain.handle('audio:start-import', (event, input: unknown) =>
-    toIpcResult(async (): Promise<SessionJobResult<RendererSession>> => {
-      const request = importRequest(input)
-      controller.assertCurrent(request)
-      const selection = selections.get(request.selectionToken)
-      selections.delete(request.selectionToken)
-      const activeSelection = senderSelections.get(event.sender.id)
-      if (
-        activeSelection?.sender === event.sender &&
-        activeSelection.token === request.selectionToken
-      )
-        senderSelections.delete(event.sender.id)
-      if (
-        !selection ||
-        selection.senderId !== event.sender.id ||
-        selection.workspaceToken !== request.workspaceToken ||
-        selection.expiresAt < Date.now()
-      )
-        throw new PublicIpcError('invalid-request')
-      if (controller.workspace.root !== coordinatorRoot) {
-        coordinator = new ImportCoordinator(controller.workspace)
-        coordinatorRoot = controller.workspace.root
-      }
-      const jobCoordinator = coordinator
-      let operation!: Promise<SessionJobResult<RendererSession>>
-      const identity = {
-        kind: 'import' as const,
-        ...requestEnvelope(request),
-        senderId: event.sender.id,
-      }
-      const cancellationKey = importIdentityKey(identity)
-      cancellationOutcomes.delete(cancellationKey)
-      const unregister = jobs.register(identity, () => {
-        operation = (async () => {
-          const project = mergeProjectDraft(controller.workspace.project, request.draft)
-          const imported = await jobCoordinator.import<RendererSession>(
-            request.jobId,
-            selection.path,
-            request.mode,
-            project,
-            (commit, signal) =>
-              controller.runBackgroundTransition(
-                request,
-                (transaction) =>
-                  commit((preparedProject) => transaction.commitImport(preparedProject)),
-                signal,
-              ),
-            (progress) => {
-              if (event.sender.isDestroyed()) return
-              try {
-                controller.assertWorkspaceCurrent(request)
-              } catch {
-                return
-              }
-              event.sender.send('audio:import-progress', {
-                workspaceToken: request.workspaceToken,
-                revision: request.revision,
-                jobId: request.jobId,
-                displayName: progress.displayName,
-                stage: progress.stage,
-                percent: progress.percent,
-              })
-            },
-          )
-          return { ...requestEnvelope(request), value: imported.value }
-        })()
-        return {
-          cancel: () => {
-            cancellationOutcomes.set(cancellationKey, jobCoordinator.cancel(request.jobId))
-          },
-          settled: operation,
+    toIpcResult(
+      async (): Promise<SessionJobResult<RendererSession> & { drop?: AudioDropDelta }> => {
+        const request = importRequest(input)
+        controller.assertCurrent(request)
+        const dropped = request.dropPlacement
+          ? drops?.claim(event.sender, request.selectionToken, request.workspaceToken)
+          : null
+        const selection = !request.dropPlacement
+          ? selections.get(request.selectionToken)
+          : undefined
+        if (selection?.senderId === event.sender.id) selections.delete(request.selectionToken)
+        const activeSelection = senderSelections.get(event.sender.id)
+        if (
+          activeSelection?.sender === event.sender &&
+          activeSelection.token === request.selectionToken
+        )
+          senderSelections.delete(event.sender.id)
+        if (
+          !dropped &&
+          (!selection ||
+            selection.senderId !== event.sender.id ||
+            selection.workspaceToken !== request.workspaceToken ||
+            selection.expiresAt < Date.now())
+        )
+          throw new PublicIpcError('invalid-request')
+        const sourcePath = dropped?.path ?? selection!.path
+        const drop =
+          dropped && request.dropPlacement
+            ? { ...dropped, placement: request.dropPlacement }
+            : undefined
+        if (controller.workspace.root !== coordinatorRoot) {
+          coordinator = new ImportCoordinator(controller.workspace)
+          coordinatorRoot = controller.workspace.root
         }
-      })
-      const cancelSenderJobs = () => {
-        void jobs.cancelAndSettleSender(event.sender.id).catch(diagnosticSink)
-      }
-      event.sender.once('destroyed', cancelSenderJobs)
-      if (event.sender.isDestroyed()) cancelSenderJobs()
-      try {
-        return await operation
-      } finally {
-        event.sender.removeListener('destroyed', cancelSenderJobs)
-        unregister()
-        if (!cancellationWaiters.has(cancellationKey)) cancellationOutcomes.delete(cancellationKey)
-      }
-    }, diagnosticSink),
+        const jobCoordinator = coordinator
+        let operation!: Promise<SessionJobResult<RendererSession> & { drop?: AudioDropDelta }>
+        const identity = {
+          kind: 'import' as const,
+          ...requestEnvelope(request),
+          senderId: event.sender.id,
+        }
+        const cancellationKey = importIdentityKey(identity)
+        cancellationOutcomes.delete(cancellationKey)
+        const unregister = jobs.register(identity, () => {
+          operation = (async () => {
+            const project = mergeProjectDraft(controller.workspace.project, request.draft)
+            const imported = await jobCoordinator.import<RendererSession>(
+              request.jobId,
+              sourcePath,
+              request.mode,
+              project,
+              async (commit, signal) => {
+                if (drop && admitDropCommit) {
+                  const reply = await admitDropCommit(
+                    event.sender,
+                    {
+                      id: request.selectionToken,
+                      jobId: request.jobId,
+                      duration: drop.duration,
+                      placement: drop.placement,
+                    },
+                    signal,
+                  )
+                  if (!reply || reply.workspaceToken !== request.workspaceToken)
+                    throw new DOMException(
+                      'Drop no longer has an editable destination',
+                      'AbortError',
+                    )
+                  return controller.runTransition(
+                    reply,
+                    (transaction) =>
+                      commit(
+                        (preparedProject) => transaction.commitImport(preparedProject),
+                        mergeProjectDraft(controller.workspace.project, reply.draft),
+                      ),
+                    signal,
+                  )
+                }
+                return controller.runBackgroundTransition(
+                  request,
+                  (transaction) =>
+                    commit((preparedProject) => transaction.commitImport(preparedProject)),
+                  signal,
+                )
+              },
+              (progress) => {
+                if (event.sender.isDestroyed()) return
+                try {
+                  controller.assertWorkspaceCurrent(request)
+                } catch {
+                  return
+                }
+                event.sender.send('audio:import-progress', {
+                  workspaceToken: request.workspaceToken,
+                  revision: request.revision,
+                  jobId: request.jobId,
+                  displayName: progress.displayName,
+                  stage: progress.stage,
+                  percent: progress.percent,
+                })
+              },
+              drop,
+            )
+            return {
+              ...requestEnvelope(request),
+              value: imported.value,
+              ...(imported.drop ? { drop: imported.drop } : {}),
+            }
+          })()
+          return {
+            cancel: () => {
+              cancellationOutcomes.set(cancellationKey, jobCoordinator.cancel(request.jobId))
+            },
+            settled: operation,
+          }
+        })
+        const cancelSenderJobs = () => {
+          void jobs.cancelAndSettleSender(event.sender.id).catch(diagnosticSink)
+        }
+        event.sender.once('destroyed', cancelSenderJobs)
+        if (event.sender.isDestroyed()) cancelSenderJobs()
+        try {
+          return await operation
+        } finally {
+          event.sender.removeListener('destroyed', cancelSenderJobs)
+          unregister()
+          if (!cancellationWaiters.has(cancellationKey))
+            cancellationOutcomes.delete(cancellationKey)
+        }
+      },
+      diagnosticSink,
+    ),
   )
 
   ipcMain.handle('audio:cancel-import', (event, input: unknown) =>
@@ -198,12 +261,25 @@ function importRequest(input: unknown): ImportJobRequest {
     !candidate.draft
   )
     throw new PublicIpcError('invalid-request')
+  const placement = candidate.dropPlacement
+  if (
+    placement !== undefined &&
+    (candidate.mode !== 'copy' ||
+      !placement ||
+      (placement.kind !== 'new-track' &&
+        (placement.kind !== 'existing-track' ||
+          typeof placement.trackId !== 'string' ||
+          !Number.isFinite(placement.outputStart) ||
+          placement.outputStart < 0)))
+  )
+    throw new PublicIpcError('invalid-request')
   return {
     ...precondition,
     jobId,
     selectionToken: candidate.selectionToken,
     mode: candidate.mode as ImportMode,
     draft: candidate.draft,
+    ...(placement ? { dropPlacement: placement } : {}),
   }
 }
 

@@ -17,5 +17,6 @@
     "../src/main/dialogs/HarnessDialogMailbox.ts",
     "../src/main/diagnostics/DiagnosticZipTestSupport.ts",
     "../e2e/**/*.ts"
-  ]
+  ],
+  "exclude": ["runtime/AudioDropTestEntry.ts"]
 }

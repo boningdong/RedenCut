@@ -51,7 +51,9 @@ test('preload methods use path-free session requests and results', () => {
     (expected: SessionPrecondition) => Promise<ImportSelection | null>
   >()
   expectTypeOf<IElectronAPI['audio']['startImport']>().toEqualTypeOf<
-    (request: ImportJobRequest) => Promise<SessionJobResult<RendererSession>>
+    (
+      request: ImportJobRequest,
+    ) => Promise<SessionJobResult<RendererSession> & { drop?: AudioDropDelta }>
   >()
   expectTypeOf<IElectronAPI['audio']['cancelImport']>().toEqualTypeOf<
     (request: CancelSessionJobRequest) => Promise<ImportCancellationResult>
@@ -119,3 +121,4 @@ test('app preference IPC carries revisioned snapshots and returns an unsubscribe
     (listener: (snapshot: AppPreferencesSnapshot) => void) => () => void
   >()
 })
+import type { AudioDropDelta } from './import.types'

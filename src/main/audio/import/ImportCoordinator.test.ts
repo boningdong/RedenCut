@@ -4,9 +4,10 @@ import { join } from 'path'
 import { describe, expect, it, vi } from 'vitest'
 import { ProjectWorkspace } from '../../project/ProjectWorkspace'
 import { AudioSourceCacheManifestSchema } from '../cache/cacheManifest'
-import type { ProjectFile } from '../../../shared/ProjectTypes'
+import { ProjectFileSchema, type ProjectFile } from '../../../shared/ProjectTypes'
 import type { CacheBuildRequest } from './FfmpegAudioSourceCacheBuilder'
 import { ImportCoordinator } from './ImportCoordinator'
+import { dragAudioFileIdentity } from './DragAudioFile'
 
 const SOURCE_ID = '00000000-0000-4000-8000-000000000001'
 const IMPORT_ID = '00000000-0000-4000-8000-000000000002'
@@ -91,6 +92,70 @@ function deferred<T = void>() {
 }
 
 describe('ImportCoordinator transaction', () => {
+  it('commits a drop into the exact existing track, including edits made during preparation', async () => {
+    const { coordinator, workspace, sourcePath } = await setup({ build: vi.fn(buildStagedCache) })
+    const previewedProject = ProjectFileSchema.parse({
+      ...workspace.project,
+      tracks: [{ id: 'target', name: 'Before', clips: [] }],
+    })
+    const currentProject = ProjectFileSchema.parse({
+      ...previewedProject,
+      tracks: [{ id: 'target', name: 'Renamed during preparation', clips: [] }],
+    })
+    const result = await coordinator.import(
+      IMPORT_ID,
+      sourcePath,
+      'copy',
+      previewedProject,
+      (operation) => operation((project) => workspace.save(project), currentProject),
+      undefined,
+      {
+        duration: 1,
+        fileIdentity: (await dragAudioFileIdentity(sourcePath))!,
+        placement: { kind: 'existing-track', trackId: 'target', outputStart: 3.5 },
+      },
+    )
+    expect(result.project.tracks).toHaveLength(1)
+    expect(result.project.tracks[0].name).toBe('Renamed during preparation')
+    expect(result.drop).toEqual({
+      kind: 'existing-track',
+      clip: expect.objectContaining({ trackId: 'target', sourceEnd: 1, outputStart: 3.5 }),
+    })
+  })
+
+  it('leaves no published artifacts when the destination disappears after preparation', async () => {
+    const { coordinator, workspace, sourcePath } = await setup({ build: vi.fn(buildStagedCache) })
+    const previewedProject = ProjectFileSchema.parse({
+      ...workspace.project,
+      tracks: [{ id: 'target', name: 'Target', clips: [] }],
+    })
+    const publish = vi.fn(async (project: ProjectFile) => workspace.save(project))
+    await expect(
+      coordinator.import(
+        IMPORT_ID,
+        sourcePath,
+        'copy',
+        previewedProject,
+        (operation) => operation(publish, workspace.project),
+        undefined,
+        {
+          duration: 1,
+          fileIdentity: (await dragAudioFileIdentity(sourcePath))!,
+          placement: { kind: 'existing-track', trackId: 'target', outputStart: 2 },
+        },
+      ),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(publish).not.toHaveBeenCalled()
+    expect(workspace.project.audioSources).toEqual([])
+    expect(await readdir(join(workspace.root, '.staging'))).toEqual([])
+    await expect(stat(join(workspace.root, 'media', SOURCE_ID))).rejects.toMatchObject({
+      code: 'ENOENT',
+    })
+    await expect(stat(join(workspace.root, 'cache', SOURCE_ID))).rejects.toMatchObject({
+      code: 'ENOENT',
+    })
+  })
+
   it('publishes copied media and project state only after cache completion', async () => {
     const builder = { build: vi.fn(buildStagedCache) }
     const { coordinator, workspace, sourcePath } = await setup(builder)

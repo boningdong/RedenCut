@@ -20,7 +20,8 @@ import { LocaleNotice } from './components/LocaleNotice'
 import { attachRedactionPreview } from './actions/PlaybackActions'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type { AudioSourceId } from '@shared/ProjectTypes'
-import type { ImportMode } from '@shared/import.types'
+import type { AudioDropDelta, ImportMode } from '@shared/import.types'
+import { canPlaceAudioDrop } from '@shared/AudioDropPlacement'
 import type {
   OpenProjectRequest,
   OpenProjectResult,
@@ -37,6 +38,7 @@ import { ContinuousPcmSampleProvider } from './audio/samples/ContinuousPcmSample
 import { BinaryWaveformDataProvider } from './components/Waveform/BinaryWaveformDataProvider'
 import type { WaveformDataProvider } from './components/Waveform/WaveformDataProvider'
 import { WaveformView } from './components/Waveform/WaveformView'
+import type { WaveformAudioDrop } from './components/Waveform/UseAudioDrop'
 import { FileInfoPanel } from './components/FileInfoPanel'
 import { EditorWorkspace } from './components/Workspace/EditorWorkspace'
 import { TransportBar } from './components/Transport/TransportBar'
@@ -46,7 +48,12 @@ import { Icon } from './components/ui/Icon'
 import { Button } from './components/ui/Button'
 import { useEditorStore } from './stores/editor.store'
 import { usePlaybackStore } from './stores/PlaybackStore'
-import { useTimelineStore } from './stores/TimelineStore'
+import {
+  applyCommittedAudioDrop,
+  releaseAudioDropCommit,
+  reserveAudioDropCommit,
+  useTimelineStore,
+} from './stores/TimelineStore'
 import { useTranscriptStore } from './stores/transcript.store'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { createSessionLoadCoordinator, type SessionLoadCoordinator } from './sessionLoadCoordinator'
@@ -335,19 +342,30 @@ export default function App() {
   )
 
   const applyBackgroundSession = useCallback(
-    async (incoming: RendererSession, submittedDraft: ProjectDraft) => {
+    async (
+      incoming: RendererSession,
+      submittedDraft: ProjectDraft,
+      importedDrop?: { jobId: string; delta: AudioDropDelta },
+    ) => {
       const player = playerRef.current
       const before = useEditorStore.getState().session
       if (!before || before.workspaceToken !== incoming.workspaceToken) return
+      let registrationError: PublicMessage | undefined
       for (const source of incoming.sources) {
         if (!before.sources.some((existing) => existing.id === source.id)) {
-          await player?.registerAudioSource(
-            source.id,
-            new ContinuousPcmSampleProvider({
-              ...source.cache,
-              workspaceToken: incoming.workspaceToken,
-            }),
-          )
+          try {
+            await player?.registerAudioSource(
+              source.id,
+              new ContinuousPcmSampleProvider({
+                ...source.cache,
+                workspaceToken: incoming.workspaceToken,
+              }),
+            )
+          } catch (error) {
+            if (!importedDrop) throw error
+            // The project commit already won; a playback failure cannot discard its editor delta.
+            registrationError ??= normalizePublicError(error)
+          }
         }
       }
       const latest = useEditorStore.getState().session
@@ -357,7 +375,7 @@ export default function App() {
         player !== playerRef.current
       )
         return
-      if (incoming.revision < latest.revision) return
+      if (incoming.revision < latest.revision && !importedDrop) return
       const visible = snapshotDraft()!
       if (observedBackgroundTracks.current?.workspaceToken !== incoming.workspaceToken)
         observedBackgroundTracks.current = {
@@ -369,12 +387,20 @@ export default function App() {
         submittedIds.add(track.id)
       const visibleIds = new Set(visible.tracks.map((track) => track.id))
       const additions = incoming.draft.tracks.filter(
-        (track) => !submittedIds.has(track.id) && !visibleIds.has(track.id),
+        (track) =>
+          !submittedIds.has(track.id) &&
+          !visibleIds.has(track.id) &&
+          !(importedDrop?.delta.kind === 'new-track' && importedDrop.delta.track.id === track.id),
       )
       for (const track of incoming.draft.tracks) submittedIds.add(track.id)
+      if (importedDrop && !applyCommittedAudioDrop(importedDrop.jobId, importedDrop.delta))
+        throw new Error('Committed drop no longer matches the editor')
       useTimelineStore.getState().appendImportedTracks(additions)
       const mergedTracks = useTimelineStore.getState().tracks
-      const published = { ...incoming, draft: { ...visible, tracks: mergedTracks } }
+      const published = {
+        ...(incoming.revision < latest.revision ? latest : incoming),
+        draft: { ...visible, tracks: mergedTracks },
+      }
       useTimelineStore.getState().refreshAudioSources(published.sources)
       useTranscriptStore.getState().loadAnalyses(published.speechAnalyses)
       loadEditorSession(published, true)
@@ -386,6 +412,7 @@ export default function App() {
             next.set(source.id, new BinaryWaveformDataProvider(source.cache))
         return next
       })
+      if (registrationError) setError(registrationError)
     },
     [loadEditorSession],
   )
@@ -727,12 +754,37 @@ export default function App() {
     onSave: importState ? undefined : () => void save(false),
   })
 
+  useEffect(() => {
+    const api = window.electronAPI.audioDrop
+    return api?.onCommitRequest(({ jobId, placement, duration }) => {
+      const current = useEditorStore.getState().session
+      const draft = snapshotDraft()
+      const job = importJob.current
+      const ready =
+        current &&
+        draft &&
+        job?.jobId === jobId &&
+        job.workspaceToken === current.workspaceToken &&
+        !suspendedSession.current &&
+        canPlaceAudioDrop(draft.tracks, placement, duration) &&
+        reserveAudioDropCommit(jobId)
+      api.replyToCommit(
+        jobId,
+        ready
+          ? { jobId, draft, workspaceToken: current.workspaceToken, revision: current.revision }
+          : null,
+      )
+    })
+  }, [])
+
   const importAudio = useCallback(
-    async (mode: ImportMode) => {
+    async (mode: ImportMode, drop?: WaveformAudioDrop) => {
       const selectionSession = useEditorStore.getState().session
-      if (!selectionSession || importState) return
-      const selection = await window.electronAPI.audio.selectImportFile(selectionSession)
-      if (!selection) return
+      if (!selectionSession || importJob.current || importState) return false
+      const selection = drop
+        ? { token: drop.id, displayName: drop.displayName }
+        : await window.electronAPI.audio.selectImportFile(selectionSession)
+      if (!selection || importJob.current) return false
       const submittedDraft = snapshot()
       const submittedSession = useEditorStore.getState().session
       if (
@@ -740,7 +792,7 @@ export default function App() {
         !submittedSession ||
         submittedSession.workspaceToken !== selectionSession.workspaceToken
       )
-        return
+        return false
       const id = crypto.randomUUID()
       setImportState({
         id,
@@ -762,6 +814,7 @@ export default function App() {
           selectionToken: selection.token,
           mode,
           draft: submittedDraft,
+          ...(drop ? { dropPlacement: drop.placement } : {}),
         })
         const latestSession = useEditorStore.getState().session
         const identity = {
@@ -775,7 +828,12 @@ export default function App() {
           latestSession?.workspaceToken === imported.workspaceToken
         ) {
           usePreparationProgressStore.getState().prepareEditor(id)
-          await applyBackgroundSession(imported.value, submittedDraft)
+          await applyBackgroundSession(
+            imported.value,
+            submittedDraft,
+            imported.drop ? { jobId: id, delta: imported.drop } : undefined,
+          )
+          return true
         }
       } catch (reason) {
         const identity = {
@@ -784,11 +842,13 @@ export default function App() {
           revision: submittedSession.revision,
         }
         if (
+          (!drop || normalizePublicError(reason).reason !== 'cancelled') &&
           importJobMatches(importJob.current, identity) &&
           sessionMatchesTranscriptJob(useEditorStore.getState().session, identity)
         )
           setError(normalizePublicError(reason))
       } finally {
+        releaseAudioDropCommit(id)
         const identity = {
           jobId: id,
           workspaceToken: submittedSession.workspaceToken,
@@ -800,6 +860,7 @@ export default function App() {
         )
           invalidateImportJob()
       }
+      return false
     },
     [importState, invalidateImportJob, applyBackgroundSession, snapshot],
   )
@@ -1047,6 +1108,7 @@ export default function App() {
                 setError(normalizePublicError(reason)),
               )
             }
+            onAudioDrop={(drop) => importAudio('copy', drop)}
             isImporting={Boolean(importState)}
           />
         )}

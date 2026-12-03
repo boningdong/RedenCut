@@ -1,4 +1,6 @@
 import type { DiagnosticCollectionRequest } from './DiagnosticBundleTypes'
+import type { AudioDropAPI, AudioDropDelta } from './AudioDropTypes'
+import type { AudioDropPlacement } from './AudioDropPlacement'
 import type { ProjectCommand, ProjectCloseRequest } from './ProjectCommands'
 import type { DiagnosticReportPreview, DiagnosticSaveResult } from './diagnostics.types'
 import type { PreparedAudioAPI } from './PreparedAudioTypes'
@@ -70,6 +72,7 @@ export interface ImportJobRequest extends SessionJobRequest {
   selectionToken: string
   mode: ImportMode
   draft: ProjectDraft
+  dropPlacement?: AudioDropPlacement
 }
 
 export interface TranscriptionJobRequest extends SessionJobRequest<TranscriptionJobId> {
@@ -125,6 +128,7 @@ export interface RenderProgress {
 export interface RenderProgressEvent extends SessionJobRequest<ExportJobId>, RenderProgress {}
 
 export interface IElectronAPI {
+  audioDrop?: AudioDropAPI
   preparedAudio: PreparedAudioAPI
   resourcesSelectWhisper(modelId: string): Promise<ResourceSnapshot>
   resourcesGet(): Promise<ResourceSnapshot>
@@ -147,7 +151,9 @@ export interface IElectronAPI {
   }
   audio: {
     selectImportFile(expected: SessionPrecondition): Promise<ImportSelection | null>
-    startImport(request: ImportJobRequest): Promise<SessionJobResult<RendererSession>>
+    startImport(
+      request: ImportJobRequest,
+    ): Promise<SessionJobResult<RendererSession> & { drop?: AudioDropDelta }>
     cancelImport(request: CancelSessionJobRequest): Promise<ImportCancellationResult>
   }
   mediaRecovery: {

@@ -19,6 +19,7 @@ export interface RuntimeOptions {
   startupTimeoutMs?: number
   readinessTimeoutMs?: number
   applicationEntry?: string
+  audioDrop?: boolean
   uiTimeoutMs?: number
   shutdownTimeoutMs?: number
 }

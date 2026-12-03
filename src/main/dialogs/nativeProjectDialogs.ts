@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next'
 import { createTranslator } from '../../shared/i18n/createTranslator'
 import { dialog } from 'electron'
 import { APP_FILE_EXT, APP_NAME } from '../../shared/constants'
+import { supportedAudioImportExtensions } from '../audio/import/DragAudioFile'
 import type { ProjectDialogs } from './ProjectDialogs'
 
 const englishTranslator = createTranslator('en').getFixedT('en')
@@ -18,7 +19,7 @@ export function createNativeProjectDialogs(
         filters: [
           {
             name: t('dialogs.audioFiles'),
-            extensions: ['wav', 'mp3', 'flac', 'aac', 'm4a', 'ogg', 'aiff'],
+            extensions: supportedAudioImportExtensions,
           },
         ],
         properties: ['openFile'],

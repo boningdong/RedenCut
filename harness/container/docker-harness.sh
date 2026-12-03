@@ -11,7 +11,7 @@ Usage: docker-harness.sh ACTION ...
   build base|speech                 Build image(s); speech builds base first.
   run base|speech [--models-path DIR] -- COMMAND [ARG...]  Use a built image; compile checkout at startup.
   test harness|e2e-base|e2e-speech|e2e-all [--models-path DIR]
-  mcp [base|speech] [--models-path DIR]  Serve MCP over stdio.
+  mcp [base|speech] [--audio-drop] [--models-path DIR]  Serve MCP over stdio.
 
 Models resolve from --models-path, REDENCUT_MODELS_PATH, then the platform app models directory.
 Existing host models mount read-only at /models; install with 'npm run setup:models --'.

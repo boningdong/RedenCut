@@ -477,6 +477,7 @@ export const simplifiedChineseResources = {
     zoomIn: '放大',
     volume: '轨道 / 音量',
     addTrack: '+ 添加轨道',
+    dropNewTrack: '添加到新轨道',
     editHint: '跨轨拖动 · Shift 点击多选 · 拖动边缘裁剪',
     transcriptHint: '请在转写中编辑所选文字，以保留声学边界',
     details: '音频详情',

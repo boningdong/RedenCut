@@ -15,6 +15,7 @@ import { assertCloseAllowed } from './closePreconditions'
 import { ElectronSession } from './ElectronSession'
 import { OperationGate } from './OperationGate'
 import { inspectOrphanRuns } from './orphanInspection'
+import { audioDropMailbox, submitHarnessAudioDrag, type HarnessAudioDrag } from './AudioDropMailbox'
 import type {
   ApplicationDiagnostics,
   GenerationIdentity,
@@ -77,7 +78,10 @@ export class HarnessRuntime {
       if (options.rebuild) {
         this.update({ state: 'starting', stage: 'build' })
         try {
-          const result = await execFileAsync('npm', ['run', 'build'], {
+          const config = this.options.audioDrop
+            ? ['--', '--config', 'electron.harness-audio-drop.config.ts']
+            : []
+          const result = await execFileAsync('npm', ['run', 'build', ...config], {
             cwd: this.options.repositoryRoot,
             timeout: 120_000,
             maxBuffer: 4 * 1024 * 1024,
@@ -219,6 +223,32 @@ export class HarnessRuntime {
       }
       this.artifacts!.record(identity.generation, 'dialog-prepared', request)
       return { prepared: true }
+    })
+  }
+
+  async audioDrag(action: HarnessAudioDrag, identity: GenerationIdentity, signal?: AbortSignal) {
+    if (!this.options.audioDrop) throw new Error('AUDIO_DRAG_NOT_ENABLED')
+    this.assertReady(identity)
+    return this.gate.runUi(async () => {
+      this.assertReady(identity)
+      if (!this.hasSnapshot) throw new Error('SNAPSHOT_REQUIRED: capture browser_snapshot first')
+      const { runId, generation } = identity
+      this.artifacts!.record(generation, 'audio-drag-action', action)
+      try {
+        const result = await submitHarnessAudioDrag(
+          audioDropMailbox(this.artifacts!.directory, generation),
+          runId,
+          generation,
+          action,
+          signal,
+        )
+        this.artifacts!.record(generation, 'audio-drag-result', { kind: action.kind, ...result })
+        return result
+      } catch (error) {
+        // Delivery of an interrupted action is uncertain. Do not reuse this generation.
+        this.fail(error)
+        throw error
+      }
     })
   }
 

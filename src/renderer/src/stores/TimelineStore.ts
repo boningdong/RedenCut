@@ -107,6 +107,7 @@ function commitTimelineEdit(
 ): boolean {
   const current = useTimelineStore.getState()
   if (
+    audioDropCommitLease ||
     current.tracks !== expected ||
     (timelineValuesEqual(expected, next) &&
       timelineValuesEqual(current.timelineBookmarks, nextBookmarks))
@@ -333,11 +334,48 @@ const initialState = {
   insertMode: false,
 }
 
+let audioDropCommitLease: { jobId: string; tracks: Track[] } | undefined
+
+export function reserveAudioDropCommit(jobId: string): boolean {
+  if (audioDropCommitLease || useEditorHistoryStore.getState().busy) return false
+  audioDropCommitLease = { jobId, tracks: useTimelineStore.getState().tracks }
+  return true
+}
+
+export function releaseAudioDropCommit(jobId: string): void {
+  if (audioDropCommitLease?.jobId === jobId) audioDropCommitLease = undefined
+}
+
+export function applyCommittedAudioDrop(jobId: string, drop: AudioDropDelta): boolean {
+  const lease = audioDropCommitLease
+  const timeline = useTimelineStore.getState()
+  if (lease?.jobId !== jobId || lease.tracks !== timeline.tracks) return false
+  const next =
+    drop.kind === 'new-track'
+      ? [...lease.tracks, drop.track]
+      : lease.tracks.map((track) =>
+          track.id === drop.clip.trackId
+            ? {
+                ...track,
+                clips: [...track.clips, drop.clip].sort(
+                  (left, right) => left.outputStart - right.outputStart,
+                ),
+              }
+            : track,
+        )
+  const clipId = drop.kind === 'new-track' ? drop.track.clips[0]?.id : drop.clip.id
+  releaseAudioDropCommit(jobId)
+  const selection = normalizedSelection(next, clipId ? [clipId] : [], clipId)
+  const selectedTrackId = drop.kind === 'new-track' ? drop.track.id : drop.clip.trackId
+  return commitTimelineEdit(lease.tracks, next, 'Drop audio', { ...selection, selectedTrackId })
+}
+
 export const useTimelineStore = create<TimelineState>()((set, get) => ({
   ...initialState,
 
   // ── initFromAudioSource ─────────────────────────────────────────────────────
   initFromAudioSource(audioSource) {
+    audioDropCommitLease = undefined
     const audioSourceId = audioSource.id
     const duration = audioSource.metadata.durationSeconds
     const trackId = nextId('track')
@@ -384,6 +422,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
 
   // ── loadFromProject ─────────────────────────────────────────────────────────
   loadFromProject(audioSources, tracks, bookmarks = []) {
+    audioDropCommitLease = undefined
     set({
       audioSources,
       tracks: cloneTracks(tracks),
@@ -485,7 +524,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
   },
 
   appendImportedTracks(importedTracks) {
-    if (importedTracks.length === 0) return
+    if (audioDropCommitLease || importedTracks.length === 0) return
     const imported = cloneTracks(importedTracks)
     set((state) => {
       const appendMissing = (tracks: Track[]) => {
@@ -518,6 +557,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
 
   // ── addTrack ────────────────────────────────────────────────────────────────
   addTrack(name, audioSourceId) {
+    if (audioDropCommitLease) return ''
     const trackId = nextId('track')
     const track: Track = {
       id: trackId,
@@ -1152,7 +1192,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
   },
 
   undo() {
-    if (useEditorHistoryStore.getState().busy) return
+    if (audioDropCommitLease || useEditorHistoryStore.getState().busy) return
     const { undoStack, tracks, timelineBookmarks } = get()
     if (undoStack.length === 0) return
     const entry = undoStack[undoStack.length - 1]
@@ -1181,7 +1221,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
 
   // ── redo ────────────────────────────────────────────────────────────────────
   redo() {
-    if (useEditorHistoryStore.getState().busy) return
+    if (audioDropCommitLease || useEditorHistoryStore.getState().busy) return
     const { redoStack, tracks, timelineBookmarks } = get()
     if (redoStack.length === 0) return
     const entry = redoStack[redoStack.length - 1]
@@ -1222,6 +1262,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
 
   // ── reset ────────────────────────────────────────────────────────────────────
   reset() {
+    audioDropCommitLease = undefined
     set((state) => ({ ...initialState, projectGeneration: state.projectGeneration + 1 }))
   },
 }))
@@ -1282,3 +1323,4 @@ function commitTrackSettings(
   )
   commitTimelineEdit(state.tracks, tracks, label)
 }
+import type { AudioDropDelta } from '@shared/import.types'

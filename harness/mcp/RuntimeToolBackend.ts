@@ -3,12 +3,15 @@ import { z } from 'zod'
 import { HarnessDialogRequestSchema } from '../../src/shared/harnessDialog.types'
 import type { HarnessRuntime } from '../runtime/HarnessRuntime'
 import type { ToolBackend } from './ToolBackend'
-import { allowedUiTools, generationSchema, runtimeTools } from './runtimeTools'
+import { allowedUiTools, audioDragTool, generationSchema, runtimeTools } from './runtimeTools'
 
 export class RuntimeToolBackend implements ToolBackend {
   private catalog: Promise<Tool[]> | undefined
 
-  constructor(private readonly runtime: HarnessRuntime) {}
+  constructor(
+    private readonly runtime: HarnessRuntime,
+    private readonly audioDrop = false,
+  ) {}
 
   async listTools(): Promise<Tool[]> {
     this.catalog ??= this.loadCatalog().catch((error: unknown) => {
@@ -25,6 +28,10 @@ export class RuntimeToolBackend implements ToolBackend {
   ): Promise<CallToolResult> {
     try {
       if (signal?.aborted) throw new Error('CALL_CANCELLED')
+      if (this.audioDrop && name === audioDragTool.name) {
+        const { action, ...identity } = audioDragTool.schema.parse(args)
+        return jsonResult(await this.runtime.audioDrag(action, identity, signal))
+      }
       const definition = runtimeTools.find((tool) => tool.name === name)
       if (definition) {
         const parsed = definition.schema.parse(args)
@@ -121,7 +128,7 @@ export class RuntimeToolBackend implements ToolBackend {
         }
       })
     return [
-      ...runtimeTools.map((tool): Tool => ({
+      ...[...runtimeTools, ...(this.audioDrop ? [audioDragTool] : [])].map((tool): Tool => ({
         name: tool.name,
         description: tool.description,
         inputSchema: z.toJSONSchema(tool.schema) as Tool['inputSchema'],
