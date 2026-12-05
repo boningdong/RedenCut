@@ -44,6 +44,8 @@ export interface RenderAudioPlayer extends IAudioPlayer {
 export interface IAudioPlayer {
   getOutputCurrentTime?(): number
   getOutputDuration?(): number
+  /** Seek on the output clock and return the resolved editing timeline position in seconds. */
+  seekToOutputTime?(time: number): number
   // ── Playback control ───────────────────────────────────────────────────────
 
   play(): Promise<void>

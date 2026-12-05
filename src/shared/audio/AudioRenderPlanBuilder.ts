@@ -1,7 +1,11 @@
 import { getNormalizeEffect } from '../TrackEffects'
 import { getIndependentTracks, resolveSourceSpans } from '../SourceRouting'
 import type { Track } from '../ProjectTypes'
-import type { AudioRenderPlan, AudioContribution } from './AudioRenderPlan'
+import {
+  AUDIO_RENDER_SAMPLE_RATE,
+  type AudioRenderPlan,
+  type AudioContribution,
+} from './AudioRenderPlan'
 import type { GainEnvelope } from './GainEnvelope'
 import type { ClipFade } from '../ClipFades'
 import {
@@ -161,7 +165,7 @@ export function buildAudioRenderPlan(
     }
   })
   return {
-    sampleRate: 48000,
+    sampleRate: AUDIO_RENDER_SAMPLE_RATE,
     durationFrames: timeMap.durationFrames,
     tracks: result,
     timeMap,

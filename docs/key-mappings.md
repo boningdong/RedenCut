@@ -109,6 +109,13 @@ Drag either crossfade handle to change both adjacent region widths together; rel
 Escape without an active gesture, Done, or an outside click returns to ordinary overlay selection.
 Keyboard input inside the floating editor stays local, so Space, arrows and Delete cannot trigger background audio edits.
 
+## Transport Counter
+
+- With playable audio, click the current time or focus it and press Enter or Space to edit it in place. The current value is selected and the total remains read-only.
+- Enter seconds (`490` or `490s`), minutes and seconds (`8:10` or `62:30`), or hours, minutes and seconds (`1:02:30`), with up to three fractional digits on seconds. A leading `+` or `-` offsets the playback position at Return. Surrounding whitespace is ignored.
+- Return seeks on the transport’s current playback clock and keeps the current play/pause state, except for normal playback ending at the duration. In Preview Mode, this is the edited output clock. The Audio timeline reveals an offscreen playhead at its editing-ruler position without changing zoom or Follow Playback.
+- Invalid or out-of-range entries keep the field open and leave playback alone. Zero and the exact duration are valid. Escape discards the draft and restores counter focus, as does a successful Return; Tab or clicking away discards the draft and lets focus move normally. Editing keys stay in the field.
+
 ## Native Menu Routing
 
 Main uses `before-input-event` to bypass Electron's default menu accelerators only for Command/Control+S and Command/Control+Z (including Shift+Z).

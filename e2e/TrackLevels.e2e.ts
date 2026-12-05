@@ -28,7 +28,7 @@ test('track volume and gain change real preview output and Normalize remains pla
       await expect
         .poll(
           async () => {
-            const time = await ui.page.locator('.transport-time > span').innerText()
+            const time = await ui.page.getByRole('button', { name: /jump to time/i }).innerText()
             return Number(time.split(':')[1])
           },
           { timeout: 20_000 },
