@@ -2,6 +2,12 @@ import type { Clip, Track } from '@shared/ProjectTypes'
 import { bookmarksInSourceRange } from './TimelineBookmarks'
 
 const end = (clip: Clip) => clip.outputStart + (clip.sourceEnd - clip.sourceStart)
+const overlapsRange = (clip: Clip, start: number, finish: number) =>
+  clip.outputStart < finish && end(clip) > start
+
+export function mixRangeTouchesLockedClip(track: Track, start: number, finish: number): boolean {
+  return track.clips.some((clip) => clip.locked && overlapsRange(clip, start, finish))
+}
 export const linkedMasterForTrack = (tracks: Track[], trackId: string) =>
   tracks.find((track) => track.mixLink?.stemTrackIds.includes(trackId))
 export const isLinkedClip = (tracks: Track[], clipId: string) =>
@@ -82,7 +88,7 @@ export function changeMixSources(
   const master = tracks.find((track) => track.id === mixTrackId)
   if (!master?.mixLink || !Number.isFinite(start) || !Number.isFinite(finish) || finish <= start)
     return null
-  const affected = master.clips.filter((clip) => clip.outputStart < finish && end(clip) > start)
+  const affected = master.clips.filter((clip) => overlapsRange(clip, start, finish))
   if (!affected.length) return null
   if (
     stemTrackIds &&

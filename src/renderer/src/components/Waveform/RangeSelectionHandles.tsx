@@ -6,18 +6,24 @@ export function RangeSelectionHandles({
   selection,
   pxPerSec,
   duration,
+  disabled = false,
+  isProtected,
+  onBlocked,
   onCommit,
   onEditingDrag,
 }: {
   selection: EditorSelection
   pxPerSec: number
   duration: number
+  disabled?: boolean
+  isProtected?(next: EditorSelection): boolean
+  onBlocked?(): void
   onCommit?(next: EditorSelection, original: EditorSelection): boolean
   onEditingDrag?(): void
 }) {
   const { t } = useTranslation()
-  const commitRef = useRef(onCommit)
-  commitRef.current = onCommit
+  const callbacks = useRef({ onCommit, isProtected, onBlocked })
+  callbacks.current = { onCommit, isProtected, onBlocked }
   const gesture = useRef<{
     edge: 'start' | 'end'
     x: number
@@ -36,6 +42,11 @@ export function RangeSelectionHandles({
     }
   }
   useEffect(() => {
+    if (!disabled || !gesture.current) return
+    useEditorStore.getState().setSelection(gesture.current.original)
+    gesture.current = null
+  }, [disabled])
+  useEffect(() => {
     const move = (event: PointerEvent) => {
       const active = gesture.current
       if (!active) return
@@ -45,26 +56,25 @@ export function RangeSelectionHandles({
         active.moved = true
         onEditingDrag?.()
       }
-      useEditorStore
-        .getState()
-        .setSelection(
-          resized(
-            active.original,
-            active.edge,
-            active.original[active.edge] + deltaX / active.scale,
-            active.duration,
-          ),
-        )
+      const next = resized(
+        active.original,
+        active.edge,
+        active.original[active.edge] + deltaX / active.scale,
+        active.duration,
+      )
+      const protectedRange = callbacks.current.isProtected?.(next)
+      useEditorStore.getState().setSelection(protectedRange ? active.original : next)
+      return protectedRange
     }
     const finish = (event: PointerEvent) => {
       const active = gesture.current
       if (!active) return
-      move(event)
+      if (move(event)) callbacks.current.onBlocked?.()
       const next = useEditorStore.getState().selection
       if (
         next &&
         (next.start !== active.original.start || next.end !== active.original.end) &&
-        commitRef.current?.(next, active.original) === false
+        callbacks.current.onCommit?.(next, active.original) === false
       )
         useEditorStore.getState().setSelection(active.original)
       gesture.current = null
@@ -102,6 +112,8 @@ export function RangeSelectionHandles({
           type="button"
           data-range-handle={edge}
           className="mix-range-handle"
+          disabled={disabled}
+          title={disabled ? t('clipProtection.lockedClip') : undefined}
           style={{ left: selection[edge] * pxPerSec - 4 }}
           aria-label={t(
             edge === 'start' ? 'waveform.mixRangeStartHandle' : 'waveform.mixRangeEndHandle',
@@ -111,6 +123,7 @@ export function RangeSelectionHandles({
             if (event.button !== 0) return
             event.preventDefault()
             event.stopPropagation()
+            if (disabled) return
             gesture.current = {
               edge,
               x: event.clientX,
@@ -122,11 +135,13 @@ export function RangeSelectionHandles({
           }}
           onKeyDown={(event) => {
             event.stopPropagation()
-            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+            if (disabled || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
             event.preventDefault()
             const step = (event.shiftKey ? 0.1 : 0.01) * (event.key === 'ArrowLeft' ? -1 : 1)
             const next = resized(selection, edge, selection[edge] + step, duration)
-            if (onCommit?.(next, selection) !== false) useEditorStore.getState().setSelection(next)
+            if (isProtected?.(next)) onBlocked?.()
+            else if (onCommit?.(next, selection) !== false)
+              useEditorStore.getState().setSelection(next)
           }}
         />
       ))}

@@ -2,6 +2,7 @@ import { WaveformPreparationStatus } from './WaveformPreparationStatus'
 import { TimelineScrollbar } from './TimelineScrollbar'
 import { TimelinePlaybackControls } from './TimelinePlaybackControls'
 import { getMixRangeState, isExactMixReplacement } from './MixRangeState'
+import { runMixDialogEdit } from './MixEditResult'
 import { RangeSelectionHandles } from './RangeSelectionHandles'
 import { LinkedClipWaveform } from './LinkedClipWaveform'
 import { MixLinkDialog } from './MixLinkDialog'
@@ -47,7 +48,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AudioSourceId, Clip } from '@shared/ProjectTypes'
 import { getAudioPlayerInstance } from '@shared/PlayerTypes'
 import { useEditorStore } from '../../stores/editor.store'
-import { useTimelineStore } from '../../stores/TimelineStore'
+import { reportClipEditBlock, useTimelineStore } from '../../stores/TimelineStore'
+import { mixRangeTouchesLockedClip } from '../../domain/MixLinkEdits'
 import { useTranscriptStore } from '../../stores/transcript.store'
 import { usePlaybackStore } from '../../stores/PlaybackStore'
 import { ClipView } from './ClipView'
@@ -1024,6 +1026,26 @@ export function WaveformView({
                         selection={selection}
                         pxPerSec={pxPerSec}
                         duration={duration}
+                        disabled={mixRangeTouchesLockedClip(
+                          track,
+                          editingReplacement.start,
+                          editingReplacement.end,
+                        )}
+                        isProtected={(next) => {
+                          const current = useTimelineStore
+                            .getState()
+                            .tracks.find((item) => item.id === track.id)
+                          return (
+                            !!current &&
+                            (mixRangeTouchesLockedClip(
+                              current,
+                              editingReplacement.start,
+                              editingReplacement.end,
+                            ) ||
+                              mixRangeTouchesLockedClip(current, next.start, next.end))
+                          )
+                        }}
+                        onBlocked={() => reportClipEditBlock('lockedClip')}
                         onEditingDrag={stopFollowing}
                         onCommit={(next) => {
                           const original = editingReplacement
@@ -1192,9 +1214,11 @@ export function WaveformView({
           track={mixDialogTrack}
           tracks={tracks}
           onApply={(ids) => {
-            const ok = useTimelineStore.getState().setMixLink(mixDialogTrack.id, ids)
-            if (ok) setMixFeedback(t('waveform.mixLinksSaved'))
-            return ok
+            const result = runMixDialogEdit((onBlocked) =>
+              useTimelineStore.getState().setMixLink(mixDialogTrack.id, ids, onBlocked),
+            )
+            if (result === true) setMixFeedback(t('waveform.mixLinksSaved'))
+            return result
           }}
           onClose={() => setMixDialogId(null)}
         />
@@ -1212,10 +1236,19 @@ export function WaveformView({
             useEditorStore.getState().setSelection({ ...selection, start, end })
           }
           onApply={(ids, start, end) => {
-            const ok = useTimelineStore
-              .getState()
-              .replaceMixSources(replacementTrack.id, start, end, ids, editingReplacement)
-            if (ok) {
+            const result = runMixDialogEdit((onBlocked) =>
+              useTimelineStore
+                .getState()
+                .replaceMixSources(
+                  replacementTrack.id,
+                  start,
+                  end,
+                  ids,
+                  editingReplacement,
+                  onBlocked,
+                ),
+            )
+            if (result === true) {
               setEditingReplacement({ start, end, trackId: replacementTrack.id })
               useEditorStore.getState().setSelection({ ...selection, start, end })
               setMixFeedback(
@@ -1224,17 +1257,19 @@ export function WaveformView({
                 }),
               )
             }
-            return ok
+            return result
           }}
           onRestore={(start, end) => {
-            const ok = useTimelineStore
-              .getState()
-              .restoreMixSources(replacementTrack.id, start, end)
-            if (ok) {
+            const result = runMixDialogEdit((onBlocked) =>
+              useTimelineStore
+                .getState()
+                .restoreMixSources(replacementTrack.id, start, end, onBlocked),
+            )
+            if (result === true) {
               setEditingReplacement(undefined)
               setMixFeedback(t('waveform.mixRestored'))
             }
-            return ok
+            return result
           }}
           onClose={closeReplacement}
         />

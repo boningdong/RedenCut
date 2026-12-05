@@ -532,6 +532,12 @@
   background: var(--color-accent);
   left: 3px;
 }
+.mix-range-handle:disabled {
+  cursor: not-allowed;
+}
+.mix-range-handle:disabled::after {
+  background: var(--color-text-muted);
+}
 .mix-replacement-range {
   position: absolute;
   /* Share the clip label strip; leave the entire waveform region for sources. */

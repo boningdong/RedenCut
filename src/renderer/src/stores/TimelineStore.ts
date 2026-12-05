@@ -105,9 +105,10 @@ type TimelineSelectionUpdate = Pick<
   'selectedClipIds' | 'selectedClipId' | 'timelineSelection' | 'selectedTrackId'
 >
 
-type ClipEditBlock = 'lockedClip' | 'lockedGroup' | 'protectedMixChild'
+export type ClipEditBlockReason = 'lockedClip' | 'lockedGroup' | 'protectedMixChild'
+type ClipEditBlockHandler = (reason: ClipEditBlockReason) => void
 
-export function reportClipEditBlock(reason: ClipEditBlock): false {
+export function reportClipEditBlock(reason: ClipEditBlockReason): false {
   useTimelineStore.setState({ clipEditBlock: { reason } })
   return false
 }
@@ -188,7 +189,7 @@ interface TimelineState {
   redoStack: HistoryEntry[]
   /** Changes whenever the active project timeline is replaced. */
   projectGeneration: number
-  clipEditBlock: { reason: ClipEditBlock } | null
+  clipEditBlock: { reason: ClipEditBlockReason } | null
 
   // ── Initialisation ─────────────────────────────────────────────────────────
 
@@ -220,15 +221,21 @@ interface TimelineState {
 
   // ── Track operations ───────────────────────────────────────────────────────
 
-  setMixLink(mixTrackId: string, stemTrackIds: string[]): boolean
+  setMixLink(mixTrackId: string, stemTrackIds: string[], onBlocked?: ClipEditBlockHandler): boolean
   replaceMixSources(
     mixTrackId: string,
     start: number,
     end: number,
     stemTrackIds: string[],
     previousRange?: { start: number; end: number },
+    onBlocked?: ClipEditBlockHandler,
   ): boolean
-  restoreMixSources(mixTrackId: string, start: number, end: number): boolean
+  restoreMixSources(
+    mixTrackId: string,
+    start: number,
+    end: number,
+    onBlocked?: ClipEditBlockHandler,
+  ): boolean
 
   addTrack(name?: string, audioSourceId?: AudioSourceId): string
   removeTrack(trackId: string): boolean
@@ -299,6 +306,7 @@ interface TimelineState {
     label: string,
     selectedIds?: string[],
     synchronized?: boolean,
+    onBlocked?: ClipEditBlockHandler,
   ): boolean
 
   // ── Selection ──────────────────────────────────────────────────────────────
@@ -634,7 +642,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     return trackId
   },
 
-  setMixLink(mixTrackId, stemTrackIds) {
+  setMixLink(mixTrackId, stemTrackIds, onBlocked = reportClipEditBlock) {
     const tracks = get().tracks
     const existing = tracks.find((track) => track.id === mixTrackId)?.mixLink?.stemTrackIds ?? []
     if (
@@ -644,23 +652,31 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
           !existing.includes(track.id) &&
           track.clips.some((clip) => clip.locked || clip.group),
       )
-    )
-      return reportClipEditBlock('protectedMixChild')
+    ) {
+      onBlocked('protectedMixChild')
+      return false
+    }
     const next = changeMixLink(tracks, mixTrackId, stemTrackIds)
-    return next ? get().commitStructuralEdit(tracks, next, 'Change Mix sources') : false
+    return next
+      ? get().commitStructuralEdit(tracks, next, 'Change Mix sources', undefined, false, onBlocked)
+      : false
   },
-  replaceMixSources(mixTrackId, start, end, stemTrackIds, previousRange) {
+  replaceMixSources(mixTrackId, start, end, stemTrackIds, previousRange, onBlocked) {
     const tracks = get().tracks
     const restored = previousRange
       ? changeMixSources(tracks, mixTrackId, previousRange.start, previousRange.end)
       : tracks
     const next = restored ? changeMixSources(restored, mixTrackId, start, end, stemTrackIds) : null
-    return next ? get().commitStructuralEdit(tracks, next, 'Replace Mix audio') : false
+    return next
+      ? get().commitStructuralEdit(tracks, next, 'Replace Mix audio', undefined, false, onBlocked)
+      : false
   },
-  restoreMixSources(mixTrackId, start, end) {
+  restoreMixSources(mixTrackId, start, end, onBlocked) {
     const tracks = get().tracks
     const next = changeMixSources(tracks, mixTrackId, start, end)
-    return next ? get().commitStructuralEdit(tracks, next, 'Restore Mix audio') : false
+    return next
+      ? get().commitStructuralEdit(tracks, next, 'Restore Mix audio', undefined, false, onBlocked)
+      : false
   },
   removeTrack(trackId) {
     const tracks = get().tracks
@@ -1038,7 +1054,14 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       get().commitStructuralEdit(tracks, placement.tracks, `move clip ${clipId}`, [clipId])
   },
 
-  commitStructuralEdit(expected, next, label, selectedIds, synchronized = false) {
+  commitStructuralEdit(
+    expected,
+    next,
+    label,
+    selectedIds,
+    synchronized = false,
+    onBlocked = reportClipEditBlock,
+  ) {
     const state = get()
     if (state.tracks !== expected || timelineValuesEqual(expected, next)) return false
     if (!synchronized) {
@@ -1057,8 +1080,10 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       next = synchronizeMixEdits(expected, next)
     }
     next = dissolveGroupsAfterRemoval(expected, next)
-    if (changesLockedClip(expected, next) || changesLockedRouting(expected, next))
-      return reportClipEditBlock('lockedClip')
+    if (changesLockedClip(expected, next) || changesLockedRouting(expected, next)) {
+      onBlocked('lockedClip')
+      return false
+    }
     // Active substitutions cannot become ambiguous or lose their raw source coverage.
     for (const track of next)
       for (const clip of track.clips)

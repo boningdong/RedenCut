@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Track } from '@shared/ProjectTypes'
 import { useTranslation } from '../../i18n/useTranslation'
 import { trackPresentationColor } from '../../themes/trackColors'
+import type { MixEditResult } from './MixEditResult'
 
 export function MixLinkDialog({
   track,
@@ -12,7 +13,7 @@ export function MixLinkDialog({
 }: {
   track: Track
   tracks: Track[]
-  onApply(ids: string[]): boolean
+  onApply(ids: string[]): MixEditResult
   onClose(): void
 }) {
   const { t } = useTranslation()
@@ -20,7 +21,7 @@ export function MixLinkDialog({
   const [draft, setDraft] = useState(track.mixLink?.stemTrackIds ?? [])
   const [acknowledged, setAcknowledged] = useState(false)
   const [confirmedRemoval, setConfirmedRemoval] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<Exclude<MixEditResult, true> | null>(null)
   const owned = new Set(
     tracks
       .filter((item) => item.id !== track.id)
@@ -98,6 +99,7 @@ export function MixLinkDialog({
                 checked={draft.includes(item.id)}
                 onChange={(event) => {
                   setConfirmedRemoval(false)
+                  setFailure(null)
                   setDraft(
                     event.target.checked
                       ? [...draft, item.id]
@@ -136,7 +138,11 @@ export function MixLinkDialog({
             {t('waveform.mixDetachWarning')}
           </label>
         )}
-        {failed && <p role="alert">{t('waveform.mixLinkFailed')}</p>}
+        {failure !== null && (
+          <p role="alert">
+            {t(failure === false ? 'waveform.mixLinkFailed' : `clipProtection.${failure}`)}
+          </p>
+        )}
         <div className="mix-dialog-actions">
           {track.mixLink && (
             <button
@@ -144,6 +150,7 @@ export function MixLinkDialog({
               onClick={() => {
                 setDraft([])
                 setConfirmedRemoval(false)
+                setFailure(null)
               }}
             >
               {t('waveform.mixUnlinkAll')}
@@ -159,8 +166,9 @@ export function MixLinkDialog({
               const existing = track.mixLink?.stemTrackIds ?? []
               const unchanged =
                 draft.length === existing.length && draft.every((id) => existing.includes(id))
-              if (unchanged || onApply(draft)) onClose()
-              else setFailed(true)
+              const result = unchanged || onApply(draft)
+              if (result === true) onClose()
+              else setFailure(result)
             }}
           >
             {t(track.mixLink ? 'waveform.mixSaveLinks' : 'waveform.mixCreate')}

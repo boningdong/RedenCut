@@ -39,9 +39,24 @@ const source: RendererAudioSource = {
   },
 }
 
+function setupMixTracks() {
+  const timeline = useTimelineStore.getState
+  timeline().initFromAudioSource(source)
+  const mix = timeline().tracks[0]
+  const child = {
+    ...mix,
+    id: 'child',
+    name: 'Microphone',
+    clips: mix.clips.map((clip) => ({ ...clip, id: 'child-clip', trackId: 'child' })),
+  }
+  timeline().loadFromProject([source], [mix, child])
+  return { timeline, mix, child }
+}
+
 describe('WaveformView managed providers', () => {
   afterEach(() => {
     cleanup()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
   beforeEach(() => {
@@ -276,6 +291,147 @@ describe('WaveformView managed providers', () => {
       start: 2,
       end: 4,
     })
+  })
+
+  it('explains why enrolling a protected recording fails and allows the same link after unlock', () => {
+    const { timeline } = setupMixTracks()
+    timeline().setClipsLocked(['child-clip'], true)
+    render(<WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />)
+    const applyLink = () => {
+      fireEvent.click(screen.getAllByLabelText('Linked recordings')[0])
+      fireEvent.click(screen.getByLabelText('Microphone'))
+      fireEvent.click(
+        screen.getByLabelText(
+          'These recordings are already aligned. Preserve their current timing.',
+        ),
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Link to Mix' }))
+    }
+    applyLink()
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
+      'Ungroup and unlock the clips on this track before linking it to a Mix.',
+    ])
+    expect(timeline().clipEditBlock).toBeNull()
+    expect(timeline().tracks[0].mixLink).toBeUndefined()
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Cancel'))
+    act(() => {
+      timeline().setClipsLocked(['child-clip'], false)
+    })
+    applyLink()
+    expect(timeline().tracks[0].mixLink?.stemTrackIds).toEqual(['child'])
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('reports only the lock for Restore Mix and unlink of a used recording', () => {
+    const { timeline, mix } = setupMixTracks()
+    timeline().setMixLink(mix.id, ['child'])
+    timeline().replaceMixSources(mix.id, 2, 4, ['child'])
+    timeline().setClipsLocked([mix.clips[0].id], true)
+    const before = timeline().tracks
+    const { container } = render(
+      <WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />,
+    )
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      right: 600,
+      top: 300,
+      bottom: 600,
+      width: 500,
+      height: 300,
+    } as DOMRect)
+    const edit = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sources: Microphone' }))
+      container.querySelector('.mix-replace-trigger')!.scrollIntoView = vi.fn()
+      fireEvent.click(container.querySelector('.mix-range-toolbar button')!)
+    }
+    edit()
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Mix' }))
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
+      'Can’t edit: unlock the protected clip first.',
+    ])
+    expect(timeline().clipEditBlock).toBeNull()
+    expect(timeline().tracks).toBe(before)
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Cancel'))
+    fireEvent.click(screen.getByLabelText('Linked recordings'))
+    fireEvent.click(screen.getByText('Unlink all'))
+    fireEvent.click(
+      screen.getByLabelText(
+        'Removing a recording restores the entire affected replacement interval to Mix, including other selected recordings in that interval.',
+      ),
+    )
+    fireEvent.click(screen.getByText('Save links'))
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
+      'Can’t edit: unlock the protected clip first.',
+    ])
+    expect(timeline().clipEditBlock).toBeNull()
+    expect(timeline().tracks).toBe(before)
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Cancel'))
+    act(() => {
+      timeline().setClipsLocked([mix.clips[0].id], false)
+    })
+    edit()
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Mix' }))
+    expect(timeline().tracks[0].clips[0].sourceOverrides).toEqual([])
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('keeps a locked applied replacement selected without showing a resize preview', () => {
+    const { timeline, mix } = setupMixTracks()
+    timeline().setMixLink(mix.id, ['child'])
+    timeline().replaceMixSources(mix.id, 2, 4, ['child'])
+    timeline().setClipsLocked([mix.clips[0].id], true)
+    render(<WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Sources: Microphone' }))
+    const handle = screen.getByRole<HTMLButtonElement>('button', { name: 'Adjust selection end' })
+    const drag = () => {
+      fireEvent.pointerDown(handle, { button: 0, clientX: 320 })
+      fireEvent.pointerMove(window, { clientX: 400 })
+    }
+    expect(handle.disabled).toBe(true)
+    const { tracks, undoStack } = timeline()
+    drag()
+    expect(useEditorStore.getState().selection).toMatchObject({ start: 2, end: 4 })
+    fireEvent.pointerUp(window, { clientX: 400 })
+    expect(timeline().tracks).toBe(tracks)
+    expect(timeline().undoStack).toBe(undoStack)
+
+    act(() => {
+      timeline().setClipsLocked([mix.clips[0].id], false)
+    })
+    expect(handle.disabled).toBe(false)
+    drag()
+    expect(useEditorStore.getState().selection).toMatchObject({ start: 2, end: 5 })
+    fireEvent.pointerUp(window, { clientX: 400 })
+    expect(timeline().tracks[0].clips[0].sourceOverrides?.[0].sourceEnd).toBe(5)
+  })
+
+  it('keeps the stem and replacement when confirmed removal would edit a locked master', () => {
+    const { timeline, mix } = setupMixTracks()
+    timeline().setMixLink(mix.id, ['child'])
+    timeline().replaceMixSources(mix.id, 2, 4, ['child'])
+    timeline().setClipsLocked([mix.clips[0].id], true)
+    const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    try {
+      render(<WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />)
+      const remove = screen.getByRole('button', { name: 'Remove Microphone' })
+      const { tracks, undoStack } = timeline()
+      fireEvent.click(remove)
+      expect(confirmation).toHaveBeenCalledWith(
+        'Removing this recording restores every affected replacement interval to Mix. Continue?',
+      )
+      expect(timeline().tracks).toBe(tracks)
+      expect(timeline().undoStack).toBe(undoStack)
+      expect(timeline().clipEditBlock?.reason).toBe('lockedClip')
+      act(() => {
+        timeline().setClipsLocked([mix.clips[0].id], false)
+      })
+      fireEvent.click(remove)
+      expect(confirmation).toHaveBeenCalledTimes(2)
+      expect(timeline().tracks).toHaveLength(1)
+      expect(timeline().tracks[0].clips[0].sourceOverrides).toEqual([])
+    } finally {
+      confirmation.mockRestore()
+    }
   })
 
   it('clears stale replacement handles when history restores a larger applied interval', () => {
