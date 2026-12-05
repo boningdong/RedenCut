@@ -102,6 +102,19 @@ export function ClipFadePopover({
           event.preventDefault()
           onDismiss()
         }
+        if (event.key === 'Tab') {
+          const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+            'button:enabled, input:enabled, select:enabled',
+          )
+          const first = controls[0]
+          const last = controls[controls.length - 1]
+          const from = event.shiftKey ? first : last
+          const to = event.shiftKey ? last : first
+          if (event.target === from) {
+            event.preventDefault()
+            to?.focus()
+          }
+        }
       }}
       onSubmit={(event) => {
         event.preventDefault()
