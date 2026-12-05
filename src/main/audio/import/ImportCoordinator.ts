@@ -2,12 +2,15 @@ import { randomUUID } from 'crypto'
 import { mkdir, rename, rm, stat, statfs } from 'fs/promises'
 import { basename, extname, join } from 'path'
 import type {
+  AudioDropCommitRequest,
+  AudioDropDelta,
   ImportCancellationResult,
   ImportJobState,
   ImportMode,
   ImportProgress,
   ImportResult,
 } from '../../../shared/import.types'
+import { canPlaceAudioDrop, type AudioDropPlacement } from '../../../shared/AudioDropPlacement'
 import {
   AudioSourceIdSchema,
   AudioMetadataSchema,
@@ -25,6 +28,10 @@ import { copyWithHash } from './copyWithHash'
 import { fingerprintAudioFile, verifyAudioFingerprint } from './audioFingerprint'
 
 import { nextTrackColor } from '../../../shared/trackColors'
+import { dragAudioFileIdentity } from './DragAudioFile'
+import { appLogger } from '../../logging/AppLogger'
+
+export type DraggedAudioImport = Omit<AudioDropCommitRequest, 'id'> & { fileIdentity: string }
 
 export class ImportCoordinator {
   private active: {
@@ -73,10 +80,12 @@ export class ImportCoordinator {
     runCommitBoundary: (
       operation: (
         commitProject: (project: ProjectFile) => Promise<CommitValue>,
+        dropBase?: ProjectFile,
       ) => Promise<CommitValue>,
       signal: AbortSignal,
     ) => Promise<CommitValue>,
     onProgress?: (progress: ImportProgress) => void,
+    drop?: DraggedAudioImport,
   ): Promise<ImportResult<CommitValue>> {
     if (!AudioSourceIdSchema.safeParse(importId).success) throw new Error('Invalid import ID')
     if (this.active) throw new Error('Another audio import is already active')
@@ -100,15 +109,28 @@ export class ImportCoordinator {
     let publishedCache = false
     let result: ImportResult<CommitValue> | null = null
     let failure: unknown = null
+    const assertDragFile = async () => {
+      if (drop && (await dragAudioFileIdentity(sourcePath)) !== drop.fileIdentity)
+        throw new DOMException('Dragged recording changed', 'AbortError')
+    }
 
     try {
       progress('validating', 0)
       const project = ProjectFileSchema.parse(projectInput)
+      await assertDragFile()
       const metadata = AudioMetadataSchema.parse(
         await this.dependencies.probe(sourcePath, controller.signal),
       )
       if (metadata.durationSeconds <= 0)
         throw new Error(`Audio duration is unavailable for ${displayName}`)
+      if (
+        drop &&
+        (mode !== 'copy' ||
+          metadata.durationSeconds !== drop.duration ||
+          !canPlaceAudioDrop(project.tracks, drop.placement, drop.duration))
+      )
+        throw new DOMException('Drop no longer matches its preview', 'AbortError')
+      await assertDragFile()
       const sourceInfo = await stat(sourcePath)
       const requiredBytes = estimateImportBytes(sourceInfo.size, metadata, mode)
       if ((await this.dependencies.availableBytes(this.workspace.root)) < requiredBytes) {
@@ -131,6 +153,7 @@ export class ImportCoordinator {
           controller.signal,
           (byteLength) => progress('copying', sourceInfo.size ? byteLength / sourceInfo.size : 1),
         )
+        await assertDragFile()
         location = {
           mode: 'copy',
           path: `media/${id}/${safeMediaName(displayName)}` as ProjectRelativePath,
@@ -165,7 +188,15 @@ export class ImportCoordinator {
       if (mode === 'reference')
         await verifyAudioFingerprint(durablePath, fingerprint, 'full', controller.signal)
       let committedProject: ProjectFile | null = null
-      const value = await runCommitBoundary(async (commitProject) => {
+      let committedDrop: AudioDropDelta | undefined
+      const value = await runCommitBoundary(async (commitProject, dropBase) => {
+        this.throwIfAborted(controller.signal)
+        if (
+          drop &&
+          (!dropBase || !canPlaceAudioDrop(dropBase.tracks, drop.placement, drop.duration))
+        )
+          throw new DOMException('Drop destination changed', 'AbortError')
+        await assertDragFile()
         this.throwIfAborted(controller.signal)
         active.state = 'committing'
         progress('publishing', 0.99)
@@ -180,8 +211,8 @@ export class ImportCoordinator {
           source.fingerprint.modifiedTimeMs = (await stat(durablePath)).mtimeMs
         }
         const latest = this.workspace.project
-        committedProject = appendImportedSource(
-          {
+        const placement = appendImportedSource(
+          dropBase ?? {
             ...latest,
             tracks:
               JSON.stringify(latest.tracks) === JSON.stringify(admissionProject.tracks)
@@ -198,7 +229,10 @@ export class ImportCoordinator {
                 : latest.export,
           },
           source,
+          drop?.placement,
         )
+        committedProject = placement.project
+        if (drop) committedDrop = placement.delta
         const committedValue = await commitProject(committedProject)
         active.state = 'committed'
         return committedValue
@@ -206,7 +240,13 @@ export class ImportCoordinator {
       const cache = new AudioSourceCacheStore(this.workspace.root).descriptor(manifest)
       progress('ready', 1)
       if (!committedProject) throw new Error('Import commit boundary did not publish a project')
-      result = { project: committedProject, source, cache, value }
+      result = {
+        project: committedProject,
+        source,
+        cache,
+        value,
+        ...(committedDrop ? { drop: committedDrop } : {}),
+      }
     } catch (error) {
       failure = error
       if (active.state !== 'committed') {
@@ -227,7 +267,12 @@ export class ImportCoordinator {
       try {
         await remove(target, { recursive: true, force: true })
       } catch (error) {
-        cleanupErrors.push(error)
+        if (result) {
+          // The media and project are durable. Return their delta even if staging remains.
+          appLogger.warn('Could not remove staging after committing an audio import.')
+        } else {
+          cleanupErrors.push(error)
+        }
       }
     }
     this.active = null
@@ -246,30 +291,58 @@ export class ImportCoordinator {
   }
 }
 
-function appendImportedSource(project: ProjectFile, source: AudioSource): ProjectFile {
-  const trackId = randomUUID()
-  return ProjectFileSchema.parse({
+function appendImportedSource(
+  project: ProjectFile,
+  source: AudioSource,
+  placement: AudioDropPlacement = { kind: 'new-track' },
+): { project: ProjectFile; delta: AudioDropDelta } {
+  const trackId = placement.kind === 'existing-track' ? placement.trackId : randomUUID()
+  const clipId = randomUUID()
+  const clip = {
+    id: clipId,
+    trackId,
+    audioSourceId: source.id,
+    sourceStart: 0,
+    sourceEnd: source.metadata.durationSeconds,
+    outputStart: placement.kind === 'existing-track' ? placement.outputStart : 0,
+  }
+  const tracks =
+    placement.kind === 'existing-track'
+      ? project.tracks.map((track) =>
+          track.id === trackId
+            ? {
+                ...track,
+                clips: [...track.clips, clip].sort(
+                  (left, right) => left.outputStart - right.outputStart,
+                ),
+              }
+            : track,
+        )
+      : [
+          ...project.tracks,
+          {
+            id: trackId,
+            name: `Track ${project.tracks.length + 1}`,
+            color: nextTrackColor(project.tracks.map((track) => track.color)),
+            clips: [clip],
+          },
+        ]
+  const saved = ProjectFileSchema.parse({
     ...project,
     audioSources: [...project.audioSources, source],
-    tracks: [
-      ...project.tracks,
-      {
-        id: trackId,
-        name: `Track ${project.tracks.length + 1}`,
-        color: nextTrackColor(project.tracks.map((track) => track.color)),
-        clips: [
-          {
-            id: randomUUID(),
-            trackId,
-            audioSourceId: source.id,
-            sourceStart: 0,
-            sourceEnd: source.metadata.durationSeconds,
-            outputStart: 0,
-          },
-        ],
-      },
-    ],
+    tracks,
   })
+  const target = saved.tracks.find((track) => track.id === trackId)!
+  return {
+    project: saved,
+    delta:
+      placement.kind === 'new-track'
+        ? { kind: 'new-track', track: target }
+        : {
+            kind: 'existing-track',
+            clip: target.clips.find((candidate) => candidate.id === clipId)!,
+          },
+  }
 }
 
 function safeMediaName(name: string): string {

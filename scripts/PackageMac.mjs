@@ -9,6 +9,7 @@ import { verifyMacDocumentType } from './release/VerifyMacDocumentType.mjs'
 import { stageSignedMacResources } from './release/StageSignedMacResources.mjs'
 import { checkRuntime } from './runtime/CheckRuntime.mjs'
 import { verifyBuildRecord } from './ci/BuildArtifact.mjs'
+import { buildMacAudioDrop } from './BuildMacAudioDrop.mjs'
 
 const repository = dirname(dirname(fileURLToPath(import.meta.url)))
 
@@ -63,6 +64,8 @@ async function main() {
   const resources = join(temporary, 'resources')
   try {
     await prepareApplicationBuild({ buildRecord: options.buildRecord })
+    const audioDrop = join(temporary, 'native', 'AudioDrop.node')
+    await buildMacAudioDrop(audioDrop)
     const stagingArguments = ['--resources-dir', resources]
     if (options.modelsPath) stagingArguments.push('--models-path', options.modelsPath)
     await stageReleaseResources(stagingArguments)
@@ -72,6 +75,13 @@ async function main() {
       publish: 'never',
       config: {
         ...configuration,
+        mac: {
+          ...configuration.mac,
+          extraResources: [
+            ...configuration.mac.extraResources,
+            { from: audioDrop, to: 'native/AudioDrop.node' },
+          ],
+        },
         afterSign: ({ appOutDir }) =>
           stageSignedMacResources({
             appPath: join(appOutDir, `${configuration.productName}.app`),
@@ -80,9 +90,21 @@ async function main() {
           }),
       },
     })
-    await verifyMacDocumentType(
-      join(repository, configuration.directories.output, 'mac-arm64/RedenCut.app'),
+    const appPath = join(repository, configuration.directories.output, 'mac-arm64/RedenCut.app')
+    await verifyMacDocumentType(appPath)
+    const packagedAudioDrop = join(appPath, 'Contents/Resources/native/AudioDrop.node')
+    execFileSync('xcrun', ['lipo', '-verify_arch', 'arm64', packagedAudioDrop])
+    execFileSync('codesign', ['--verify', '--strict', packagedAudioDrop])
+    execFileSync(
+      join(appPath, 'Contents/MacOS/RedenCut'),
+      [
+        '-e',
+        'if (typeof require(process.argv[1]).attach !== "function") process.exitCode = 1',
+        packagedAudioDrop,
+      ],
+      { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'inherit' },
     )
+    console.log('Packaged arm64 audio drop module verified and loaded.')
     const packagedRuntime = join(
       repository,
       configuration.directories.output,

@@ -25,6 +25,9 @@
     "src/main/**/*",
     "src/preload/**/*",
     "src/shared/**/*",
-    "src/shared/**/*.json"
+    "src/shared/**/*.json",
+    "harness/runtime/AudioDropTestEntry.ts",
+    "harness/runtime/AudioDropMailbox.ts",
+    "harness/dialogs/prepareDialog.ts"
   ]
 }

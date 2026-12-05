@@ -33,6 +33,13 @@ function contained(root: string, path: string): string {
   return canonical
 }
 
+export function resolveHarnessAudioFixture(repositoryRoot: string, name: string): string {
+  const root = join(repositoryRoot, 'e2e/fixtures/audio')
+  const path = contained(root, join(root, filename(name)))
+  if (!lstatSync(path).isFile()) throw new Error('AUDIO_NOT_REGULAR_FILE')
+  return path
+}
+
 export function prepareDialog(
   repositoryRoot: string,
   runDirectory: string,
@@ -47,10 +54,7 @@ export function prepareDialog(
   let path: string | null = null
   if (request.selection.type !== 'cancel') {
     if (request.selection.type === 'file') {
-      const root = join(repositoryRoot, 'e2e/fixtures/audio')
-      const selected = join(root, filename(request.selection.filename))
-      path = contained(root, selected)
-      if (!lstatSync(path).isFile()) throw new Error('AUDIO_NOT_REGULAR_FILE')
+      path = resolveHarnessAudioFixture(repositoryRoot, request.selection.filename)
     } else if (request.selection.type === 'export') {
       const name = filename(request.selection.filename)
       if (!name.endsWith(`.${request.selection.format}`) || name === `.${request.selection.format}`)

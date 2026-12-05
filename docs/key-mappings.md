@@ -47,6 +47,11 @@ An invalid destination does not commit.
 Drag clip edges to trim or reveal source audio without changing the source file or deleting hidden redactions.
 Focused trim handles use Left/Right for 10 ms adjustments and Shift+Left/Right for 100 ms adjustments.
 
+When external Finder audio drop is available, drag one local recording over an ordinary waveform lane to preview its full duration at the pointer's timeline position.
+An overlapping drop is rejected without moving clips; the Snap and Insert buttons still apply only to in-app editing.
+The right half of the Add Track row accepts a recording on a new track at 0:00; if zero was offscreen, leaving or canceling restores the previous horizontal view.
+The left Add Track button opens the file picker, and Mix targets and other editor surfaces do not accept the external drop.
+
 ## Audio Toolbar
 
 Zooming out stops when the full current timeline plus a fixed trailing margin fits in the viewport.

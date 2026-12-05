@@ -166,9 +166,27 @@ const api = {
     selectImportFile: (expected: SessionPrecondition) =>
       invokeSafe<ImportSelection | null>(invoke, 'audio:select-import-file', expected),
     startImport: (request: ImportJobRequest) =>
-      invokeSafe<SessionJobResult<RendererSession>>(invoke, 'audio:start-import', request),
+      invokeSafe<SessionJobResult<RendererSession> & { drop?: AudioDropDelta }>(
+        invoke,
+        'audio:start-import',
+        request,
+      ),
     cancelImport: (request: CancelSessionJobRequest) =>
       invokeSafe<ImportCancellationResult>(invoke, 'audio:cancel-import', request),
+  },
+  audioDrop: {
+    onGesture: (callback) => {
+      const handler = (_event: unknown, value: AudioDropGesture) => callback(value)
+      ipcRenderer.on(AudioDropChannels.Gesture, handler)
+      return () => ipcRenderer.off(AudioDropChannels.Gesture, handler)
+    },
+    publishRegions: (regions) => ipcRenderer.send(AudioDropChannels.Regions, regions),
+    onCommitRequest: (callback) => {
+      const handler = (_event: unknown, value: AudioDropCommitAdmission) => callback(value)
+      ipcRenderer.on(AudioDropChannels.CommitRequest, handler)
+      return () => ipcRenderer.off(AudioDropChannels.CommitRequest, handler)
+    },
+    replyToCommit: (id, reply) => ipcRenderer.send(AudioDropChannels.CommitReply, id, reply),
   },
   mediaRecovery: {
     locate: (request) => invokeSafe<void>(invoke, 'media-recovery:locate', request),
@@ -301,3 +319,9 @@ const api = {
 } satisfies IElectronAPI
 
 contextBridge.exposeInMainWorld('electronAPI', api)
+import { AudioDropChannels } from '../shared/AudioDropTypes'
+import type {
+  AudioDropCommitAdmission,
+  AudioDropDelta,
+  AudioDropGesture,
+} from '../shared/AudioDropTypes'

@@ -502,6 +502,7 @@ export const englishResources = {
     zoomIn: 'Zoom in',
     volume: 'Track / volume',
     addTrack: '+ Add Track',
+    dropNewTrack: 'Add to a new track',
     editHint: 'Drag across tracks · Shift-click to select · Drag edges to trim',
     transcriptHint: 'Edit selected text in the transcript to preserve acoustic boundaries',
     details: 'Audio details',

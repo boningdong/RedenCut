@@ -104,6 +104,11 @@ Use `sh` as the MCP command with the absolute path to `harness/container/docker-
 Do not allocate a TTY or wrap the MCP entry in a noisy npm command.
 The launcher resolves the checkout from its own path, so the client's current directory does not choose the source checkout.
 The default server command remains `node --import tsx harness/server.ts`; the tool catalog is unchanged.
+For external audio-drop acceptance, start a task-owned connection with `mcp base --audio-drop`.
+This builds a separate Linux test entry and adds `redencut_audio_drag`; the normal Electron entry and the packaged app do not have access to the test mailbox.
+Start a run, take a full snapshot, then pass `begin` with `short.wav` (1.25 seconds) or a named Mandarin audio fixture and a viewport CSS point; send `move`, `release`, `leave` or `cancel` separately to the current run and generation.
+Use `tiny.wav` (0.08 seconds) to verify the ruler-sized outline below 12 CSS pixels at ordinary zoom.
+Verify the preview with a screenshot while the drag is still held; a tool acknowledgment confirms dispatch only.
 Diagnostics go to stderr, reserving stdout for MCP messages. Build images explicitly before configuring the client.
 AI-client configuration is a separate explicit step; successfully testing this entry does not install or register it in an AI client.
 

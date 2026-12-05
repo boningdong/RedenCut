@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { HarnessDialogRequestSchema } from '../../src/shared/harnessDialog.types'
+import { HarnessAudioDragSchema } from '../runtime/AudioDropMailbox'
 
 export const generationSchema = z.object({
   runId: z.string().min(1),
@@ -7,6 +8,14 @@ export const generationSchema = z.object({
 })
 const empty = z.object({}).strict()
 const close = generationSchema.extend({ discardUnsaved: z.boolean().optional() }).strict()
+
+export const audioDragTool = {
+  name: 'redencut_audio_drag',
+  schema: generationSchema.extend({ action: HarnessAudioDragSchema }).strict(),
+  readOnly: false,
+  description:
+    'Drive a test-owned file drag through the real editor and managed audio import. After a full snapshot, begin with an allowlisted fixture and viewport CSS point, then move, release, leave or cancel separately. Take evidence while held before release. A dispatch receipt does not assert a successful drop.',
+}
 
 export const runtimeTools = [
   {

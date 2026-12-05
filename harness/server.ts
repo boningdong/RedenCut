@@ -5,11 +5,20 @@ import { RuntimeToolBackend } from './mcp/RuntimeToolBackend'
 import { HarnessRuntime } from './runtime/HarnessRuntime'
 
 const repositoryRoot = resolve(__dirname, '..')
+const audioDrop = process.argv.includes('--audio-drop')
+if (audioDrop && (process.platform !== 'linux' || !process.env.REDENCUT_GIT_DIRECTORY))
+  throw new Error('The audio drag test entry is available only in the Docker harness.')
 const runtime = new HarnessRuntime({
   repositoryRoot,
   outputRoot: join(repositoryRoot, '.harness-runs'),
+  ...(audioDrop
+    ? {
+        audioDrop: true,
+        applicationEntry: join(repositoryRoot, 'dist/harness-audio-drop/index.js'),
+      }
+    : {}),
 })
-const server = createMcpFacade(new RuntimeToolBackend(runtime))
+const server = createMcpFacade(new RuntimeToolBackend(runtime, audioDrop))
 let closing: Promise<void> | undefined
 
 function shutdown(exitCode = 0): Promise<void> {

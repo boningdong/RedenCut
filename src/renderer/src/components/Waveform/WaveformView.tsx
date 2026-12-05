@@ -66,6 +66,7 @@ import { useTimelinePlaybackNavigation } from './UseTimelinePlaybackNavigation'
 import { useRedactionPresentation } from './UseRedactionPresentation'
 import { buildRedactionOverview } from './RedactionOverviewGeometry'
 import { OVERVIEW_BAND_INSET, RedactionOverview } from './RedactionOverview'
+import { useAudioDrop, type WaveformAudioDrop } from './UseAudioDrop'
 
 interface WaveformViewProps {
   workspaceControls?: React.ReactNode
@@ -74,6 +75,7 @@ interface WaveformViewProps {
   providersBySource: ReadonlyMap<AudioSourceId, WaveformDataProvider>
   isImporting?: boolean
   onAddTrack(): void
+  onAudioDrop?: (drop: WaveformAudioDrop) => Promise<boolean>
 }
 
 // Layout constants
@@ -136,6 +138,7 @@ export function WaveformView({
   duration: sourceDuration,
   providersBySource,
   onAddTrack,
+  onAudioDrop,
   isImporting = false,
 }: WaveformViewProps) {
   const { t } = useTranslation()
@@ -308,6 +311,8 @@ export function WaveformView({
   // ── Zoom ──────────────────────────────────────────────────────────────────
   const [viewport, setViewport] = useState({ scrollLeft: 0, width: 800 })
   const scrollViewportRef = useRef<HTMLDivElement>(null)
+  const scrollBodyRef = useRef<HTMLDivElement>(null)
+  const newTrackDropRef = useRef<HTMLDivElement>(null)
 
   // Keep waveform requests bounded to the scrolling viewport. Scroll events are
   // coalesced so they can trigger at most one React update per browser frame.
@@ -363,6 +368,18 @@ export function WaveformView({
     onScrollChange: updateViewportScroll,
   })
   const pxPerSec = basePxPerSec * zoomLevel
+  const rulerScale = rulerExtent ? pxPerSec : (viewport.width || 900) / 60
+  const audioDrop = useAudioDrop({
+    body: scrollBodyRef,
+    viewport: scrollViewportRef,
+    newTrack: newTrackDropRef,
+    pxPerSec: rulerScale,
+    tracks,
+    projectGeneration,
+    disabled: isImporting,
+    onDrop: onAudioDrop,
+  })
+  const droppingNewTrack = audioDrop?.placement.kind === 'new-track'
   const redactionPresentation = useRedactionPresentation(
     tracks,
     pxPerSec,
@@ -668,7 +685,7 @@ export function WaveformView({
         </div>
       )}
       {/* Main area: fixed headers column + scrollable timeline */}
-      <div className="audio-scroll-body">
+      <div className="audio-scroll-body" ref={scrollBodyRef}>
         <div style={{ display: 'flex', flexDirection: 'row' }}>
           {/* ── Fixed headers column ──────────────────────────────────────── */}
           <div
@@ -779,7 +796,7 @@ export function WaveformView({
                   scrollLeft={viewport.scrollLeft}
                   viewportWidth={viewport.width}
                   duration={rulerDuration}
-                  pxPerSec={rulerExtent ? pxPerSec : (viewport.width || 900) / 60}
+                  pxPerSec={rulerScale}
                   empty={rulerExtent === 0}
                 />
                 <RulerBookmarks
@@ -1056,6 +1073,19 @@ export function WaveformView({
                         ]
                       })
                     })()}
+                    {audioDrop?.placement.kind === 'existing-track' &&
+                      audioDrop.placement.trackId === track.id && (
+                        <div
+                          className="audio-drop-outline"
+                          data-valid={audioDrop.valid}
+                          style={{
+                            left: audioDrop.placement.outputStart * rulerScale,
+                            width: audioDrop.duration * rulerScale,
+                          }}
+                        >
+                          <span>{audioDrop.displayName}</span>
+                        </div>
+                      )}
                   </div>
                 )
               })}
@@ -1080,9 +1110,29 @@ export function WaveformView({
             </div>
           </div>
         </div>
-        <button className="audio-add-track" disabled={isImporting} onClick={onAddTrack}>
-          {t('waveform.addTrack')}
-        </button>
+        <div
+          className="audio-add-track-row"
+          style={{ gridTemplateColumns: `${HEADER_WIDTH}px minmax(0, 1fr)` }}
+          data-drop-active={droppingNewTrack}
+        >
+          <button className="audio-add-track" disabled={isImporting} onClick={onAddTrack}>
+            {droppingNewTrack ? t('waveform.dropNewTrack') : t('waveform.addTrack')}
+          </button>
+          <div className="audio-add-track-lane" ref={newTrackDropRef}>
+            {droppingNewTrack && (
+              <div
+                className="audio-drop-outline"
+                data-valid="true"
+                style={{
+                  left: -(scrollViewportRef.current?.scrollLeft ?? 0),
+                  width: audioDrop.duration * rulerScale,
+                }}
+              >
+                <span>{audioDrop.displayName}</span>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
       <div className="timeline-playback-anchor" style={{ marginLeft: HEADER_WIDTH }}>
         <TimelinePlaybackControls {...navigation} />
