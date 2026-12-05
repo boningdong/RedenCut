@@ -146,6 +146,29 @@ test('long Auto Level preparation reports real stages while retaining the existi
       (value) => !value.phase && value.ink > 0 && value.hash !== prepared.hash,
     )
     expect(gain.every((sample) => !sample.phase)).toBe(true)
+    const beforeFade = await observation(ui)
+    await ui.call('browser_click', { target: '.waveform-clip canvas' })
+    await ui.call('browser_click', { target: 'button[aria-label="Clip effects"]' })
+    await ui.call('browser_click', { target: 'role=menuitem[name="Fade in"]' })
+    await ui.call('browser_click', { target: '.clip-fade-popover input[type="checkbox"]' })
+    await ui.call('browser_type', {
+      target: '.clip-fade-popover input[type="number"]',
+      text: '10',
+    })
+    // Start looking before Apply: the first preparation update can precede the MCP reply.
+    const fade = await observeAction(
+      'saved-fade-reprepare',
+      async () => {
+        await ui.call('browser_click', { target: '.clip-fade-popover button:text-is("Apply")' })
+      },
+      (value) => !value.phase && value.ink > 0 && value.hash !== beforeFade.hash,
+    )
+    for (const phase of ['processing', 'waveform']) {
+      expect(fade.some((sample) => sample.phase === phase && sample.hash === beforeFade.hash)).toBe(
+        true,
+      )
+    }
+    await ui.screenshot('long-audio-after-fade')
     expect(await ui.page.getByRole('alert').count()).toBe(0)
     await ui.screenshot('long-audio-gain-only')
     await ui.call('redencut_stop', { discardUnsaved: true })

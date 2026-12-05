@@ -2,6 +2,8 @@ import { getNormalizeEffect } from '../TrackEffects'
 import { getIndependentTracks, resolveSourceSpans } from '../SourceRouting'
 import type { Track } from '../ProjectTypes'
 import type { AudioRenderPlan, AudioContribution } from './AudioRenderPlan'
+import type { GainEnvelope } from './GainEnvelope'
+import type { ClipFade } from '../ClipFades'
 import {
   quantizedClips,
   frameSkipRanges,
@@ -33,6 +35,34 @@ export function buildAudioRenderPlan(
   const result = independentTracks.map((track) => {
     const contributions: AudioContribution[] = []
     for (const c of clips.filter((c) => c.track === track && !c.clip.muted)) {
+      const clipFrameCount = c.end - c.start
+      const frameFade = (fade?: ClipFade) =>
+        fade?.enabled && clipFrameCount > 0
+          ? {
+              frameCount: Math.min(clipFrameCount, toFrame(fade.durationSeconds)),
+              curve: fade.curve,
+            }
+          : undefined
+      const fadeIn = frameFade(c.clip.fades?.in)
+      const fadeOut = frameFade(c.clip.fades?.out)
+      // On each contribution, output time advances at the same rate as the owning clip.
+      // Derive the local origin before Mix routing substitutes source coordinates.
+      const withClipFades = (
+        envelope: GainEnvelope,
+        clipSourceStart: number,
+        outputStart: number,
+      ): GainEnvelope =>
+        fadeIn || fadeOut
+          ? {
+              ...envelope,
+              clipFades: {
+                clipStartOutputFrame: outputStart - (clipSourceStart - c.start),
+                clipFrameCount,
+                in: fadeIn,
+                out: fadeOut,
+              },
+            }
+          : envelope
       const wings = transitions
         .filter((t) => t.owner.clipId === c.clip.id)
         .flatMap((t) => [
@@ -52,6 +82,7 @@ export function buildAudioRenderPlan(
         .sort((a, b) => a.start - b.start)
       const add = (start: number, end: number): void => {
         if (end <= start) return
+        const outputStartFrame = timelineToOutputFrame(timeMap, start + c.offset)
         contributions.push({
           clipId: c.clip.id,
           source: {
@@ -59,9 +90,9 @@ export function buildAudioRenderPlan(
             sourceStartFrame: start,
             frameCount: end - start,
           },
-          outputStartFrame: timelineToOutputFrame(timeMap, start + c.offset),
+          outputStartFrame,
           gain: c.clip.gain,
-          envelope: { kind: 'constant' },
+          envelope: withClipFades({ kind: 'constant' }, start, outputStartFrame),
         })
       }
       for (const r of c.retained) {
@@ -78,13 +109,17 @@ export function buildAudioRenderPlan(
             },
             outputStartFrame: wing.t.outputStartFrame,
             gain: c.clip.gain,
-            envelope: {
-              kind: 'fade',
-              direction: wing.direction,
-              curve: wing.t.curve,
-              startOutputFrame: wing.t.outputStartFrame,
-              frameCount: wing.t.frameCount,
-            },
+            envelope: withClipFades(
+              {
+                kind: 'fade',
+                direction: wing.direction,
+                curve: wing.t.curve,
+                startOutputFrame: wing.t.outputStartFrame,
+                frameCount: wing.t.frameCount,
+              },
+              wing.start,
+              wing.t.outputStartFrame,
+            ),
           })
           cursor = wing.end
         }

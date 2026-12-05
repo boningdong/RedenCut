@@ -1,4 +1,6 @@
 import { NORMALIZE_DEFAULTS } from '@shared/TrackEffects'
+import { ClipFadeSchema, type ClipFade } from '@shared/ClipFades'
+import type { ClipFadeDirection } from '@shared/audio/ClipFadeCurve'
 import {
   DEFAULT_CROSSFADE_SETTINGS,
   CrossfadeSettingsSchema,
@@ -246,6 +248,12 @@ interface TimelineState {
    * Used by the S (split) keyboard shortcut.
    */
   splitAt(time: number): void
+  updateClipFade(
+    expectedClip: Clip,
+    generation: number,
+    direction: ClipFadeDirection,
+    fade: ClipFade,
+  ): void
 
   /**
    * Move a clip to a new outputStart position, optionally changing its track.
@@ -860,6 +868,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       ...targetClip,
       id: nextId('clip'),
       sourceEnd: targetClip.sourceStart + offset,
+      fades: targetClip.fades?.in ? { in: targetClip.fades.in } : undefined,
       redactions: (targetClip.redactions ?? [])
         .filter((r) => r.sourceStart < targetClip.sourceStart + offset)
         .map((r) => ({
@@ -875,6 +884,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       id: nextId('clip'),
       sourceStart: targetClip.sourceStart + offset,
       outputStart: time,
+      fades: targetClip.fades?.out ? { out: targetClip.fades.out } : undefined,
       redactions: (targetClip.redactions ?? [])
         .filter((r) => r.sourceEnd > targetClip.sourceStart + offset)
         .map((r) => ({
@@ -1027,6 +1037,29 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     ) {
       set({ timelineSelection: { ...current, editingCrossfade: editing } })
     }
+  },
+
+  updateClipFade(expectedClip, generation, direction, fade) {
+    const { tracks, projectGeneration } = get()
+    if (generation !== projectGeneration || isLinkedClip(tracks, expectedClip.id)) return
+    const track = tracks.find((track) => track.clips.includes(expectedClip))
+    if (!track) return
+    const parsed = ClipFadeSchema.safeParse(fade)
+    if (!parsed.success || (!parsed.data.enabled && !expectedClip.fades?.[direction])) return
+    if (timelineValuesEqual(expectedClip.fades?.[direction], parsed.data)) return
+    const next = tracks.map((item) =>
+      item === track
+        ? {
+            ...item,
+            clips: item.clips.map((clip) =>
+              clip === expectedClip
+                ? { ...clip, fades: { ...clip.fades, [direction]: parsed.data } }
+                : clip,
+            ),
+          }
+        : item,
+    )
+    commitTimelineEdit(tracks, next, direction === 'in' ? 'Edit fade in' : 'Edit fade out')
   },
 
   updateRedactionCrossfade(clipId, redactionId, settings) {

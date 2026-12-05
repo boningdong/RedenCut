@@ -58,7 +58,7 @@ describe('ProjectFileSchema', () => {
   it('parses the first published managed-package schema and applies defaults', () => {
     const project = ProjectFileSchema.parse(managedProject())
 
-    expect(project.version).toBe(5)
+    expect(project.version).toBe(6)
     expect(project.audioSettings.processingSampleRate).toBe(48_000)
     expect(project.tracks[0].clips.map((clip) => clip.audioSourceId)).toEqual([
       SOURCE_ID,
@@ -70,6 +70,25 @@ describe('ProjectFileSchema', () => {
       format: 'mp3',
       sampleRate: 48_000,
     })
+  })
+
+  it.each([2, 3, 4, 5])('opens version %i with no clip fades', (version) => {
+    const project = ProjectFileSchema.parse({ ...managedProject(), version })
+    expect(project.version).toBe(6)
+    expect(project.tracks[0].clips.every((clip) => clip.fades === undefined)).toBe(true)
+  })
+
+  it('round-trips active and disabled fade settings only in version 6', () => {
+    const project = { ...managedProject(), version: 6 }
+    const fades = {
+      in: { enabled: true, durationSeconds: 1.5, curve: 's' },
+      out: { enabled: false, durationSeconds: 2, curve: 'slow-finish' },
+    }
+    project.tracks[0].clips[0].fades = fades
+    expect(
+      ProjectFileSchema.parse(JSON.parse(JSON.stringify(project))).tracks[0].clips[0].fades,
+    ).toEqual(fades)
+    expect(ProjectFileSchema.safeParse({ ...project, version: 5 }).success).toBe(false)
   })
 
   it('rejects the unpublished path-identified project shape', () => {

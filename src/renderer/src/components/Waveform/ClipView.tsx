@@ -1,5 +1,6 @@
 import React from 'react'
 import type { Clip, ClipRedaction, Track } from '@shared/ProjectTypes'
+import { hasEnabledClipFade, type ClipFades } from '@shared/ClipFades'
 import { trackPresentationColor } from '../../themes/trackColors'
 import { useTranslation } from '../../i18n/useTranslation'
 import { CanvasWaveform } from './CanvasWaveform'
@@ -8,6 +9,7 @@ import type { WaveformDataProvider } from './WaveformDataProvider'
 import { calculateVisibleWaveformRange } from './waveformRange'
 import { REDACTION_PIXEL_SCALE } from './RedactionGeometry'
 import { REDACTION_CLIP_INSET, REDACTION_CLIP_RADIUS } from './RedactionOverviewGeometry'
+import { ClipFadeOverlay } from './ClipFadeOverlay'
 
 interface Props {
   clip: Clip
@@ -31,6 +33,9 @@ interface Props {
   detailedRedactions?: readonly ClipRedaction[]
   layeredRedactions?: boolean
   onRedactionPin?: React.ComponentProps<typeof ClipRedactionOverlay>['onPin']
+  displayedFades?: ClipFades
+  fadeMenuOpen?: boolean
+  onFadeMenu?(opener: HTMLButtonElement): void
 }
 export function ClipView({
   clip,
@@ -54,8 +59,12 @@ export function ClipView({
   detailedRedactions,
   layeredRedactions = false,
   onRedactionPin,
+  displayedFades,
+  fadeMenuOpen,
+  onFadeMenu,
 }: Props) {
   const { t } = useTranslation()
+  const showBadge = !readOnly && hasEnabledClipFade(clip.fades)
   const visible =
     (displayProvider ?? provider)
       ? calculateVisibleWaveformRange({
@@ -76,6 +85,7 @@ export function ClipView({
       data-selected={selected}
       data-muted={!readOnly && clip.muted}
       data-clip-id={clip.id}
+      data-clip-fade-badge={showBadge || undefined}
       data-audio-source-id={clip.audioSourceId}
       data-source-start={clip.sourceStart}
       data-source-end={clip.sourceEnd}
@@ -106,15 +116,16 @@ export function ClipView({
         } as React.CSSProperties
       }
     >
-      {!readOnly && (
-        <span className="clip-label" style={{ color: trackPresentationColor(track.color) }}>
-          {track.name}
-        </span>
-      )}
       <div
         data-waveform-region="true"
         data-waveform-updating={waveformUpdating || undefined}
-        style={{ position: 'absolute', top: readOnly ? 2 : 19, bottom: 3, left: 0, right: 0 }}
+        style={{
+          position: 'absolute',
+          top: readOnly ? 2 : waveform ? 19 : 0,
+          bottom: readOnly || waveform ? 3 : 0,
+          left: 0,
+          right: 0,
+        }}
       >
         {waveform ??
           ((displayProvider ?? provider) && visible && (
@@ -131,6 +142,19 @@ export function ClipView({
             />
           ))}
       </div>
+      {!readOnly && displayedFades && hasEnabledClipFade(displayedFades) && (
+        <ClipFadeOverlay
+          clip={clip}
+          fades={displayedFades}
+          pxPerSec={pxPerSec}
+          viewport={viewport}
+        />
+      )}
+      {!readOnly && (
+        <span className="clip-label" style={{ color: trackPresentationColor(track.color) }}>
+          {track.name}
+        </span>
+      )}
       {!readOnly && detailedRedactions?.length ? (
         <ClipRedactions
           clip={clip}
@@ -140,6 +164,23 @@ export function ClipView({
           onRedactionPin={onRedactionPin}
         />
       ) : null}
+      {showBadge && onFadeMenu && (
+        <button
+          type="button"
+          className="clip-fade-badge clip-fade-symbol"
+          aria-label={t('clipFades.effectsFor', { name: track.name })}
+          title={t('clipFades.effectsFor', { name: track.name })}
+          aria-haspopup="menu"
+          aria-expanded={Boolean(fadeMenuOpen)}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation()
+            onFadeMenu(event.currentTarget)
+          }}
+        >
+          fx
+        </button>
+      )}
       {!readOnly &&
         (['start', 'end'] as const).map((edge) => (
           <button

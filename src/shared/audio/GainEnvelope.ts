@@ -1,5 +1,12 @@
 import type { CrossfadeCurve } from './CrossfadeTypes'
-export type GainEnvelope =
+import { clipFadeGain, type ClipFadeCurve } from './ClipFadeCurve'
+
+interface FrameFade {
+  frameCount: number
+  curve: ClipFadeCurve
+}
+
+export type GainEnvelope = (
   | { kind: 'constant' }
   | {
       kind: 'fade'
@@ -8,7 +15,32 @@ export type GainEnvelope =
       startOutputFrame: number
       frameCount: number
     }
+) & {
+  clipFades?: {
+    clipStartOutputFrame: number
+    clipFrameCount: number
+    in?: FrameFade
+    out?: FrameFade
+  }
+}
+
 export function gainAtFrame(envelope: GainEnvelope, absoluteOutputFrame: number): number {
+  const transitionGain = crossfadeGainAtFrame(envelope, absoluteOutputFrame)
+  const fades = envelope.clipFades
+  if (!fades) return transitionGain
+
+  const clipFrame = absoluteOutputFrame - fades.clipStartOutputFrame
+  const distanceFromEnd = fades.clipFrameCount - 1 - clipFrame
+  const gainIn = fades.in
+    ? clipFadeGain(clipFrame / Math.max(1, fades.in.frameCount - 1), fades.in.curve, 'in')
+    : 1
+  const gainOut = fades.out
+    ? clipFadeGain(distanceFromEnd / Math.max(1, fades.out.frameCount - 1), fades.out.curve, 'out')
+    : 1
+  return transitionGain * gainIn * gainOut
+}
+
+function crossfadeGainAtFrame(envelope: GainEnvelope, absoluteOutputFrame: number): number {
   if (envelope.kind === 'constant') return 1
   const u = Math.max(
     0,

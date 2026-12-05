@@ -67,6 +67,20 @@ describe('renderTrackBlock', () => {
     expect([...first[0], ...second[0]]).toEqual([...whole[0]])
     expect([...second[0]]).toEqual([0.75, 0.875, 1, 0, 0, 0])
   })
+  it('applies clip-edge fade phase consistently when the same output is sought or split into blocks', async () => {
+    const faded = structuredClone(plan)
+    faded.contributions[0].envelope.clipFades = {
+      clipStartOutputFrame: 10,
+      clipFrameCount: 5,
+      in: { curve: 'linear', frameCount: 5 },
+    }
+    const providers = new Map([[id, provider()]])
+    const whole = await renderTrackBlock(faded, 10, 5, providers, signal())
+    const head = await renderTrackBlock(faded, 10, 2, providers, signal())
+    const tail = await renderTrackBlock(faded, 12, 3, providers, signal())
+    expect([...whole[0]]).toEqual([0, 0.34375, 0.625, 0.84375, 1])
+    expect([...head[0], ...tail[0]]).toEqual([...whole[0]])
+  })
   it('zero-pads a short provider read and preserves silence', async () => {
     const p = provider()
     p.readFrames = async (startFrame) => ({

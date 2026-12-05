@@ -27,9 +27,11 @@ export function useAnchoredPopover(
   panel: RefObject<HTMLElement | null>,
   onMissing: () => void,
   avoidLane = false,
+  aboveOnly?: { x: number },
 ) {
   const [position, setPosition] = useState({ left: 8, top: 8, maxHeight: window.innerHeight - 16 })
   useLayoutEffect(() => {
+    let revealed = false
     const measure = () => {
       if (!anchor.current || !panel.current) return
       const anchorRect = anchor.current.getBoundingClientRect()
@@ -66,14 +68,38 @@ export function useAnchoredPopover(
         return
       }
       const size = panel.current.getBoundingClientRect()
-      const next = placePopover(
-        { left, right, top, bottom },
-        size.width,
-        size.height,
-        window.innerWidth,
-        window.innerHeight,
-        avoidLane,
-      )
+      if (aboveOnly && !revealed) {
+        revealed = true
+        const scrollBody = anchor.current.closest<HTMLElement>('.audio-scroll-body')
+        const shortfall = Math.max(0, size.height + 16 - top)
+        if (scrollBody && shortfall > 0 && scrollBody.scrollTop > 0) {
+          const before = scrollBody.scrollTop
+          const roomBelow = Math.max(0, scrollBody.getBoundingClientRect().bottom - bottom)
+          scrollBody.scrollTop = Math.max(0, before - Math.min(shortfall, roomBelow))
+          if (scrollBody.scrollTop !== before) {
+            measure()
+            return
+          }
+        }
+      }
+      const above = Math.max(0, top - 16)
+      const next = aboveOnly
+        ? {
+            left: Math.max(
+              8,
+              Math.min(aboveOnly.x - size.width / 2, window.innerWidth - size.width - 8),
+            ),
+            top: Math.max(8, top - Math.min(size.height, above) - 8),
+            maxHeight: above,
+          }
+        : placePopover(
+            { left, right, top, bottom },
+            size.width,
+            size.height,
+            window.innerWidth,
+            window.innerHeight,
+            avoidLane,
+          )
       setPosition((old) =>
         old.left === next.left && old.top === next.top && old.maxHeight === next.maxHeight
           ? old
@@ -99,6 +125,6 @@ export function useAnchoredPopover(
       window.removeEventListener('resize', measure)
       window.removeEventListener('scroll', measure, true)
     }
-  }, [anchor, panel, onMissing, avoidLane])
+  }, [anchor, panel, onMissing, avoidLane, aboveOnly])
   return position
 }
