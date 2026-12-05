@@ -211,13 +211,14 @@ export function CanonicalTranscriptPanel({
         setScopeMessage('changedClip')
         return
       }
-      if (
-        !useTimelineStore
-          .getState()
-          .redactTranscriptRange(track.id, selected.clips, selected.sourceRanges[0])
-      ) {
+      const timeline = useTimelineStore.getState()
+      if (!timeline.redactTranscriptRange(track.id, selected.clips, selected.sourceRanges[0])) {
         setPending(null)
-        setScopeMessage('changedClip')
+        setScopeMessage(
+          useTimelineStore.getState().clipEditBlock === timeline.clipEditBlock
+            ? 'changedClip'
+            : null,
+        )
         return
       }
       window.getSelection()?.removeAllRanges()

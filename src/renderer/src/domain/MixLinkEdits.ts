@@ -112,6 +112,13 @@ export function changeMixSources(
             const sourceStart =
               clip.sourceStart + Math.max(start, clip.outputStart) - clip.outputStart
             const sourceEnd = clip.sourceStart + Math.min(finish, end(clip)) - clip.outputStart
+            if (
+              !stemTrackIds &&
+              !clip.sourceOverrides?.some(
+                (override) => override.sourceStart < sourceEnd && override.sourceEnd > sourceStart,
+              )
+            )
+              return clip
             const sourceOverrides = (clip.sourceOverrides ?? []).flatMap((override) => {
               if (override.sourceStart >= sourceEnd || override.sourceEnd <= sourceStart)
                 return [override]

@@ -508,8 +508,7 @@ export function WaveformView({
         ),
       )
       if (affected && !window.confirm(t('waveform.mixRemoveWarning'))) return
-      removeTrack(trackId)
-      useTranscriptStore.getState().removeWordsForTrack(trackId)
+      if (removeTrack(trackId)) useTranscriptStore.getState().removeWordsForTrack(trackId)
     },
     [removeTrack, tracks, t],
   )
@@ -563,6 +562,7 @@ export function WaveformView({
       onLostPointerCapture={() => setPointerOwner(null)}
     >
       {contextMenu.menu}
+      {contextMenu.renameDialog}
       {clipFades.surface}
       <div className="feature-toolbar">
         {workspaceControls}
@@ -632,7 +632,8 @@ export function WaveformView({
                   (key === 'pasteClips' ? !clipboardAvailable : !selectedClipIds.length)
                 }
                 onClick={(event) => {
-                  setActionFailed(!action())
+                  const before = useTimelineStore.getState().clipEditBlock
+                  setActionFailed(!action() && useTimelineStore.getState().clipEditBlock === before)
                   event.currentTarget.closest('details')?.removeAttribute('open')
                   audioPanel.current?.focus()
                 }}
@@ -974,6 +975,11 @@ export function WaveformView({
                           fadeMenuOpen={clipFades.badgeMenuOpen === clip.id}
                           onFadeMenu={(opener) => clipFades.openMenu(clip, opener, true)}
                           onBegin={interaction.begin}
+                          onSelectGroup={interaction.selectGroup}
+                          onUnlock={(target) => {
+                            if (useTimelineStore.getState().setClipsLocked([target.id], false))
+                              focusTimeline()
+                          }}
                           onClick={interaction.clickClip}
                           onTrimKey={interaction.trimKey}
                           onFocusTimeline={focusTimeline}
@@ -1023,16 +1029,24 @@ export function WaveformView({
                           const original = editingReplacement
                           const state = getMixRangeState(track, original.start, original.end)
                           if (state.kind !== 'uniform') return false
-                          const ok = useTimelineStore
-                            .getState()
-                            .replaceMixSources(track.id, next.start, next.end, state.ids, original)
+                          const timeline = useTimelineStore.getState()
+                          const ok = timeline.replaceMixSources(
+                            track.id,
+                            next.start,
+                            next.end,
+                            state.ids,
+                            original,
+                          )
                           if (ok)
                             setEditingReplacement({
                               start: next.start,
                               end: next.end,
                               trackId: track.id,
                             })
-                          else setMixFeedback(t('waveform.mixCoverageFailed'))
+                          else if (
+                            useTimelineStore.getState().clipEditBlock === timeline.clipEditBlock
+                          )
+                            setMixFeedback(t('waveform.mixCoverageFailed'))
                           return ok
                         }}
                       />

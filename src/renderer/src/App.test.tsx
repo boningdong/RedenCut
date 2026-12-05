@@ -1171,7 +1171,9 @@ describe('App transcription job identity', () => {
       )
       expect(getAudioPlayerInstance()).toBe(player)
       expect(useEditorStore.getState().isDirty).toBe(true)
-      act(() => useTimelineStore.getState().removeTrack('track-added'))
+      act(() => {
+        useTimelineStore.getState().removeTrack('track-added')
+      })
       for (const revision of [4, 5]) {
         await act(async () =>
           progress()({

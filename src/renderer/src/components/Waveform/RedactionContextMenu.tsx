@@ -7,12 +7,14 @@ export function RedactionContextMenu({
   onEdit,
   onRemove,
   onClose,
+  locked,
 }: {
   x: number
   y: number
   onEdit(): void
   onRemove(): void
   onClose(): void
+  locked?: boolean
 }) {
   const { t } = useTranslation()
   return (
@@ -21,7 +23,12 @@ export function RedactionContextMenu({
       y={y}
       onClose={onClose}
       items={[
-        { id: 'crossfade', label: t('waveform.editCrossfadeMenu'), action: onEdit },
+        {
+          id: 'crossfade',
+          label: t('waveform.editCrossfadeMenu'),
+          action: onEdit,
+          disabled: locked,
+        },
         { id: 'remove', label: t('waveform.removeRedact'), separator: true, action: onRemove },
       ]}
     />

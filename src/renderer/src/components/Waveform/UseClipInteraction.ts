@@ -12,8 +12,9 @@ import type { Clip, Track } from '@shared/ProjectTypes'
 import { linkedMasterForTrack } from '../../domain/MixLinkEdits'
 import { planClipPlacement } from '../../domain/TimelinePlacement'
 import { trimClip } from '../../domain/TimelineEdits'
+import { changesLockedClip, groupMembers } from '../../domain/ClipProtection'
 import { useEditorStore } from '../../stores/editor.store'
-import { useTimelineStore } from '../../stores/TimelineStore'
+import { reportClipEditBlock, useTimelineStore } from '../../stores/TimelineStore'
 
 interface Options {
   containerRef: RefObject<HTMLDivElement | null>
@@ -43,6 +44,9 @@ interface Gesture {
   pointerId: number
   target: HTMLElement
   moved: boolean
+  groupDrag?: boolean
+  lockedTarget?: boolean
+  blockedPlacement?: boolean
   clickSelection: 'deselect' | 'collapse' | null
   next: ClipPreview | null
   marqueeIds?: string[]
@@ -85,8 +89,17 @@ export function useClipInteraction({
       active.lastX = x
       active.lastY = y
       if (!active.moved && Math.hypot(x - active.x, y - active.y) < 3) return
-      if (!active.moved) onEditingDrag()
+      if (!active.moved) {
+        onEditingDrag()
+        if (active.lockedTarget)
+          reportClipEditBlock(active.groupDrag ? 'lockedGroup' : 'lockedClip')
+      }
       active.moved = true
+      if (active.lockedTarget || useTimelineStore.getState().tracks !== active.tracks) {
+        active.next = null
+        setPreview(null)
+        return
+      }
       const scrollDelta = (viewportRef.current?.scrollLeft ?? 0) - active.scroll
       const delta = (x - active.x + scrollDelta) / active.scale
       if (active.kind === 'marquee') {
@@ -152,7 +165,7 @@ export function useClipInteraction({
             x <= (viewport?.right ?? rect.right)
           )
         })
-        const targetTrackId = lane?.dataset.lane
+        const targetTrackId = lane && (active.groupDrag ? clip.trackId : lane.dataset.lane)
         const state = useTimelineStore.getState()
         const result = targetTrackId
           ? planClipPlacement(
@@ -167,12 +180,13 @@ export function useClipInteraction({
               },
             )
           : null
+        active.blockedPlacement = !!result && changesLockedClip(active.tracks, result.tracks)
         active.next = {
-          tracks: result?.tracks ?? active.tracks,
+          tracks: active.blockedPlacement ? active.tracks : (result?.tracks ?? active.tracks),
           clipIds: active.ids,
           targetTrackId,
           guideTime: result?.guideTime,
-          invalid: !result,
+          invalid: !result || active.blockedPlacement,
         }
       }
       setPreview(active.next)
@@ -205,7 +219,8 @@ export function useClipInteraction({
           .getState()
           .setSelectedClipIds(active.clickSelection === 'deselect' ? [] : [active.clip.id])
       }
-      if (active.moved && active.next && !active.next.invalid) {
+      if (active.moved && active.next && active.blockedPlacement) reportClipEditBlock('lockedClip')
+      else if (active.moved && active.next && !active.next.invalid) {
         useTimelineStore
           .getState()
           .commitStructuralEdit(
@@ -271,13 +286,34 @@ export function useClipInteraction({
     )
     return next
   }
-  const begin = (event: ReactPointerEvent, clip?: Clip, edge?: 'start' | 'end') => {
+  const selectGroup = (clip: Clip) => {
+    const timeline = useTimelineStore.getState()
+    const members = clip.group ? groupMembers(timeline.tracks, clip.group.id) : []
+    const ids = members.map((member) => member.id)
+    focusTimeline()
+    timeline.setSelectedClipIds(ids, clip.id)
+    timeline.setSelectedTrackId(clip.trackId)
+    return members
+  }
+  const begin = (
+    event: ReactPointerEvent,
+    clip?: Clip,
+    edge?: 'start' | 'end',
+    groupDrag = false,
+  ) => {
     if (event.button !== 0) return
     event.preventDefault()
     event.stopPropagation()
     suppressClick.current = true
     const before = useTimelineStore.getState().selectedClipIds
-    const ids = clip ? select(clip, !edge && event.shiftKey) : event.shiftKey ? before : []
+    const members = groupDrag && clip ? selectGroup(clip) : []
+    const ids = groupDrag
+      ? members.map((member) => member.id)
+      : clip
+        ? select(clip, !edge && event.shiftKey)
+        : event.shiftKey
+          ? before
+          : []
     if (clip && !ids.includes(clip.id)) return
     if (!clip) {
       focusTimeline()
@@ -285,11 +321,19 @@ export function useClipInteraction({
     }
     const target = event.currentTarget as HTMLElement
     target.setPointerCapture?.(event.pointerId)
+    const tracks = useTimelineStore.getState().tracks
+    const movingIds = !groupDrag && clip?.group ? [clip.id] : ids
+    const affected = edge && clip ? [clip.id] : movingIds
+    const lockedTarget =
+      !!clip &&
+      tracks.some((track) => track.clips.some((item) => item.locked && affected.includes(item.id)))
     gesture.current = {
       kind: edge ?? (clip ? 'move' : 'marquee'),
-      tracks: useTimelineStore.getState().tracks,
-      ids,
+      tracks,
+      ids: movingIds,
       clip,
+      groupDrag,
+      lockedTarget,
       x: event.clientX,
       y: event.clientY,
       lastX: event.clientX,
@@ -300,7 +344,7 @@ export function useClipInteraction({
       target,
       moved: false,
       clickSelection:
-        clip && !edge && !event.shiftKey && before.includes(clip.id)
+        !groupDrag && clip && !edge && !event.shiftKey && before.includes(clip.id)
           ? before.length === 1
             ? 'deselect'
             : 'collapse'
@@ -353,5 +397,5 @@ export function useClipInteraction({
     if (next) state.commitStructuralEdit(state.tracks, next, 'Trim clip', [clip.id])
   }
   const isActive = useCallback(() => gesture.current !== null, [])
-  return { preview, marquee, begin, clickClip, consumeClick, trimKey, isActive }
+  return { preview, marquee, begin, clickClip, consumeClick, trimKey, isActive, selectGroup }
 }

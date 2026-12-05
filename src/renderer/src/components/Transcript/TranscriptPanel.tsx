@@ -239,10 +239,7 @@ function LegacyTranscriptPanel({
     })
     if (selected.length === 0) return
 
-    // Group by trackId — redactRange is track-scoped so each track gets its own call.
-    // This correctly handles mixed-track selections and prevents a mute on track 2
-    // from landing on track 1 (which happened when routing by source identity, since
-    // multiple tracks can share the same source file).
+    // Resolve per-track ranges, then submit one transaction for the text selection.
     const byTrack = new Map<string, typeof selected>()
     for (const w of selected) {
       if (!w.trackId) continue // legacy words without trackId — skip
@@ -251,12 +248,13 @@ function LegacyTranscriptPanel({
       byTrack.set(w.trackId, arr)
     }
 
-    const { redactRange } = useTimelineStore.getState()
+    const ranges = new Map<string, { start: number; end: number }>()
     for (const [trackId, tWords] of byTrack) {
       const tStart = Math.min(...tWords.map((w) => w.start))
       const tEnd = Math.max(...tWords.map((w) => w.end))
-      redactRange(trackId, tStart, tEnd)
+      ranges.set(trackId, { start: tStart, end: tEnd })
     }
+    if (!useTimelineStore.getState().redactRanges(ranges)) return
     sel.removeAllRanges()
     setSelection(null)
   }, [words, setSelection, clipStateMap])

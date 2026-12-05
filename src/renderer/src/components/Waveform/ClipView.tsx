@@ -25,7 +25,9 @@ interface Props {
   waveform?: React.ReactNode
   selected: boolean
   dimmed: boolean
-  onBegin(event: React.PointerEvent, clip: Clip, edge?: 'start' | 'end'): void
+  onBegin(event: React.PointerEvent, clip: Clip, edge?: 'start' | 'end', groupDrag?: boolean): void
+  onSelectGroup?(clip: Clip): void
+  onUnlock?(clip: Clip): void
   onClick(event: React.MouseEvent, clip: Clip): void
   onTrimKey(event: React.KeyboardEvent<HTMLElement>, clip: Clip, edge: 'start' | 'end'): void
   onFocusTimeline(): void
@@ -52,6 +54,8 @@ export function ClipView({
   selected,
   dimmed,
   onBegin,
+  onSelectGroup,
+  onUnlock,
   onClick,
   onTrimKey,
   onFocusTimeline,
@@ -65,6 +69,13 @@ export function ClipView({
 }: Props) {
   const { t } = useTranslation()
   const showBadge = !readOnly && hasEnabledClipFade(clip.fades)
+  const showGroup = !readOnly && clip.group
+  const showLock = !readOnly && clip.locked
+  const showProtection =
+    (clip.sourceEnd - clip.sourceStart) * pxPerSec >= (showGroup && showLock ? 58 : 37)
+  const groupLabel = clip.group?.name
+    ? t('clipProtection.namedGroupBadge', { name: clip.group.name })
+    : t('clipProtection.groupBadge')
   const visible =
     (displayProvider ?? provider)
       ? calculateVisibleWaveformRange({
@@ -84,6 +95,7 @@ export function ClipView({
       data-linked-child={readOnly}
       data-selected={selected}
       data-muted={!readOnly && clip.muted}
+      data-locked={showLock || undefined}
       data-clip-id={clip.id}
       data-clip-fade-badge={showBadge || undefined}
       data-audio-source-id={clip.audioSourceId}
@@ -107,7 +119,7 @@ export function ClipView({
           '--track-color': trackPresentationColor(track.color),
           [REDACTION_PIXEL_SCALE]: `${pxPerSec}px`,
           opacity: dimmed ? 0.28 : undefined,
-          cursor: readOnly ? 'default' : 'grab',
+          cursor: readOnly || showLock ? 'default' : 'grab',
           pointerEvents: readOnly ? 'none' : undefined,
           touchAction: 'none',
           zIndex: layeredRedactions ? undefined : 5,
@@ -181,7 +193,46 @@ export function ClipView({
           fx
         </button>
       )}
+      {showProtection && (showGroup || showLock) && (
+        <div className="clip-protection-badges" onClick={(event) => event.stopPropagation()}>
+          {showGroup && (
+            <button
+              type="button"
+              className="clip-fade-badge clip-group-badge"
+              aria-label={groupLabel}
+              title={groupLabel}
+              onPointerDown={(event) => onBegin(event, clip, undefined, true)}
+              onClick={(event) => {
+                if (event.detail === 0) {
+                  onSelectGroup?.(clip)
+                  event.currentTarget.focus({ preventScroll: true })
+                }
+              }}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2" />
+              </svg>
+              {clip.group?.name && <span>{clip.group.name}</span>}
+            </button>
+          )}
+          {showLock && (
+            <button
+              type="button"
+              className="clip-fade-badge clip-lock-badge"
+              aria-label={t('clipProtection.unlockClip')}
+              title={t('clipProtection.unlockClip')}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => onUnlock?.(clip)}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z" />
+              </svg>
+            </button>
+          )}
+        </div>
+      )}
       {!readOnly &&
+        !showLock &&
         (['start', 'end'] as const).map((edge) => (
           <button
             key={edge}

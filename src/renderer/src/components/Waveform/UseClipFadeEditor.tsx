@@ -52,7 +52,7 @@ export function useClipFadeEditor(
   }, [edit, editTrack, menu, menuTrack, closeEdit, closeMenu])
 
   const openEdit = (entry: Entry, direction: ClipFadeDirection) => {
-    if (!findTarget(entry)) return
+    if (entry.clip.locked || !findTarget(entry)) return
     const element = audioPanel.current?.querySelector<HTMLElement>(
       `[data-clip-id="${CSS.escape(entry.clip.id)}"]`,
     )
@@ -71,6 +71,7 @@ export function useClipFadeEditor(
         id: `fade-${direction}`,
         label: t(direction === 'in' ? 'clipFades.fadeIn' : 'clipFades.fadeOut'),
         checked: Boolean(fade?.enabled),
+        disabled: entry.clip.locked,
         description: t(fade?.enabled ? 'clipFades.enabled' : 'clipFades.off'),
         detail: fade?.enabled
           ? t('clipFades.seconds', { value: formatDuration.format(fade.durationSeconds) })

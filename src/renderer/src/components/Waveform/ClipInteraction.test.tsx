@@ -168,6 +168,41 @@ it('Shift-selects two clips and moves them together without changing their gap',
   ])
   expect(useTimelineStore.getState().undoStack).toHaveLength(1)
 })
+
+it('moves a group only from its badge and blocks the whole gesture while one member is locked', () => {
+  const { container, clip } = setup()
+  const timeline = useTimelineStore.getState
+  act(() => {
+    const [one, two] = timeline().tracks
+    timeline().loadFromProject(
+      [source],
+      [one, { ...two, clips: [{ ...one.clips[0], id: 'b', trackId: 'two', outputStart: 6 }] }],
+    )
+    timeline().groupClips(['a', 'b'])
+    timeline().setClipsLocked(['b'], true)
+  })
+  const badge = clip.querySelector('.clip-group-badge')!
+  const drag = (target: Element, endY = 50) => {
+    fireEvent.pointerDown(target, { button: 0, clientX: 40, clientY: 50 })
+    fireEvent.pointerMove(target, { clientX: 120, clientY: endY })
+    fireEvent.pointerUp(target, { clientX: 120, clientY: endY })
+  }
+  const original = timeline().tracks
+  drag(badge)
+  expect(timeline().tracks).toBe(original)
+  expect(timeline().clipEditBlock?.reason).toBe('lockedGroup')
+  drag(clip)
+  expect(timeline().tracks[0].clips[0].outputStart).toBeGreaterThan(0)
+  expect(timeline().tracks[1].clips[0]).toBe(original[1].clips[0])
+  const lock = container.querySelector('[data-clip-id="b"] .clip-lock-badge')!
+  fireEvent.click(lock)
+  const before = timeline().tracks.map((track) => track.clips[0].outputStart)
+  drag(badge, 115)
+  const after = timeline().tracks.map((track) => track.clips[0].outputStart)
+  expect(after[0]).toBeGreaterThan(before[0])
+  expect(after[1] - before[1]).toBeCloseTo(after[0] - before[0])
+  expect(timeline().tracks.map((track) => track.clips[0].trackId)).toEqual(['one', 'two'])
+})
 it('an outside drop cancels instead of committing the last valid preview', () => {
   const { clip } = setup()
   fireEvent.pointerDown(clip, { button: 0, clientX: 40, clientY: 50 })

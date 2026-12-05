@@ -187,6 +187,7 @@ Right-click redacted speech to remove its owning overlay; overlapping overlays a
 Removing an overlay restores its entire coverage, which can extend beyond the clicked word; it does not change ordinary clip mute.
 
 Right-click a clip for Split at playhead, Clip effects, Mute/Unmute, Copy, Cut, Duplicate, Paste at playhead and Delete.
+The clip menu also offers Lock/Unlock and, when applicable, Group Clips, Rename Group and Ungroup.
 A timeline range also exposes Redact selected range on an intersecting clip in its target track; it applies to the range across that track’s intersecting clips, preserving gaps.
 Opening and dismissing a clip context menu preserves the prior edit selection. Choosing a clip command targets the clicked clip, retaining multi-selection when that clip was already selected.
 Right-clicking a blank lane offers Paste at playhead without discarding the existing selection; choosing Paste targets that lane.
@@ -196,6 +197,14 @@ Split requires one selected clip and a playhead strictly inside its bounds.
 Context menus omit shortcut labels.
 Arrow keys move between enabled commands, Home/End select the first/last enabled command, Enter or Space activates it, and Escape dismisses and restores focus.
 Menus close on outside pointer interaction, viewport scrolling or resizing; keyboard input inside them cannot trigger background editor commands.
+
+## Clip Groups and Locks
+
+Select clips with Shift or the timeline marquee and choose **Group clips**. An unnamed group shows a link icon at the lower left of each member; a group name appears beside it. Activate the badge to select its members, or drag it to move them together on their tracks. Dragging a grouped waveform moves only that clip. The lock badge follows the group badge, and the existing `fx` badge stays at the upper right.
+
+Lock protects clip position, boundaries, redactions, effects, clip mute, clip bookmarks, group metadata and deletion. A lock also stops an Insert shift if it would move a protected clip. The entire action is rejected when any protected clip would change, including timeline and transcript ranges; a locked group member prevents a badge move but does not prevent an unrelated edit to another member. Activate a lock badge or use the clip menu to unlock. Fixed timeline bookmarks and track-level mixer settings remain available.
+
+Group and lock edits follow project Undo/Redo and survive saving and reopening. Pasted and duplicated clips start unlocked and ungrouped. A Mix child remains read-only; unlock and ungroup clips on an independent track before linking it as a child.
 
 ## Bookmarks
 
