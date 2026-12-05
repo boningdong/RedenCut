@@ -8,6 +8,7 @@ import { useTimelineClipboardStore } from '../../stores/TimelineClipboardStore'
 import { WaveformView } from './WaveformView'
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { useEditorStore } from '../../stores/editor.store'
+import { useTranscriptStore } from '../../stores/transcript.store'
 import type { RendererAudioSource } from '@shared/session.types'
 
 vi.mock('./CanvasWaveform', () => ({ CanvasWaveform: () => null }))
@@ -57,6 +58,7 @@ beforeEach(() => {
   useTimelineClipboardStore.getState().clear()
   usePlaybackStore.getState().reset()
   useEditorStore.getState().reset()
+  useTranscriptStore.getState().setSelectedTranscriptUnitIds(new Set())
   useTimelineStore.getState().reset()
   vi.stubGlobal('PointerEvent', MouseEvent)
   vi.stubGlobal(
@@ -353,6 +355,80 @@ it('exposes passive group and lock indicators and leaves their actions in the cl
   fireEvent.click(screen.getByRole('menuitem', { name: 'Ungroup clips' }))
   expect(screen.queryByRole('img', { name: 'Clip group: Dialogue' })).toBeNull()
 })
+
+it('locks and unlocks only explicitly selected clips from the button after FX', () => {
+  const { timeline, clip } = setupGroupedClips()
+  act(() => {
+    const [one, two, three] = timeline().tracks
+    timeline().loadFromProject(
+      [source],
+      [
+        one,
+        two,
+        { ...three, clips: [{ ...one.clips[0], id: 'c', trackId: 'three', group: undefined }] },
+      ],
+    )
+  })
+  const lockButton = screen.getByRole('button', { name: 'Lock clip' }) as HTMLButtonElement
+  expect(screen.getByRole('button', { name: 'Clip effects' }).nextElementSibling).toBe(lockButton)
+  expect(lockButton.disabled).toBe(true)
+  const lockedIds = () =>
+    timeline()
+      .tracks.flatMap((track) => track.clips)
+      .filter((item) => item.locked)
+      .map((item) => item.id)
+  const history = timeline().undoStack.length
+
+  fireEvent.click(clip('a'))
+  expect(lockButton.disabled).toBe(false)
+  lockButton.focus()
+  fireEvent.click(lockButton)
+  expect(screen.getByRole('button', { name: 'Unlock clip' })).toBe(lockButton)
+  expect(document.activeElement).toBe(lockButton)
+  expect(lockedIds()).toEqual(['a'])
+  expect(timeline().selectedClipIds).toEqual(['a'])
+  expect(timeline().undoStack).toHaveLength(history + 1)
+
+  fireEvent.click(clip('c'), { shiftKey: true })
+  fireEvent.click(screen.getByRole('button', { name: 'Lock clips' }))
+  expect(lockedIds()).toEqual(['a', 'c'])
+  expect(timeline().undoStack).toHaveLength(history + 2)
+  fireEvent.click(screen.getByRole('button', { name: 'Unlock clips' }))
+  expect(lockedIds()).toEqual([])
+  expect(timeline().undoStack).toHaveLength(history + 3)
+  expect(timeline().selectedClipIds).toEqual(['a', 'c'])
+  fireEvent.click(screen.getByRole('button', { name: 'Lock clips' }))
+  expect(lockedIds()).toEqual(['a', 'c'])
+  expect(timeline().undoStack).toHaveLength(history + 4)
+  void act(() => timeline().undo())
+  expect(lockedIds()).toEqual([])
+})
+
+it('disables toolbar locking for a range, redaction, or transcript selection', () => {
+  setup()
+  const timeline = useTimelineStore.getState()
+  const editor = useEditorStore.getState()
+  const button = screen.getByRole('button', { name: 'Lock clip' }) as HTMLButtonElement
+  act(() => timeline.setSelectedClipIds(['a']))
+  expect(button.disabled).toBe(false)
+
+  act(() => editor.setSelection({ origin: 'timeline', trackId: 'one', start: 1, end: 2 }))
+  expect(button.disabled).toBe(true)
+  act(() => {
+    editor.setSelection(null)
+    timeline.redactRange('one', 1, 2)
+    timeline.selectRedaction('a', useTimelineStore.getState().tracks[0].clips[0].redactions![0].id)
+  })
+  expect(button.disabled).toBe(true)
+
+  act(() => {
+    timeline.setSelectedClipIds(['a'])
+    useTranscriptStore.getState().setSelectedTranscriptUnitIds(new Set(['unit']))
+  })
+  expect(button.disabled).toBe(true)
+  expect(useTimelineStore.getState().tracks[0].clips[0].locked).toBeUndefined()
+})
+
 it('an outside drop cancels instead of committing the last valid preview', () => {
   const { clip } = setup()
   fireEvent.pointerDown(clip, { button: 0, clientX: 40, clientY: 50 })

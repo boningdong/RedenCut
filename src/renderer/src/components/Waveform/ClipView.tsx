@@ -10,6 +10,7 @@ import { calculateVisibleWaveformRange } from './waveformRange'
 import { REDACTION_PIXEL_SCALE } from './RedactionGeometry'
 import { REDACTION_CLIP_INSET, REDACTION_CLIP_RADIUS } from './RedactionOverviewGeometry'
 import { ClipFadeOverlay } from './ClipFadeOverlay'
+import { Icon } from '../ui/Icon'
 
 interface Props {
   clip: Clip
@@ -209,9 +210,7 @@ export function ClipView({
               role="img"
               aria-label={t('clipProtection.lockBadge')}
             >
-              <svg aria-hidden="true" viewBox="0 0 24 24">
-                <path d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z" />
-              </svg>
+              <Icon name="lock" size={11} />
             </span>
           )}
         </div>

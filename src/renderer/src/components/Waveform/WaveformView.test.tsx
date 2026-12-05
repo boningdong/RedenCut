@@ -217,6 +217,17 @@ describe('WaveformView managed providers', () => {
         .setSelection({ origin: 'timeline', trackId: mix.id, start: 1, end: 2 }),
     )
     expect(container.querySelector('.audio-footer')?.textContent).toContain('1.00–2.00 s')
+    act(() => {
+      useEditorStore.getState().setSelection(null)
+      useTimelineStore.getState().setSelectedClipIds(['child-clip'])
+    })
+    const lockButton = screen.getByRole('button', { name: 'Lock clip' }) as HTMLButtonElement
+    expect(lockButton.disabled).toBe(true)
+    act(() => useTimelineStore.getState().setSelectedClipIds(['child-clip', mix.clips[0].id]))
+    expect(lockButton.disabled).toBe(false)
+    fireEvent.click(lockButton)
+    expect(useTimelineStore.getState().tracks[0].clips[0].locked).toBe(true)
+    expect(useTimelineStore.getState().tracks[1].clips[0].locked).toBeUndefined()
   })
 
   it('offers replacement for the existing ruler range and draws selected child sources', () => {

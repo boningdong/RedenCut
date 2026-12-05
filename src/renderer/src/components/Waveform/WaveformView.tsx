@@ -285,9 +285,20 @@ export function WaveformView({
   const hasTrackRange = Boolean(
     selection?.trackId && tracks.some((track) => track.id === selection.trackId),
   )
-  const selectedClip = tracks
-    .flatMap((track) => track.clips)
-    .find((clip) => clip.id === selectedClipId)
+  const clips = tracks.flatMap((track) => track.clips)
+  const selectedClip = clips.find((clip) => clip.id === selectedClipId)
+  const hasClipSelection =
+    timelineSelection?.kind === 'clip' &&
+    (!selection || selection.origin === 'clip') &&
+    !hasTranscriptSelection
+  const lockSelection = new Set(hasClipSelection ? selectedClipIds : [])
+  const lockTargets = lockSelection.size
+    ? clips.filter((clip) => lockSelection.has(clip.id) && !childIds.has(clip.trackId))
+    : []
+  const allTargetsLocked = lockTargets.length > 0 && lockTargets.every((clip) => clip.locked)
+  const lockLabel = allTargetsLocked
+    ? t(lockTargets.length > 1 ? 'clipProtection.unlockClips' : 'clipProtection.unlockClip')
+    : t(lockTargets.length > 1 ? 'clipProtection.lockClips' : 'clipProtection.lockClip')
 
   const rulerHover = useRef<HTMLDivElement>(null)
   const setRulerHoverX = useCallback((x: number | null) => {
@@ -683,6 +694,20 @@ export function WaveformView({
           }}
         >
           fx
+        </button>
+        <button
+          type="button"
+          aria-label={lockLabel}
+          title={lockLabel}
+          disabled={!lockTargets.length}
+          onClick={() =>
+            useTimelineStore.getState().setClipsLocked(
+              lockTargets.map((clip) => clip.id),
+              !allTargetsLocked,
+            )
+          }
+        >
+          <Icon name={allTargetsLocked ? 'lock' : 'lockOpen'} />
         </button>
         <span className="transport-separator" />
         <button
