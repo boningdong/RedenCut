@@ -476,6 +476,9 @@ summary:focus-visible,
 button.transport-counter-control:not(:disabled) {
   cursor: pointer;
 }
+button.transport-counter-control:disabled {
+  color: var(--color-text-secondary);
+}
 input.transport-counter-control {
   background: var(--color-bg-primary);
   border-color: var(--color-accent);
