@@ -76,6 +76,18 @@ function shifted(frame: number): AudioRenderPlan {
 }
 
 describe('shared prepared audio jobs', () => {
+  it('includes the active clip fade envelope in prepared sample identity', () => {
+    const faded = structuredClone(plan)
+    faded.tracks[0].contributions[0].envelope.clipFades = {
+      clipStartOutputFrame: 0,
+      clipFrameCount: 48000,
+      out: { frameCount: 24000, curve: 'linear' },
+    }
+    expect(preparedAudioKey(faded, [source])).not.toBe(preparedAudioKey(plan, [source]))
+    const slower = structuredClone(faded)
+    slower.tracks[0].contributions[0].envelope.clipFades!.out!.curve = 's'
+    expect(preparedAudioKey(slower, [source])).not.toBe(preparedAudioKey(faded, [source]))
+  })
   it('shares simultaneous requests and identical samples across mode labels, with independent leases', async () => {
     const f = setup()
     const a = f.acquire()

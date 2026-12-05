@@ -1,37 +1,67 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-export interface ContextMenuItem {
+interface ContextMenuRow {
   id: string
   label: string
   disabled?: boolean
   separator?: boolean
+}
+
+interface ContextMenuCommand extends ContextMenuRow {
+  checked?: boolean
+  detail?: string
+  description?: string
   action(): void
 }
+
+export type ContextMenuItem =
+  ContextMenuCommand | (ContextMenuRow & { submenu: ContextMenuCommand[] })
 
 export function EditorContextMenu({
   x,
   y,
   items,
+  label,
   onClose,
 }: {
   x: number
   y: number
   items: ContextMenuItem[]
+  label?: string
   onClose(): void
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const rootMenu = useRef<HTMLDivElement>(null)
+  const childMenu = useRef<HTMLDivElement>(null)
   const returnFocus = useRef(document.activeElement as HTMLElement | null)
   const [point, setPoint] = useState({ left: x, top: y })
+  const [submenu, setSubmenu] = useState<{
+    item: Extract<ContextMenuItem, { submenu: ContextMenuCommand[] }>
+    button: HTMLButtonElement
+    focus: boolean
+  } | null>(null)
   useLayoutEffect(() => {
-    const rect = ref.current!.getBoundingClientRect()
+    const rect = rootMenu.current!.getBoundingClientRect()
     setPoint({
       left: Math.max(8, Math.min(x, window.innerWidth - rect.width - 8)),
       top: Math.max(8, Math.min(y, window.innerHeight - rect.height - 8)),
     })
-    const first = ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')
-    ;(first ?? ref.current)?.focus({ preventScroll: true })
+    const first = rootMenu.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+    ;(first ?? rootMenu.current)?.focus({ preventScroll: true })
   }, [x, y])
+  useLayoutEffect(() => {
+    const child = childMenu.current
+    if (!submenu || !child) return
+    const parent = rootMenu.current!.getBoundingClientRect()
+    const row = submenu.button.getBoundingClientRect()
+    const { width, height } = child.getBoundingClientRect()
+    const left =
+      parent.right + width <= window.innerWidth - 8 ? parent.right - 3 : parent.left - width + 3
+    child.style.left = `${Math.max(8, left)}px`
+    child.style.top = `${Math.max(8, Math.min(row.top, window.innerHeight - height - 8))}px`
+    if (submenu.focus) child.querySelector('button')?.focus({ preventScroll: true })
+  }, [submenu])
   useEffect(() => {
     const outside = (event: PointerEvent) => {
       if (!ref.current?.contains(event.target as Node)) onClose()
@@ -52,26 +82,48 @@ export function EditorContextMenu({
     onClose()
     if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true })
   }
+  const command = (item: ContextMenuCommand) => (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={item.disabled}
+      aria-description={item.description}
+      className={item.checked !== undefined ? 'editor-context-menu-checked' : undefined}
+      onClick={() => {
+        dismiss()
+        item.action()
+      }}
+    >
+      {item.checked !== undefined && <span aria-hidden="true">{item.checked ? '✓' : ''}</span>}
+      {item.label}
+      {item.detail && <small aria-hidden="true">{item.detail}</small>}
+    </button>
+  )
   return createPortal(
     <div
       ref={ref}
-      role="menu"
-      tabIndex={-1}
-      className="editor-context-menu"
-      style={{ position: 'fixed', ...point }}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation()
+        const inChild = childMenu.current?.contains(e.target as Node)
+        if (inChild && submenu && (e.key === 'Escape' || e.key === 'ArrowLeft')) {
+          e.preventDefault()
+          submenu.button.focus({ preventScroll: true })
+          setSubmenu(null)
+          return
+        }
         if (e.key === 'Escape' || e.key === 'Tab') {
           e.preventDefault()
           dismiss()
           return
         }
         const buttons = Array.from(
-          ref.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [],
+          (inChild ? childMenu : rootMenu).current?.querySelectorAll<HTMLButtonElement>(
+            'button:not(:disabled)',
+          ) ?? [],
         )
         if (!buttons.length) return
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
@@ -91,22 +143,63 @@ export function EditorContextMenu({
         }
       }}
     >
-      {items.map((item) => (
-        <div key={item.id} role="none">
-          {item.separator && <div role="separator" />}
-          <button
-            type="button"
-            role="menuitem"
-            disabled={item.disabled}
-            onClick={() => {
-              dismiss()
-              item.action()
+      <div
+        ref={rootMenu}
+        role="menu"
+        aria-label={label}
+        tabIndex={-1}
+        className="editor-context-menu"
+        style={{ position: 'fixed', ...point }}
+      >
+        {items.map((item) => (
+          <div
+            key={item.id}
+            role="none"
+            onPointerEnter={() => {
+              if (!('submenu' in item)) setSubmenu(null)
             }}
           >
-            {item.label}
-          </button>
+            {item.separator && <div role="separator" />}
+            {'submenu' in item ? (
+              <button
+                type="button"
+                role="menuitem"
+                aria-haspopup="menu"
+                aria-expanded={submenu?.item === item}
+                className="editor-context-menu-branch"
+                disabled={item.disabled}
+                onPointerEnter={(e) => setSubmenu({ item, button: e.currentTarget, focus: false })}
+                onClick={(e) => setSubmenu({ item, button: e.currentTarget, focus: true })}
+                onKeyDown={(e) => {
+                  if (e.key !== 'ArrowRight') return
+                  e.preventDefault()
+                  setSubmenu({ item, button: e.currentTarget, focus: true })
+                }}
+              >
+                {item.label}
+                <span aria-hidden="true">›</span>
+              </button>
+            ) : (
+              command(item)
+            )}
+          </div>
+        ))}
+      </div>
+      {submenu && (
+        <div
+          ref={childMenu}
+          role="menu"
+          aria-label={submenu.item.label}
+          className="editor-context-menu"
+          style={{ position: 'fixed' }}
+        >
+          {submenu.item.submenu.map((item) => (
+            <div key={item.id} role="none">
+              {command(item)}
+            </div>
+          ))}
         </div>
-      ))}
+      )}
     </div>,
     document.body,
   )

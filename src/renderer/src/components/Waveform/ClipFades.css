@@ -1,0 +1,146 @@
+.clip-fade-symbol {
+  font:
+    italic 700 13px/1 Georgia,
+    serif;
+}
+
+.feature-toolbar .clip-fade-toolbar[aria-expanded='true'] {
+  color: var(--color-accent);
+}
+
+.clip-fade-badge {
+  position: absolute;
+  z-index: 14;
+  top: 7px;
+  right: 7px;
+  max-width: calc(100% - 14px);
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--track-color) 18%, var(--color-bg-secondary));
+  color: var(--track-color);
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.clip-fade-badge:is(:hover, [aria-expanded='true']) {
+  background: color-mix(in srgb, var(--track-color) 30%, var(--color-bg-secondary));
+}
+
+.waveform-clip[data-clip-fade-badge] .clip-label {
+  max-width: calc(100% - 36px);
+}
+
+.clip-fade-overlay {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  pointer-events: none;
+}
+
+.clip-fade-shade {
+  fill: color-mix(in srgb, #101014 53%, transparent);
+}
+
+.clip-fade-contour {
+  fill: none;
+  stroke: var(--track-color);
+  stroke-opacity: 0.45;
+  stroke-width: 1.25px;
+}
+
+.editor-context-menu .editor-context-menu-branch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.editor-context-menu .editor-context-menu-checked {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  gap: 7px;
+  align-items: center;
+}
+
+.editor-context-menu-checked > span {
+  color: var(--color-accent);
+}
+
+.editor-context-menu-checked small {
+  color: var(--color-text-secondary);
+}
+
+.crossfade-popover.clip-fade-popover {
+  width: 282px;
+  gap: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.clip-fade-popover::after {
+  position: absolute;
+  top: 100%;
+  left: clamp(12px, var(--clip-fade-anchor), calc(100% - 12px));
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -4px) rotate(45deg);
+  border-right: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-secondary);
+  content: '';
+  pointer-events: none;
+}
+
+.clip-fade-popover-body {
+  min-height: 0;
+  padding: 10px 12px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.clip-fade-popover-heading,
+.clip-fade-curve {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.clip-fade-popover-heading {
+  justify-content: space-between;
+}
+
+.clip-fade-popover-heading > div {
+  min-width: 0;
+}
+
+.clip-fade-popover-heading p {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.clip-fade-popover fieldset {
+  min-width: 0;
+  margin: 8px 0;
+  padding: 0;
+  border: 0;
+}
+
+.clip-fade-popover fieldset:disabled {
+  opacity: 0.6;
+}
+
+.clip-fade-popover input[type='range'] {
+  display: block;
+  width: 100%;
+  margin: 5px 0 8px;
+  accent-color: var(--color-accent);
+}
+
+.clip-fade-popover-actions {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 5px 12px 8px;
+}

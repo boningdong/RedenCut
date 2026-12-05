@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { NormalizeEffectSchema } from './TrackEffects'
+import { ClipFadesSchema } from './ClipFades'
 import { MixLinkSchema, SourceOverrideSchema } from './MixLinkTypes'
 import { CrossfadeSettingsSchema } from './audio/CrossfadeTypes'
 import { SpeakerIdentityCatalogSchema } from './SpeakerIdentityTypes'
@@ -160,6 +161,7 @@ export const ClipSchema = z.object({
   muted: z.boolean().default(false),
   redactions: z.array(ClipRedactionSchema).optional(),
   bookmarks: z.array(ClipBookmarkSchema).optional(),
+  fades: ClipFadesSchema.optional(),
   sourceOverrides: z.array(SourceOverrideSchema).optional(),
   effects: z.array(LegacyEffectSchema).default([]),
 })
@@ -242,7 +244,7 @@ export type SpeakerLabelOverride = z.infer<typeof SpeakerLabelOverrideSchema>
 
 export const ProjectFileSchema = z
   .object({
-    version: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+    version: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
     createdAt: z.string(),
     audioSettings: z.object({ processingSampleRate: z.literal(48_000) }).strict(),
     audioSources: z.array(AudioSourceSchema),
@@ -258,6 +260,20 @@ export const ProjectFileSchema = z
   })
   .strict()
   .superRefine((project, context) => {
+    if (
+      project.version < 6 &&
+      project.tracks.some(
+        (track) =>
+          track.clips.some((clip) => clip.fades) ||
+          track.mixLink?.hiddenSegments?.some(({ clip }) => clip.fades),
+      )
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['version'],
+        message: 'Clip fades require project version 6',
+      })
+    }
     const bookmarkIds = new Set<string>()
     const validateBookmark = (id: string, path: (number | string)[]) => {
       if (project.version < 5 || bookmarkIds.has(id)) {
@@ -519,12 +535,12 @@ export const ProjectFileSchema = z
       overrides.add(key)
     })
   })
-  .transform((project) => ({ ...project, version: 5 as const }))
+  .transform((project) => ({ ...project, version: 6 as const }))
 export type ProjectFile = z.infer<typeof ProjectFileSchema>
 
 export function createEmptyProject(createdAt = new Date().toISOString()): ProjectFile {
   return ProjectFileSchema.parse({
-    version: 5,
+    version: 6,
     createdAt,
     audioSettings: { processingSampleRate: 48_000 },
     audioSources: [],

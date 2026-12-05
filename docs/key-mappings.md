@@ -5,6 +5,7 @@ Use the sections below for the maintained interaction contract; architecture and
 
 - **Keyboard and focus:** [shortcuts](#editor-shortcuts), [native menus](#native-menu-routing), [focus rules](#focus-rules).
 - **Audio editing:** [clips and clipboard](#clip-clipboard-and-selection), [audio toolbar](#audio-toolbar), [track levels](#track-levels-and-effects).
+- **Clip fades:** [clip effects](#clip-effects).
 - **Navigation:** [bookmarks](#bookmarks).
 - **Workspace and projects:** [layout](#workspace-layout-controls), [settings and onboarding](#settings-and-onboarding-dialogs), [project commands](#project-menu-and-departure).
 - **Speakers and recordings:** [speaker labels](#speaker-labels), [Mix replacement](#mix-source-replacement).
@@ -185,7 +186,7 @@ Right-click selected transcript text for Redact selection or Copy text; redactio
 Right-click redacted speech to remove its owning overlay; overlapping overlays are listed by their visible timeline intervals so the user can choose one explicitly.
 Removing an overlay restores its entire coverage, which can extend beyond the clicked word; it does not change ordinary clip mute.
 
-Right-click a clip for Split at playhead, Mute/Unmute, Copy, Cut, Duplicate, Paste at playhead and Delete.
+Right-click a clip for Split at playhead, Clip effects, Mute/Unmute, Copy, Cut, Duplicate, Paste at playhead and Delete.
 A timeline range also exposes Redact selected range on an intersecting clip in its target track; it applies to the range across that track’s intersecting clips, preserving gaps.
 Opening and dismissing a clip context menu preserves the prior edit selection. Choosing a clip command targets the clicked clip, retaining multi-selection when that clip was already selected.
 Right-clicking a blank lane offers Paste at playhead without discarding the existing selection; choosing Paste targets that lane.
@@ -205,6 +206,14 @@ Click a ruler bookmark, a Transcript anchor or gutter entry, or a row in the **B
 Use the separate × on a manager row to remove that bookmark without seeking. The same Undo command restores it. The other surfaces retain their context-menu removal.
 
 Timeline bookmarks keep fixed editing times. Clip bookmarks follow clip movement, belong to the right clip at a split seam, and disappear if their clip is deleted or their source position is trimmed away. Undo restores the bookmarks and the clip edit together; extending later does not restore removed bookmarks. Clipboard copies and duplicates have independent clip bookmarks.
+
+## Clip Effects
+
+The Audio toolbar places **Clip effects** (`fx`) between clip actions and Magnet, and targets exactly one selected editable clip. The clip context submenu targets the clicked clip. A clip with an enabled effect also has an `fx` badge that opens its configured effects. Checkmarks show which effects are enabled.
+
+Choose **Fade in** or **Fade out** to open settings just above the clip. The Enabled switch controls whether duration and curve are editable. Draft changes update the waveform; Apply commits one undoable edit. Cancel, Escape, or a click outside discards the draft, and input inside settings stays local. Disabling a configured fade preserves its duration and curve. Playback and export use the saved settings.
+
+Moving keeps both effects. Trimming reanchors a fade to its new clip edge and limits its effective duration without overwriting the requested value. Splitting keeps Fade in on the left and Fade out on the right; the new seam receives no new fade.
 
 ## Track Levels and Effects
 

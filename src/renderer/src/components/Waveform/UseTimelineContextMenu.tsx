@@ -10,7 +10,11 @@ import { EditorContextMenu, type ContextMenuItem } from '../ui/EditorContextMenu
 import { addBookmarkAtPlayhead, bookmarkPlayhead } from '../../actions/BookmarkActions'
 import { clipsAtBookmarkTime } from '../../domain/TimelineBookmarks'
 
-export function useTimelineContextMenu(focusTimeline: () => void, onFailure: () => void) {
+export function useTimelineContextMenu(
+  focusTimeline: () => void,
+  onFailure: () => void,
+  clipEffects: (clip: Clip, trackId: string, x: number, opener: HTMLElement) => ContextMenuItem,
+) {
   const { t } = useTranslation()
   const [menu, setMenu] = useState<{
     x: number
@@ -122,6 +126,28 @@ export function useTimelineContextMenu(focusTimeline: () => void, onFailure: () 
           useTimelineStore.getState().splitAt(getAudioPlayerInstance()?.getCurrentTime() ?? -1)
         },
       })
+      const opener =
+        event.currentTarget.closest<HTMLElement>('.audio-panel-view') ?? event.currentTarget
+      const clipBounds = (event.target as HTMLElement)
+        .closest<HTMLElement>('[data-clip-id]')
+        ?.getBoundingClientRect()
+      const effects = clipEffects(
+        clip,
+        trackId,
+        event.clientX || (clipBounds ? (clipBounds.left + clipBounds.right) / 2 : position.x),
+        opener,
+      )
+      if ('submenu' in effects) {
+        items.push({
+          ...effects,
+          submenu: effects.submenu.map((item) => ({
+            ...item,
+            action: () => {
+              if (valid()) item.action()
+            },
+          })),
+        })
+      }
       const muted = clips.every((c: Clip) => c.muted)
       items.push({
         id: 'mute',

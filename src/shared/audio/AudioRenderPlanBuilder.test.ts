@@ -6,6 +6,8 @@ import { buildAudioRenderPlan } from './AudioRenderPlanBuilder'
 import { DEFAULT_CROSSFADE_SETTINGS } from './CrossfadeTypes'
 import { redactionSkipRanges } from '../RedactionTimeline'
 import { gainAtFrame } from './GainEnvelope'
+import type { ClipFade } from '../ClipFades'
+import { clipFadeGain } from './ClipFadeCurve'
 import {
   timelineToOutputFrame,
   outputToTimelineFrame,
@@ -44,6 +46,43 @@ const fixture = (): Track[] => [
   },
 ]
 describe('shared render plan', () => {
+  it('uses exact edges, caps very short fades and multiplies overlaps', () => {
+    const tracks = fixture()
+    const clip = tracks[0].clips[0]
+    const fade: ClipFade = { enabled: true, durationSeconds: 1, curve: 'linear' }
+    clip.redactions = []
+    clip.fades = { in: fade, out: fade }
+    clip.sourceEnd = 5 / 48000
+    const getEnvelope = () => buildAudioRenderPlan(tracks).tracks[0].contributions[0].envelope
+    const envelope = getEnvelope()
+    expect([0, 1, 2, 3, 4].map((frame) => gainAtFrame(envelope, frame))).toEqual([
+      0, 0.1875, 0.25, 0.1875, 0,
+    ])
+    clip.sourceEnd = 1 / 48000
+    expect(gainAtFrame(getEnvelope(), 0)).toBe(0)
+    clip.fades = { in: { ...fade, enabled: false }, out: { ...fade, enabled: false } }
+    expect(getEnvelope()).toEqual({ kind: 'constant' })
+  })
+
+  it('uses the directional curve shapes and exact unity', () => {
+    expect(clipFadeGain(0.25, 'linear', 'in')).toBe(0.25)
+    expect(clipFadeGain(0.25, 's', 'out')).toBeCloseTo(0.1464466)
+    expect(clipFadeGain(0.25, 'slow-start', 'in')).toBeCloseTo(0.25 ** 2.3)
+    expect(clipFadeGain(0.25, 'slow-start', 'out')).toBeCloseTo(1 - 0.75 ** 2.3)
+    expect(clipFadeGain(0.25, 'slow-finish', 'in')).toBeCloseTo(1 - 0.75 ** 2.3)
+    expect(clipFadeGain(0.25, 'slow-finish', 'out')).toBeCloseTo(0.25 ** 2.3)
+    const tracks = fixture()
+    tracks[0].clips[0].redactions = []
+    tracks[0].clips[0].fades = {
+      in: { enabled: true, durationSeconds: 0.5, curve: 's' },
+      out: { enabled: true, durationSeconds: 0.5, curve: 'slow-finish' },
+    }
+    const { envelope } = buildAudioRenderPlan(tracks).tracks[0].contributions[0]
+    expect([0, 23999, 72000, 95999].map((frame) => gainAtFrame(envelope, frame))).toEqual([
+      0, 1, 1, 0,
+    ])
+  })
+
   it('validates strict persisted settings without enabling legacy overlays', () => {
     expect(
       ClipRedactionSchema.parse({ id: 'r', sourceStart: 0, sourceEnd: 1 }).crossfade,
@@ -352,6 +391,30 @@ describe('Mix source replacement', () => {
       const outgoing = Math.cos(((offset / 1439) * Math.PI) / 2)
       expect(pcm[36960 + offset]).toBeCloseTo(
         0.125 * ((offset < 480 ? 1 : 5) * outgoing + (offset < 960 ? 5 : 1) * incoming),
+        10,
+      )
+    }
+  })
+  it('uses the master clip fade phase after redactions and mid-wing source substitutions', () => {
+    const tracks = linked()
+    const fade: ClipFade = { enabled: true, durationSeconds: 2, curve: 'linear' }
+    tracks[0].clips[0].fades = { in: fade }
+    tracks[1].clips[0].fades = { out: fade }
+    const plan = buildAudioRenderPlan(tracks)
+    const track = plan.tracks[0]
+    for (const entry of track.contributions) {
+      const output = entry.outputStartFrame + Math.floor(entry.source.frameCount / 2)
+      const masterFrame =
+        entry.envelope.kind === 'fade'
+          ? (entry.envelope.direction === 'out' ? 36960 : 49920) +
+            output -
+            entry.envelope.startOutputFrame
+          : output < 36960
+            ? output
+            : output + 12960
+      const crossfade = { ...entry.envelope, clipFades: undefined }
+      expect(gainAtFrame(entry.envelope, output)).toBeCloseTo(
+        (masterFrame / 95999) * gainAtFrame(crossfade, output),
         10,
       )
     }

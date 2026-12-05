@@ -26,6 +26,7 @@
 - Identify imported media with stable `AudioSourceId` values; never use filesystem paths as clip or transcript identities.
 - Keep app-wide identity and project-extension values in [`src/shared/constants.ts`](../src/shared/constants.ts).
 - Project format version 5 adds fixed bookmarks to the project and source-time bookmarks to their clips. Versions 2–4 open with no new bookmarks; legacy `markers` retain their separate saved representation.
+- Project format version 6 adds optional per-clip Fade in and Fade out settings; versions 2–5 open without clip fades. Apply uses the existing track snapshot; settings drafts are renderer-only.
 - Keep clip bookmark changes in the same history entry as their clip edits. Splits partition bookmark points, and trims discard excluded points rather than storing them as hidden clip data. Bookmark metadata does not participate in playback or export composition.
 
 ## Clip Editing
@@ -103,6 +104,7 @@
 - Waveform UI depends on `WaveformDataProvider`; playback remains owned by the preview player through `IAudioPlayer`; storage and decoding must not leak into the renderer.
 - Use [`WorkletAudioPlayer`](../src/renderer/src/audio/WorkletAudioPlayer.ts) with managed PCM providers; compressed WebCodecs chunking and media-element fallbacks are not supported playback paths.
 - Push current track and clip state through `IAudioPlayer.setTracks` after timeline changes rather than reading renderer stores from shared playback contracts.
+- Evaluate saved clip fades in the shared block mixer before track effects. Anchor fade phase to the owning clip's edges across redaction joins and Mix source substitutions; overlapping fades multiply. Prepared audio identity includes active envelopes.
 - Keep one acknowledged queue per track. A Web Worker shares bounded source PCM pages by `AudioSourceId` within the player, mixes the frame plan, and refills each AudioWorklet directly. Represent muted ranges and output gaps as silence so every queue stays aligned with the output timeline.
 - Keep PCM page size independent of playback block size. On seek, edit, or workspace replacement, silence the old graph before any asynchronous queue rebuild; reject stale reads and refill by generation.
 - Build every cache and `AudioContext` at the project processing rate of 48 kHz.

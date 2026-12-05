@@ -8,6 +8,8 @@ import { MixLinkDialog } from './MixLinkDialog'
 import { SourceOverridePopover } from './SourceOverridePopover'
 import { MixClipWaveform } from './MixClipWaveform'
 import { useTimelineContextMenu } from './UseTimelineContextMenu'
+import { useClipFadeEditor } from './UseClipFadeEditor'
+import './ClipFades.css'
 import { TimelineRuler } from './TimelineRuler'
 import { trackPresentationColor } from '../../themes/trackColors'
 import { useRangeSelection } from './UseRangeSelection'
@@ -247,7 +249,12 @@ export function WaveformView({
     useEditorStore.getState().setSelection(null)
     audioPanel.current?.focus({ preventScroll: true })
   }, [])
-  const contextMenu = useTimelineContextMenu(focusTimeline, () => setActionFailed(true))
+  const clipFades = useClipFadeEditor(audioPanel, tracks, projectGeneration)
+  const contextMenu = useTimelineContextMenu(
+    focusTimeline,
+    () => setActionFailed(true),
+    clipFades.menuFor,
+  )
   const selection = useEditorStore((s) => s.selection)
   const replacementTrack =
     selection?.origin === 'timeline'
@@ -556,6 +563,7 @@ export function WaveformView({
       onLostPointerCapture={() => setPointerOwner(null)}
     >
       {contextMenu.menu}
+      {clipFades.surface}
       <div className="feature-toolbar">
         {workspaceControls}
         <span className="feature-title">{t('waveform.audio')}</span>
@@ -638,6 +646,26 @@ export function WaveformView({
             ))}
           </div>
         </details>
+        <span className="transport-separator" />
+        <button
+          type="button"
+          className="clip-fade-symbol clip-fade-toolbar"
+          aria-label={t('clipFades.effects')}
+          title={t('clipFades.effects')}
+          aria-haspopup="menu"
+          aria-expanded={clipFades.toolbarMenuOpen}
+          disabled={
+            !selectedClip ||
+            selectedClipIds.length !== 1 ||
+            childIds.has(selectedClip.trackId) ||
+            hasTranscriptSelection
+          }
+          onClick={(event) => {
+            if (selectedClip) clipFades.openMenu(selectedClip, event.currentTarget)
+          }}
+        >
+          fx
+        </button>
         <span className="transport-separator" />
         <button
           className="clip-mode"
@@ -942,6 +970,9 @@ export function WaveformView({
                           viewport={viewport}
                           selected={selectedClipIds.includes(clip.id)}
                           dimmed={dimmed}
+                          displayedFades={clipFades.draftFor(clip)}
+                          fadeMenuOpen={clipFades.badgeMenuOpen === clip.id}
+                          onFadeMenu={(opener) => clipFades.openMenu(clip, opener, true)}
                           onBegin={interaction.begin}
                           onClick={interaction.clickClip}
                           onTrimKey={interaction.trimKey}

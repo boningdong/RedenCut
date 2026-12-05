@@ -11,7 +11,7 @@ export function rmsWindows(samples: Float32Array, windowSize = 4800): number[] {
   return result
 }
 
-export function recordedRms(path: string): number[] {
+export function readAudioSamples(path: string): Float32Array {
   const pcm = execFileSync(
     'ffmpeg',
     ['-v', 'error', '-i', path, '-ac', '1', '-ar', '48000', '-f', 'f32le', '-'],
@@ -19,7 +19,11 @@ export function recordedRms(path: string): number[] {
   )
   const samples = new Float32Array(pcm.length / 4)
   for (let i = 0; i < samples.length; i++) samples[i] = pcm.readFloatLE(i * 4)
-  return rmsWindows(samples)
+  return samples
+}
+
+export function recordedRms(path: string): number[] {
+  return rmsWindows(readAudioSamples(path))
 }
 
 // Compare complete recordings of the same source. Added capture silence and the
