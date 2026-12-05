@@ -1165,9 +1165,6 @@ export function WaveformView({
           </div>
         </div>
       </div>
-      <div className="timeline-playback-anchor" style={{ marginLeft: HEADER_WIDTH }}>
-        <TimelinePlaybackControls {...navigation} />
-      </div>
       <TimelineScrollbar
         viewport={scrollViewportRef}
         contentWidth={rulerExtent > 0 ? contentWidth : viewport.width}
@@ -1258,6 +1255,7 @@ export function WaveformView({
               )}
         </span>
         {audioDetails}
+        <TimelinePlaybackControls {...navigation} />
       </div>
     </div>
   )

@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from 'react'
 import { createPortal } from 'react-dom'
 import {
   CLIP_FADE_MAX_SECONDS,
@@ -39,6 +47,19 @@ function curvePreview(curve: ClipFadeCurve, direction: ClipFadeDirection) {
   }).join(' ')
 }
 
+function revealFocusedField(body: HTMLElement) {
+  const field = document.activeElement
+  if (!(field instanceof HTMLElement) || !body.contains(field)) return
+  // Include the app's outline and outline offset, not just the field's border box.
+  const focusMargin = 5
+  const bounds = body.getBoundingClientRect()
+  const fieldBounds = field.getBoundingClientRect()
+  const above = fieldBounds.top - bounds.top - focusMargin
+  const below = fieldBounds.bottom - bounds.bottom + focusMargin
+  if (above < 0) body.scrollTop += above
+  else if (below > 0) body.scrollTop += below
+}
+
 export function ClipFadePopover({
   anchor,
   track,
@@ -62,17 +83,22 @@ export function ClipFadePopover({
 }) {
   const { t } = useTranslation()
   const form = useRef<HTMLFormElement>(null)
+  const body = useRef<HTMLDivElement>(null)
   const [durationText, setDurationText] = useState(String(fade.durationSeconds))
   const above = useMemo(() => ({ x }), [x])
   const position = useAnchoredPopover(anchor, form, onMissing, false, above)
   const title = t(direction === 'in' ? 'clipFades.fadeIn' : 'clipFades.fadeOut')
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const firstField =
       form.current?.querySelector<HTMLInputElement>('input[type="number"]:enabled') ??
       form.current?.querySelector<HTMLInputElement>('input[type="checkbox"]')
-    firstField?.focus()
+    firstField?.focus({ preventScroll: true })
   }, [])
+  // The viewport can shrink while focus stays on the same field.
+  useLayoutEffect(() => {
+    if (body.current) revealFocusedField(body.current)
+  }, [position.maxHeight])
   useEffect(() => {
     const outside = (event: PointerEvent) => {
       if (!form.current?.contains(event.target as Node)) onDismiss(false)
@@ -112,7 +138,7 @@ export function ClipFadePopover({
           const to = event.shiftKey ? last : first
           if (event.target === from) {
             event.preventDefault()
-            to?.focus()
+            to?.focus({ preventScroll: true })
           }
         }
       }}
@@ -121,7 +147,11 @@ export function ClipFadePopover({
         onApply()
       }}
     >
-      <div className="clip-fade-popover-body">
+      <div
+        className="clip-fade-popover-body"
+        ref={body}
+        onFocus={(event) => revealFocusedField(event.currentTarget)}
+      >
         <div className="clip-fade-popover-heading">
           <div>
             <strong>{title}</strong>

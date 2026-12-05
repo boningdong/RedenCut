@@ -33,6 +33,32 @@
   background:
     linear-gradient(var(--color-accent-muted), var(--color-accent-muted)), var(--color-bg-elevated);
 }
+.audio-footer .timeline-playback-controls {
+  position: static;
+  flex: none;
+  flex-direction: row;
+  gap: 5px;
+}
+.audio-footer .timeline-playback-controls button {
+  width: 26px;
+  height: 23px;
+  padding: 0;
+  border-radius: 5px;
+}
+.audio-footer .timeline-playback-controls svg {
+  width: 15px;
+  height: 15px;
+}
+.audio-footer .timeline-playback-controls button:focus-visible {
+  outline-offset: 1px;
+}
+.audio-footer .timeline-playback-controls .playback-navigation-hint {
+  z-index: 32;
+  top: auto;
+  right: 0;
+  bottom: calc(100% + 6px);
+  transform: none;
+}
 .playback-navigation-control > button:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 3px;
