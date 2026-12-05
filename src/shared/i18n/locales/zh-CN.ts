@@ -312,6 +312,11 @@ export const simplifiedChineseResources = {
   },
   transport: {
     preparingAudio: '正在准备音频…',
+    jumpToTime: '跳转到时间',
+    jumpCounter: '当前时间：{{time}}。跳转到时间',
+    jumpHint: '按回车跳转 · 按 Esc 取消',
+    jumpInvalid: '请输入时间，例如 8:10 或 +15s。',
+    jumpOutOfRange: '目标时间超出播放范围。',
     undo: '撤销',
     undoHint: '撤销 (⌘Z)',
     redo: '重做',

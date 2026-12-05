@@ -112,6 +112,22 @@ it('keeps a paused bookmark at its editing position inside a Preview cut and bey
   expect(update).toHaveBeenLastCalledWith(0.5)
 })
 
+it('seeks directly in output time and returns the editing position at and after a crossfade join', () => {
+  const { raw, player } = fixture()
+  player.setTracks(tracks)
+  player.setPlaybackMode('edited')
+  player.seekTo(0.92, { preserveTimelinePosition: true })
+
+  expect(player.seekToOutputTime(0.775)).toBe(0.775)
+  expect(raw.seekTo).toHaveBeenLastCalledWith(0.775)
+  expect(player.seekToOutputTime(0.79)).toBe(1.06)
+  expect(raw.seekTo).toHaveBeenLastCalledWith(0.79)
+  expect(player.getCurrentTime()).toBe(1.06)
+  expect(player.seekToOutputTime(1.23)).toBe(1.5)
+  expect(raw.seekTo).toHaveBeenLastCalledWith(1.23)
+  expect(player.seekToOutputTime(1.73)).toBe(2)
+})
+
 it('keeps the prepared playback plan when only clip bookmark metadata changes', () => {
   const { raw, player } = fixture()
   player.setTracks(tracks)
