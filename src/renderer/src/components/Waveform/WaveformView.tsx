@@ -992,11 +992,6 @@ export function WaveformView({
                           fadeMenuOpen={clipFades.badgeMenuOpen === clip.id}
                           onFadeMenu={(opener) => clipFades.openMenu(clip, opener, true)}
                           onBegin={interaction.begin}
-                          onSelectGroup={interaction.selectGroup}
-                          onUnlock={(target) => {
-                            if (useTimelineStore.getState().setClipsLocked([target.id], false))
-                              focusTimeline()
-                          }}
                           onClick={interaction.clickClip}
                           onTrimKey={interaction.trimKey}
                           onFocusTimeline={focusTimeline}

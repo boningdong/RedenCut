@@ -200,9 +200,11 @@ Menus close on outside pointer interaction, viewport scrolling or resizing; keyb
 
 ## Clip Groups and Locks
 
-Select clips with Shift or the timeline marquee and choose **Group clips**. An unnamed group shows a link icon at the lower left of each member; a group name appears beside it. Activate the badge to select its members, or drag it to move them together on their tracks. Dragging a grouped waveform moves only that clip. The lock badge follows the group badge, and the existing `fx` badge stays at the upper right.
+Select clips with Shift or the timeline marquee and choose **Group clips**. Drag any member’s waveform to move the whole group while keeping its time and track offsets. When you drag a selected clip, its current selection moves too, including the other members of every group in that selection. Clicks, trims and other clip edits use the ordinary selection or the individual target.
 
-Lock protects clip position, boundaries, redactions, effects, clip mute, clip bookmarks, group metadata and deletion. A lock also stops an Insert shift if it would move a protected clip. The entire action is rejected when any protected clip would change, including timeline and transcript ranges; a locked group member prevents a badge move but does not prevent an unrelated edit to another member. Activate a lock badge or use the clip menu to unlock. Fixed timeline bookmarks and track-level mixer settings remain available.
+The lower-left link icon, optional group name and lock icon are status indicators. Use the clip context menu to name, rename or ungroup a group or to unlock a clip. The `fx` button stays at the upper right.
+
+Lock protects clip position, boundaries, redactions, effects, clip mute, clip bookmarks, group metadata and deletion. A lock also stops an Insert shift if it would move a protected clip. The entire action is rejected when any protected clip would change, including timeline and transcript ranges. A locked group member prevents the whole drag but does not prevent an unrelated edit to another member. Fixed timeline bookmarks and track-level mixer settings remain available.
 
 Group and lock edits follow project Undo/Redo and survive saving and reopening. Pasted and duplicated clips start unlocked and ungrouped. A Mix child remains read-only; unlock and ungroup clips on an independent track before linking it as a child.
 

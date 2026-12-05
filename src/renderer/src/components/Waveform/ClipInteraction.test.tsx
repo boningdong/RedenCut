@@ -71,7 +71,8 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
     this: HTMLElement,
   ) {
-    const top = this.dataset.lane === 'two' ? 92 : this.dataset.lane === 'one' ? 28 : 0
+    const laneIndex = ['one', 'two', 'three'].indexOf(this.dataset.lane ?? '')
+    const top = laneIndex < 0 ? 0 : 28 + laneIndex * 64
     return {
       left: 0,
       right: 800,
@@ -169,39 +170,188 @@ it('Shift-selects two clips and moves them together without changing their gap',
   expect(useTimelineStore.getState().undoStack).toHaveLength(1)
 })
 
-it('moves a group only from its badge and blocks the whole gesture while one member is locked', () => {
-  const { container, clip } = setup()
+function setupGroupedClips() {
+  const { container } = setup()
   const timeline = useTimelineStore.getState
   act(() => {
     const [one, two] = timeline().tracks
+    const first = one.clips[0]
     timeline().loadFromProject(
       [source],
-      [one, { ...two, clips: [{ ...one.clips[0], id: 'b', trackId: 'two', outputStart: 6 }] }],
+      [
+        one,
+        { ...two, clips: [{ ...first, id: 'b', trackId: 'two', outputStart: 6 }] },
+        { ...two, id: 'three', name: 'three' },
+      ],
     )
     timeline().groupClips(['a', 'b'])
+  })
+  const clip = (id: string) => container.querySelector(`[data-clip-id="${id}"]`)!
+  const preview = (id: string) =>
+    container.querySelector<HTMLElement>(`[data-clip-preview="${id}"]`)
+  return { container, timeline, clip, preview }
+}
+
+it('previews and moves a group from one selected member, preserving time and lane offsets', () => {
+  const { timeline, clip, preview } = setupGroupedClips()
+  const anchor = clip('a')
+  const original = timeline().tracks
+  const group = original[0].clips[0].group
+  const history = timeline().undoStack.length
+  fireEvent.click(anchor)
+  expect(timeline().selectedClipIds).toEqual(['a'])
+  fireEvent.pointerDown(anchor, { button: 0, clientX: 40, clientY: 50 })
+  fireEvent.pointerMove(anchor, { clientX: 120, clientY: 115 })
+  expect(preview('a')?.closest('[data-lane]')?.getAttribute('data-lane')).toBe('two')
+  expect(preview('b')?.closest('[data-lane]')?.getAttribute('data-lane')).toBe('three')
+  expect(timeline().tracks).toBe(original)
+  fireEvent.pointerUp(anchor, { clientX: 120, clientY: 115 })
+  expect(timeline().tracks[1].clips[0]).toMatchObject({ id: 'a', outputStart: 2, group })
+  expect(timeline().tracks[2].clips[0]).toMatchObject({ id: 'b', outputStart: 8, group })
+  expect(timeline().selectedClipIds).toEqual(['a'])
+  expect(timeline().selectedTrackId).toBe('two')
+  expect(timeline().undoStack).toHaveLength(history + 1)
+  void act(() => timeline().undo())
+  expect(timeline().tracks).toEqual(original)
+})
+
+it('moves all selected members with the second member as the anchor and rejects an invalid lane', () => {
+  const { timeline, clip, preview } = setupGroupedClips()
+  fireEvent.click(clip('a'))
+  const anchor = clip('b')
+  fireEvent.click(anchor, { shiftKey: true })
+  expect(timeline().selectedClipIds).toEqual(['a', 'b'])
+  fireEvent.pointerDown(anchor, { button: 0, clientX: 280, clientY: 115 })
+  fireEvent.pointerMove(anchor, { clientX: 360, clientY: 50 })
+  expect(preview('a')).toBeNull()
+  expect(preview('b')).toBeNull()
+  const original = timeline().tracks
+  const history = timeline().undoStack.length
+  fireEvent.pointerUp(anchor, { clientX: 360, clientY: 50 })
+  expect(timeline().tracks).toBe(original)
+  expect(timeline().undoStack).toHaveLength(history)
+
+  fireEvent.pointerDown(anchor, { button: 0, clientX: 280, clientY: 115 })
+  fireEvent.pointerMove(anchor, { clientX: 360, clientY: 180 })
+  expect(preview('a')?.closest('[data-lane]')?.getAttribute('data-lane')).toBe('two')
+  expect(preview('b')?.closest('[data-lane]')?.getAttribute('data-lane')).toBe('three')
+  fireEvent.pointerUp(anchor, { clientX: 360, clientY: 180 })
+  expect(timeline().tracks[1].clips[0]).toMatchObject({ id: 'a', outputStart: 2 })
+  expect(timeline().tracks[2].clips[0]).toMatchObject({ id: 'b', outputStart: 8 })
+  expect(timeline().selectedClipId).toBe('b')
+  expect(timeline().selectedClipIds).toEqual(['a', 'b'])
+})
+
+it('expands each touched group once when a selected ungrouped clip anchors a mixed move', () => {
+  const { timeline, clip, container } = setupGroupedClips()
+  act(() => {
+    const [one, two, three] = timeline().tracks
+    const first = { ...one.clips[0], group: undefined }
+    timeline().loadFromProject(
+      [source],
+      [
+        {
+          ...one,
+          clips: [
+            ...one.clips,
+            { ...first, id: 'c', outputStart: 12 },
+            { ...first, id: 'anchor', outputStart: 28 },
+          ],
+        },
+        {
+          ...two,
+          clips: [...two.clips, { ...first, id: 'd', trackId: 'two', outputStart: 18 }],
+        },
+        { ...three, clips: [{ ...first, id: 'unrelated', trackId: 'three', outputStart: 20 }] },
+      ],
+    )
+    timeline().groupClips(['c', 'd'])
+    timeline().setSelectedClipIds(['a', 'b', 'c', 'anchor'])
+  })
+  const anchor = clip('anchor')
+  fireEvent.pointerDown(anchor, { button: 0, clientX: 650, clientY: 50 })
+  fireEvent.pointerMove(anchor, { clientX: 730, clientY: 50 })
+  expect(
+    Array.from(container.querySelectorAll('[data-clip-preview]'), (element) =>
+      element.getAttribute('data-clip-preview'),
+    ).sort(),
+  ).toEqual(['a', 'anchor', 'b', 'c', 'd'])
+  const before = timeline().tracks.flatMap((track) => track.clips)
+  fireEvent.pointerUp(anchor, { clientX: 730, clientY: 50 })
+  const after = timeline().tracks.flatMap((track) => track.clips)
+  const delta = after.find((item) => item.id === 'anchor')!.outputStart - 28
+  expect(delta).toBeGreaterThan(0)
+  expect(after).toHaveLength(before.length)
+  for (const item of before) {
+    expect(after.find((moved) => moved.id === item.id)).toMatchObject({
+      outputStart: item.outputStart + (item.id === 'unrelated' ? 0 : delta),
+      trackId: item.trackId,
+    })
+  }
+  expect(timeline().selectedClipIds).toEqual(['a', 'b', 'c', 'anchor'])
+})
+
+it('blocks a group drag with a locked unselected mate but permits an individual trim', () => {
+  const { timeline, clip, preview } = setupGroupedClips()
+  act(() => {
     timeline().setClipsLocked(['b'], true)
   })
-  const badge = clip.querySelector('.clip-group-badge')!
-  const drag = (target: Element, endY = 50) => {
-    fireEvent.pointerDown(target, { button: 0, clientX: 40, clientY: 50 })
-    fireEvent.pointerMove(target, { clientX: 120, clientY: endY })
-    fireEvent.pointerUp(target, { clientX: 120, clientY: endY })
-  }
+  const anchor = clip('a')
   const original = timeline().tracks
-  drag(badge)
-  expect(timeline().tracks).toBe(original)
+  const history = timeline().undoStack.length
+  fireEvent.pointerDown(anchor, { button: 0, clientX: 40, clientY: 50 })
+  fireEvent.pointerMove(anchor, { clientX: 120, clientY: 50 })
   expect(timeline().clipEditBlock?.reason).toBe('lockedGroup')
-  drag(clip)
-  expect(timeline().tracks[0].clips[0].outputStart).toBeGreaterThan(0)
+  expect(preview('a')).toBeNull()
+  expect(preview('b')).toBeNull()
+  fireEvent.pointerUp(anchor, { clientX: 120, clientY: 50 })
+  expect(timeline().tracks).toBe(original)
+  expect(timeline().undoStack).toHaveLength(history)
+
+  const handle = screen.getByRole('button', { name: 'Trim clip end' })
+  fireEvent.pointerDown(handle, { button: 0, clientX: 200, clientY: 50 })
+  fireEvent.pointerMove(handle, { clientX: 120, clientY: 50 })
+  fireEvent.pointerUp(handle, { clientX: 120, clientY: 50 })
+  expect(timeline().tracks[0].clips[0].sourceEnd).toBe(3)
   expect(timeline().tracks[1].clips[0]).toBe(original[1].clips[0])
-  const lock = container.querySelector('[data-clip-id="b"] .clip-lock-badge')!
+})
+
+it('exposes passive group and lock indicators and leaves their actions in the clip menu', () => {
+  const { timeline, clip } = setupGroupedClips()
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
+  act(() => {
+    timeline().setClipsLocked(['b'], true)
+  })
+  const group = screen.getAllByRole('img', { name: 'Grouped clip' })[0]
+  const lock = screen.getByRole('img', { name: 'Locked clip' })
+  for (const badge of [group, lock]) {
+    expect(badge.tabIndex).toBe(-1)
+    expect(badge.closest('button')).toBeNull()
+    expect(badge.hasAttribute('title')).toBe(false)
+  }
+  fireEvent.click(group)
+  expect(timeline().selectedClipIds).toEqual(['a'])
   fireEvent.click(lock)
-  const before = timeline().tracks.map((track) => track.clips[0].outputStart)
-  drag(badge, 115)
-  const after = timeline().tracks.map((track) => track.clips[0].outputStart)
-  expect(after[0]).toBeGreaterThan(before[0])
-  expect(after[1] - before[1]).toBeCloseTo(after[0] - before[0])
-  expect(timeline().tracks.map((track) => track.clips[0].trackId)).toEqual(['one', 'two'])
+  expect(timeline().selectedClipIds).toEqual(['b'])
+  expect(timeline().tracks[1].clips[0].locked).toBe(true)
+  fireEvent.contextMenu(clip('b'))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Unlock clip' }))
+  expect(screen.queryByRole('img', { name: 'Locked clip' })).toBeNull()
+  fireEvent.contextMenu(clip('a'))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Rename group…' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Group name' }), {
+    target: { value: 'Dialogue' },
+  })
+  fireEvent.submit(screen.getByRole('textbox', { name: 'Group name' }).closest('form')!)
+  expect(screen.getAllByRole('img', { name: 'Clip group: Dialogue' })).toHaveLength(2)
+  fireEvent.contextMenu(clip('a'))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Ungroup clips' }))
+  expect(screen.queryByRole('img', { name: 'Clip group: Dialogue' })).toBeNull()
 })
 it('an outside drop cancels instead of committing the last valid preview', () => {
   const { clip } = setup()

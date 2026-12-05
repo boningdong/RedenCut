@@ -25,9 +25,7 @@ interface Props {
   waveform?: React.ReactNode
   selected: boolean
   dimmed: boolean
-  onBegin(event: React.PointerEvent, clip: Clip, edge?: 'start' | 'end', groupDrag?: boolean): void
-  onSelectGroup?(clip: Clip): void
-  onUnlock?(clip: Clip): void
+  onBegin(event: React.PointerEvent, clip: Clip, edge?: 'start' | 'end'): void
   onClick(event: React.MouseEvent, clip: Clip): void
   onTrimKey(event: React.KeyboardEvent<HTMLElement>, clip: Clip, edge: 'start' | 'end'): void
   onFocusTimeline(): void
@@ -54,8 +52,6 @@ export function ClipView({
   selected,
   dimmed,
   onBegin,
-  onSelectGroup,
-  onUnlock,
   onClick,
   onTrimKey,
   onFocusTimeline,
@@ -194,40 +190,29 @@ export function ClipView({
         </button>
       )}
       {showProtection && (showGroup || showLock) && (
-        <div className="clip-protection-badges" onClick={(event) => event.stopPropagation()}>
+        <div className="clip-protection-badges">
           {showGroup && (
-            <button
-              type="button"
-              className="clip-fade-badge clip-group-badge"
+            <span
+              className="clip-protection-badge clip-group-badge"
+              role="img"
               aria-label={groupLabel}
-              title={groupLabel}
-              onPointerDown={(event) => onBegin(event, clip, undefined, true)}
-              onClick={(event) => {
-                if (event.detail === 0) {
-                  onSelectGroup?.(clip)
-                  event.currentTarget.focus({ preventScroll: true })
-                }
-              }}
             >
               <svg aria-hidden="true" viewBox="0 0 24 24">
                 <path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2" />
               </svg>
               {clip.group?.name && <span>{clip.group.name}</span>}
-            </button>
+            </span>
           )}
           {showLock && (
-            <button
-              type="button"
-              className="clip-fade-badge clip-lock-badge"
-              aria-label={t('clipProtection.unlockClip')}
-              title={t('clipProtection.unlockClip')}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={() => onUnlock?.(clip)}
+            <span
+              className="clip-protection-badge clip-lock-badge"
+              role="img"
+              aria-label={t('clipProtection.lockBadge')}
             >
               <svg aria-hidden="true" viewBox="0 0 24 24">
                 <path d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z" />
               </svg>
-            </button>
+            </span>
           )}
         </div>
       )}
