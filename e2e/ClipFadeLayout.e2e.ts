@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 import { requireContainerAudio } from '../harness/audio/AudioCapture'
 import { McpTestSession } from './support/McpTestSession'
 
-test('the right-edge fade badge and compact above-clip settings remain usable', async () => {
+test('floating navigation takes covered hits and exposed clip controls remain usable', async () => {
   requireContainerAudio()
   const ui = new McpTestSession()
   const button = (name: string) => ui.page.getByRole('button', { name, exact: true })
@@ -21,13 +21,15 @@ test('the right-edge fade badge and compact above-clip settings remain usable', 
     if (!bounds) throw new Error(`CONTROL_NOT_VISIBLE: ${control}`)
     return bounds
   }
-  const centerClick = async (control: ReturnType<typeof button>) => {
+  const center = async (control: ReturnType<typeof button>) => {
     const bounds = await boundsOf(control)
-    await ui.call('browser_mouse_click_xy', {
+    return {
       x: Math.round(bounds.x + bounds.width / 2),
       y: Math.round(bounds.y + bounds.height / 2),
-    })
+    }
   }
+  const centerClick = async (control: ReturnType<typeof button>) =>
+    ui.call('browser_mouse_click_xy', await center(control))
   const observations: Record<string, unknown> = {}
   const resizeAudio = async (height: number) => {
     const panel = await boundsOf(audio())
@@ -45,56 +47,46 @@ test('the right-edge fade badge and compact above-clip settings remain usable', 
       .poll(async () => Math.abs((await boundsOf(audio())).height - height))
       .toBeLessThan(1)
   }
-  const assertRightEdgeHits = async (layout: string) => {
-    const follow = navigationButton('Follow playback')
+  const scrollBody = () => audio().locator('.audio-scroll-body')
+  const viewport = () => audio().locator('.audio-timeline-viewport')
+  const moveTarget = async (target: ReturnType<typeof button>, point: { x: number; y: number }) => {
+    const body = await boundsOf(scrollBody())
+    const view = await boundsOf(viewport())
+    const y = Math.round(body.y + body.height / 2)
+    const initial = await center(target)
+    await ui.call('browser_mouse_move_xy', { x: Math.round(body.x + 110), y })
+    await ui.call('browser_mouse_wheel', { deltaX: 0, deltaY: initial.y - point.y })
+    await expect.poll(async () => Math.abs((await center(target)).y - point.y)).toBeLessThan(2)
+    await ui.call('browser_mouse_move_xy', { x: Math.round(view.x + 50), y })
+    await ui.call('browser_mouse_wheel', { deltaX: initial.x - point.x, deltaY: 0 })
+    await expect.poll(async () => Math.abs((await center(target)).x - point.x)).toBeLessThan(2)
+  }
+  const hitAtCenter = async (control: ReturnType<typeof button>) =>
+    control.evaluate((el) => {
+      const bounds = el.getBoundingClientRect()
+      const hit = document.elementFromPoint(
+        Math.round(bounds.x + bounds.width / 2),
+        Math.round(bounds.y + bounds.height / 2),
+      )
+      return hit?.closest('button')?.getAttribute('aria-label')
+    })
+  const assertCoveredClick = async (control: ReturnType<typeof button>) => {
     const jump = navigationButton('Jump to playhead')
-    const scrollBody = await boundsOf(audio().locator('.audio-scroll-body'))
-    const followBounds = await boundsOf(follow)
-    const badgeBeforeScroll = await boundsOf(badge())
-    const followCenter = followBounds.y + followBounds.height / 2
-    await ui.call('browser_mouse_move_xy', {
-      x: Math.round(scrollBody.x + 110),
-      y: Math.round(scrollBody.y + scrollBody.height / 2),
-    })
-    await ui.call('browser_mouse_wheel', {
-      deltaX: 0,
-      deltaY: Math.round(badgeBeforeScroll.y + badgeBeforeScroll.height / 2 - followCenter),
-    })
-    await expect
-      .poll(async () => {
-        const bounds = await boundsOf(badge())
-        return Math.abs(bounds.y + bounds.height / 2 - followCenter)
-      })
-      .toBeLessThan(followBounds.height / 2)
-
-    const viewport = await boundsOf(audio().locator('.audio-timeline-viewport'))
-    const badgeBounds = await boundsOf(badge())
-    const jumpBounds = await boundsOf(jump)
-    expect(viewport.x + viewport.width - badgeBounds.x - badgeBounds.width).toBeLessThan(24)
-    expect(badgeBounds.x + badgeBounds.width).toBeLessThanOrEqual(viewport.x + viewport.width)
-    expect(followBounds.x).toBeGreaterThan(viewport.x + viewport.width)
-    expect(jumpBounds.x).toBe(followBounds.x)
-    expect(jumpBounds.y).toBeGreaterThanOrEqual(followBounds.y + followBounds.height)
-    observations[layout] = { scrollBody, viewport, badgeBounds, followBounds, jumpBounds }
-    await ui.screenshot(`right-edge-${layout}`)
-
-    // Screen coordinates exercise the actual hit targets, with no locator-driven scrolling.
-    await centerClick(badge())
-    await expect.poll(() => fadeIn().isVisible()).toBe(true)
-    expect(await fadeIn().textContent()).toContain('✓')
-    await key('Escape')
-    await centerClick(jump)
+    const previousPan = await viewport().evaluate((el) => el.scrollLeft)
+    expect(previousPan).toBeGreaterThan(0)
+    await centerClick(control)
     await expect.poll(() => jump.evaluate((el) => el === document.activeElement)).toBe(true)
-    await centerClick(follow)
-    expect(await follow.getAttribute('aria-pressed')).toBe('true')
-    await centerClick(follow)
-    expect(await follow.getAttribute('aria-pressed')).toBe('false')
+    await expect.poll(() => viewport().evaluate((el) => el.scrollLeft)).toBe(0)
+    expect(await fadeIn().isVisible()).toBe(false)
   }
   const assertNavigationFits = async (layout: string, compact: boolean) => {
     const toolbar = await boundsOf(audio().locator('.feature-toolbar'))
-    const scrollBody = await boundsOf(audio().locator('.audio-scroll-body'))
-    const viewport = await boundsOf(audio().locator('.audio-timeline-viewport'))
+    const body = await boundsOf(scrollBody())
+    const view = await boundsOf(viewport())
     const scrollbar = await boundsOf(audio().locator('.audio-horizontal-scrollbar'))
+    const nativeRail = await scrollBody().evaluate(
+      (el: HTMLElement) => el.offsetWidth - el.clientWidth,
+    )
     const jump = navigationButton('Jump to playhead')
     await centerClick(jump)
     const focusedButtons = []
@@ -112,38 +104,75 @@ test('the right-edge fade badge and compact above-clip settings remain usable', 
       })
       expect(bounds.y - focus).toBeGreaterThanOrEqual(toolbar.y + toolbar.height)
       expect(bounds.y + bounds.height + focus).toBeLessThanOrEqual(scrollbar.y)
-      expect(bounds.x - focus).toBeGreaterThanOrEqual(scrollBody.x + scrollBody.width)
       expect(compact ? bounds.height <= 30 : bounds.height === 36).toBe(true)
       focusedButtons.push({ control, bounds, focus })
       await ui.screenshot(`${layout}-${control === 'Follow playback' ? 'follow' : 'jump'}`)
     }
-    expect(Math.abs(scrollbar.x - viewport.x)).toBeLessThanOrEqual(1)
-    expect(Math.abs(scrollbar.width - viewport.width)).toBeLessThanOrEqual(1)
-    observations[layout] = { toolbar, scrollBody, viewport, scrollbar, focusedButtons }
+    expect(Math.abs(body.x + body.width - toolbar.x - toolbar.width)).toBeLessThanOrEqual(1)
+    expect(Math.abs(body.x + body.width - nativeRail - view.x - view.width)).toBeLessThanOrEqual(1)
+    expect(Math.abs(scrollbar.x - view.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(scrollbar.width - view.width)).toBeLessThanOrEqual(1)
+    observations[layout] = { toolbar, body, view, nativeRail, scrollbar, focusedButtons }
   }
-  const assertEndTrimHit = async (layout: string) => {
-    const trim = await boundsOf(lastClip().getByRole('button', { name: 'Trim clip end' }))
-    const follow = await boundsOf(navigationButton('Follow playback'))
-    const viewport = await boundsOf(audio().locator('.audio-timeline-viewport'))
-    const before = await boundsOf(lastClip())
-    const x = Math.round(trim.x + trim.width / 2)
-    const y = Math.round(trim.y + trim.height / 2)
-    expect(viewport.x + viewport.width - x).toBeGreaterThanOrEqual(0)
-    expect(viewport.x + viewport.width - x).toBeLessThanOrEqual(8)
-    expect(y).toBeGreaterThanOrEqual(follow.y)
-    expect(y).toBeLessThan(follow.y + follow.height)
-    await ui.screenshot(`end-trim-${layout}`)
+  const dragTrim = async (trim: ReturnType<typeof button>) => {
+    const { x, y } = await center(trim)
     await ui.call('browser_mouse_drag_xy', {
       startX: x,
       startY: y,
-      endX: x - 24,
+      endX: x - 40,
       endY: y,
     })
-    await expect.poll(async () => (await boundsOf(lastClip())).width).toBeLessThan(before.width)
-    const trimmed = await boundsOf(lastClip())
+  }
+  const assertClipHits = async (layout: string) => {
+    const jump = navigationButton('Jump to playhead')
+    const jumpPoint = await center(jump)
+    const jumpBounds = await boundsOf(jump)
+    const exposePoint = { x: Math.round(jumpBounds.x - 32), y: jumpPoint.y }
+    const trim = lastClip().getByRole('button', { name: 'Trim clip end' })
+    const width = async () => (await boundsOf(lastClip())).width
+
+    await moveTarget(badge(), jumpPoint)
+    expect(await hitAtCenter(badge())).toBe('Jump to playhead')
+    const coveredBadge = await boundsOf(badge())
+    await ui.screenshot(`covered-fx-${layout}`)
+    await assertCoveredClick(badge())
+
+    await moveTarget(trim, jumpPoint)
+    expect(await hitAtCenter(trim)).toBe('Jump to playhead')
+    const coveredTrim = await boundsOf(trim)
+    const originalWidth = await width()
+    await ui.screenshot(`covered-trim-${layout}`)
+    await dragTrim(trim)
+    expect(await width()).toBe(originalWidth)
+    await assertCoveredClick(trim)
+    expect(await width()).toBe(originalWidth)
+
+    await moveTarget(trim, exposePoint)
+    expect(await hitAtCenter(trim)).toBe('Trim clip end')
+    const exposedTrim = await boundsOf(trim)
+    await dragTrim(trim)
+    await expect.poll(width).toBeLessThan(originalWidth)
+    const trimmedWidth = await width()
     await key('Control+z')
-    await expect.poll(async () => (await boundsOf(lastClip())).width).toBe(before.width)
-    observations[`trim-${layout}`] = { trim, follow, viewport, x, y, before, trimmed }
+    await expect.poll(width).toBe(originalWidth)
+
+    await moveTarget(badge(), exposePoint)
+    expect(await hitAtCenter(badge())).toBe('Track 3 clip effects')
+    const exposedBadge = await boundsOf(badge())
+    await centerClick(badge())
+    await expect.poll(() => fadeIn().isVisible()).toBe(true)
+    expect(await fadeIn().textContent()).toContain('✓')
+    await ui.screenshot(`exposed-fx-${layout}`)
+    await key('Escape')
+    observations[layout] = {
+      jumpBounds,
+      coveredBadge,
+      coveredTrim,
+      exposedBadge,
+      exposedTrim,
+      originalWidth,
+      trimmedWidth,
+    }
   }
   const assertFocusedField = async (name: string, evidenceName = name) => {
     const observe = () =>
@@ -197,8 +226,8 @@ test('the right-edge fade badge and compact above-clip settings remain usable', 
     await click('.clip-fade-popover button:text-is("Apply")')
     await expect.poll(() => badge().isVisible()).toBe(true)
 
-    await assertRightEdgeHits('normal')
-    await assertEndTrimHit('normal')
+    await assertNavigationFits('normal-layout', false)
+    await assertClipHits('normal')
 
     const handle = await boundsOf(button('Drag Audio panel'))
     const transcript = await boundsOf(ui.page.getByRole('region', { name: 'Transcript panel' }))
@@ -210,9 +239,8 @@ test('the right-edge fade badge and compact above-clip settings remain usable', 
     })
     await expect.poll(async () => (await boundsOf(audio())).y).toBeLessThan(transcript.y + 10)
     await resizeAudio(120)
-    await assertRightEdgeHits('compact')
     await assertNavigationFits('minimum', true)
-    await assertEndTrimHit('compact')
+    await assertClipHits('compact')
     await centerClick(badge())
     await click('role=menuitem[name="Fade in"]')
     await assertFocusedField('number')

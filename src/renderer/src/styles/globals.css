@@ -368,20 +368,11 @@ summary:focus-visible,
   flex-direction: column;
 }
 .audio-editing-body {
-  --timeline-navigation-width: 36px;
-  --timeline-navigation-right: 16px;
-  --timeline-navigation-inset: calc(
-    var(--timeline-navigation-width) + var(--timeline-navigation-right) + 8px
-  );
   container: audio-editing-body / size;
-  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-.audio-editing-body > :is(.audio-scroll-body, .mix-range-toolbar) {
-  margin-inline-end: var(--timeline-navigation-inset);
 }
 .audio-scroll-body {
   flex: 1;

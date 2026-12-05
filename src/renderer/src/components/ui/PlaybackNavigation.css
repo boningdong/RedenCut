@@ -34,16 +34,14 @@
     linear-gradient(var(--color-accent-muted), var(--color-accent-muted)), var(--color-bg-elevated);
 }
 .timeline-playback-anchor {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  height: 0;
+  flex-shrink: 0;
+  container-type: inline-size;
   z-index: 32;
   pointer-events: none;
 }
-.timeline-playback-controls {
-  right: var(--timeline-navigation-right);
-}
 .timeline-playback-controls .playback-navigation-control > button {
-  width: var(--timeline-navigation-width);
   pointer-events: auto;
 }
 .playback-navigation-control > button:focus-visible {
@@ -57,6 +55,7 @@
     gap: 2px;
   }
   .timeline-playback-controls .playback-navigation-control > button {
+    width: 30px;
     height: min(30px, (100cqh - 6px) / 2);
     padding: 0;
   }
