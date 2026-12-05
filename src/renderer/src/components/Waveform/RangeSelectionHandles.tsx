@@ -25,6 +25,7 @@ export function RangeSelectionHandles({
   const callbacks = useRef({ onCommit, isProtected, onBlocked })
   callbacks.current = { onCommit, isProtected, onBlocked }
   const gesture = useRef<{
+    pointerId: number
     edge: 'start' | 'end'
     x: number
     moved: boolean
@@ -49,7 +50,7 @@ export function RangeSelectionHandles({
   useEffect(() => {
     const move = (event: PointerEvent) => {
       const active = gesture.current
-      if (!active) return
+      if (!active || active.pointerId !== event.pointerId) return
       const deltaX = event.clientX - active.x
       if (!active.moved) {
         if (deltaX === 0) return
@@ -68,7 +69,7 @@ export function RangeSelectionHandles({
     }
     const finish = (event: PointerEvent) => {
       const active = gesture.current
-      if (!active) return
+      if (!active || active.pointerId !== event.pointerId) return
       if (move(event)) callbacks.current.onBlocked?.()
       const next = useEditorStore.getState().selection
       if (
@@ -83,6 +84,9 @@ export function RangeSelectionHandles({
       if (gesture.current) useEditorStore.getState().setSelection(gesture.current.original)
       gesture.current = null
     }
+    const pointerCancel = (event: PointerEvent) => {
+      if (gesture.current?.pointerId === event.pointerId) cancel()
+    }
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && gesture.current) {
         event.preventDefault()
@@ -92,14 +96,14 @@ export function RangeSelectionHandles({
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', finish)
-    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('pointercancel', pointerCancel)
     window.addEventListener('blur', cancel)
     window.addEventListener('keydown', key, true)
     return () => {
       gesture.current = null
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', finish)
-      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('pointercancel', pointerCancel)
       window.removeEventListener('blur', cancel)
       window.removeEventListener('keydown', key, true)
     }
@@ -112,7 +116,9 @@ export function RangeSelectionHandles({
           type="button"
           data-range-handle={edge}
           className="mix-range-handle"
-          disabled={disabled}
+          // Keep disabled grips in pointer hit testing so presses cannot fall through to the lane.
+          aria-disabled={disabled || undefined}
+          tabIndex={disabled ? -1 : undefined}
           title={disabled ? t('clipProtection.lockedClip') : undefined}
           style={{ left: selection[edge] * pxPerSec - 4 }}
           aria-label={t(
@@ -125,6 +131,7 @@ export function RangeSelectionHandles({
             event.stopPropagation()
             if (disabled) return
             gesture.current = {
+              pointerId: event.pointerId,
               edge,
               x: event.clientX,
               moved: false,

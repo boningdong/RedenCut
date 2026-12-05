@@ -532,10 +532,10 @@
   background: var(--color-accent);
   left: 3px;
 }
-.mix-range-handle:disabled {
+.mix-range-handle[aria-disabled='true'] {
   cursor: not-allowed;
 }
-.mix-range-handle:disabled::after {
+.mix-range-handle[aria-disabled='true']::after {
   background: var(--color-text-muted);
 }
 .mix-replacement-range {

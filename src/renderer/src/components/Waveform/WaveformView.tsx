@@ -300,6 +300,7 @@ export function WaveformView({
   const [altPressed, setAltPressed] = useState(false)
   const [pointerOwner, setPointerOwner] = useState<'clip' | 'redaction' | null>(null)
   const suppressEdgeClick = useRef(false)
+  const mixHandlePointer = useRef<number | null>(null)
   useEffect(() => {
     const key = (event: KeyboardEvent) => setAltPressed(event.altKey)
     const blur = () => {
@@ -547,6 +548,7 @@ export function WaveformView({
         if (e.button !== 0) return
         suppressEdgeClick.current = false
         const target = e.target as HTMLElement
+        mixHandlePointer.current = target.closest('[data-range-handle]') ? e.pointerId : null
         if (target.closest('.waveform-clip'))
           setPointerOwner(!e.altKey && target.closest('.clip-redaction') ? 'redaction' : 'clip')
       }}
@@ -556,7 +558,20 @@ export function WaveformView({
         setPointerOwner(null)
       }}
       onClickCapture={(e) => {
-        if (!suppressEdgeClick.current || e.detail === 0) return
+        if (e.detail === 0) return
+        // A release outside a resize grip can send its click to the common ancestor (the lane).
+        // Consume that click even when the resize was disabled, cancelled, or already committed.
+        const pointerId = 'pointerId' in e.nativeEvent ? e.nativeEvent.pointerId : undefined
+        if (
+          mixHandlePointer.current !== null &&
+          (pointerId === undefined || mixHandlePointer.current === pointerId)
+        ) {
+          mixHandlePointer.current = null
+          e.preventDefault()
+          e.stopPropagation()
+          return
+        }
+        if (!suppressEdgeClick.current) return
         suppressEdgeClick.current = false
         if (!(e.target as Element).closest('.clip-redaction')) e.stopPropagation()
       }}
