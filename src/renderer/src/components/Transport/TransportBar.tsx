@@ -20,6 +20,7 @@ import { useTimelineStore } from '../../stores/TimelineStore'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { BookmarkManager } from '../Bookmarks/BookmarkList'
+import { PlaybackCounter } from './PlaybackCounter'
 
 function formatTime(seconds: number): string {
   const h = Math.floor(seconds / 3600)
@@ -50,6 +51,8 @@ export function TransportBar({
   const isPlaying = usePlaybackStore((s) => s.isPlaying)
   const outputTime = usePlaybackStore((s) => s.outputCurrentTime)
   const outputDuration = usePlaybackStore((s) => s.outputDuration)
+  const projectGeneration = useTimelineStore((s) => s.projectGeneration)
+  const canEditCounter = outputDuration > 0
 
   const previewMode = useEditorStore((s) => s.previewMode)
   const togglePreviewMode = useEditorStore((s) => s.togglePreviewMode)
@@ -140,10 +143,12 @@ export function TransportBar({
             {t('transport.preparingAudio')}
           </span>
         )}
-        <div className="transport-time">
-          <span>{formatTime(outputTime)}</span>
-          <small>/ {formatTime(outputDuration)}</small>
-        </div>
+        <PlaybackCounter
+          key={`${projectGeneration}:${canEditCounter}`}
+          position={formatTime(outputTime)}
+          duration={formatTime(outputDuration)}
+          canEdit={canEditCounter}
+        />
         <div className="transport-options">
           <Button
             size="sm"

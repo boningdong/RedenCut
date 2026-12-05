@@ -21,7 +21,8 @@ export class PlaybackTimelineAdapter implements IAudioPlayer {
 
   private timelineTime(output: number): number {
     if (this.pausedBookmarkTime !== undefined) return this.pausedBookmarkTime
-    return outputToTimelineFrame(this.plan.timeMap, Math.round(output * 48000)) / 48000
+    const { sampleRate, timeMap } = this.plan
+    return outputToTimelineFrame(timeMap, Math.round(output * sampleRate)) / sampleRate
   }
   private outputTime(timeline: number): number {
     return timelineToOutputFrame(this.plan.timeMap, Math.round(timeline * 48000)) / 48000
@@ -58,6 +59,11 @@ export class PlaybackTimelineAdapter implements IAudioPlayer {
     this.pausedBookmarkTime =
       options?.preserveTimelinePosition && !this.raw.isPlaying() ? timelineTime : undefined
     this.raw.seekTo(this.outputTime(timelineTime))
+  }
+  seekToOutputTime(outputTime: number): number {
+    this.pausedBookmarkTime = undefined
+    this.raw.seekTo(outputTime)
+    return this.timelineTime(outputTime)
   }
   getCurrentTime(): number {
     return this.timelineTime(this.raw.getCurrentTime())

@@ -445,6 +445,7 @@ summary:focus-visible,
   background: color-mix(in srgb, var(--color-accent) 16%, transparent);
 }
 .transport-time {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -456,6 +457,52 @@ summary:focus-visible,
 .transport-time small {
   font-size: 9px;
   color: var(--color-text-muted);
+}
+.transport-counter {
+  flex: none;
+}
+.transport-counter-control {
+  display: block;
+  width: 100%;
+  height: 30px;
+  padding-inline: 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+}
+button.transport-counter-control:not(:disabled) {
+  cursor: pointer;
+}
+button.transport-counter-control:disabled {
+  color: var(--color-text-secondary);
+}
+input.transport-counter-control {
+  background: var(--color-bg-primary);
+  border-color: var(--color-accent);
+  outline: 1px solid var(--color-accent);
+  outline-offset: 0;
+  user-select: text;
+}
+.transport-counter-message {
+  position: absolute;
+  inset-block-end: calc(100% + 5px);
+  inset-inline-start: 0;
+  width: max-content;
+  padding: 5px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bg-secondary);
+  color: var(--color-text-secondary);
+  font: var(--text-xs) var(--font-sans);
+  letter-spacing: normal;
+  pointer-events: none;
+}
+.transport-counter-message[data-invalid='true'] {
+  border-color: var(--color-danger, #d65a5a);
+  color: var(--color-text-primary);
 }
 .transport-bar .transport-play {
   border-radius: 50%;

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AudioSourceId, Track } from '@shared/ProjectTypes'
 import { TransportBar } from './TransportBar'
 import { useEditorStore } from '../../stores/editor.store'
@@ -10,8 +10,14 @@ import { usePlaybackStore } from '../../stores/PlaybackStore'
 import { PlaybackTimelineAdapter } from '../../audio/PlaybackTimelineAdapter'
 import { setAudioPlayerInstance, type RenderAudioPlayer } from '@shared/PlayerTypes'
 
-beforeEach(() => useTimelineStore.getState().reset())
-afterEach(cleanup)
+beforeEach(() => {
+  useTimelineStore.getState().reset()
+  usePlaybackStore.getState().reset()
+})
+afterEach(() => {
+  cleanup()
+  setAudioPlayerInstance(null)
+})
 
 it('reflects actual edit history and restores timeline clips with undo and redo', () => {
   const track: Track = {
@@ -57,6 +63,86 @@ it('reflects actual edit history and restores timeline clips with undo and redo'
 it('disables playback when the timeline has no audio', () => {
   render(<TransportBar />)
   expect((screen.getByRole('button', { name: 'Play' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(
+    (screen.getByRole('button', { name: /jump to time/i }) as HTMLButtonElement).disabled,
+  ).toBe(true)
+})
+
+it('selects the counter value and uses the live output clock when Return commits a relative jump', () => {
+  usePlaybackStore.getState().setDuration(25, 20)
+  usePlaybackStore.getState().setCurrentTime(8, 5)
+  usePlaybackStore.getState().setPlaying(true)
+  const getOutputCurrentTime = vi.fn(() => 9.125)
+  const seekToOutputTime = vi.fn(() => 15.25)
+  setAudioPlayerInstance({
+    getOutputDuration: () => 20,
+    getOutputCurrentTime,
+    seekToOutputTime,
+  } as unknown as RenderAudioPlayer)
+  render(<TransportBar />)
+  fireEvent.click(screen.getByRole('button', { name: /current time: 00:05\.00/i }))
+  const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Jump to time' })
+  expect(document.activeElement).toBe(field)
+  expect(field.selectionStart).toBe(0)
+  expect(field.selectionEnd).toBe(field.value.length)
+
+  fireEvent.change(field, { target: { value: '+1.125s' } })
+  act(() => usePlaybackStore.getState().setCurrentTime(11, 8))
+  expect(field.value).toBe('+1.125s')
+  expect(getOutputCurrentTime).not.toHaveBeenCalled()
+  fireEvent.keyDown(field, { key: 'Enter', repeat: true })
+  expect(seekToOutputTime).not.toHaveBeenCalled()
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(seekToOutputTime).toHaveBeenCalledExactlyOnceWith(10.25)
+  expect(usePlaybackStore.getState().timelineRevealRequest).toEqual({ time: 15.25 })
+  expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /jump to time/i }))
+})
+
+it('retains rejected drafts and discards them on Escape and blur without seeking or revealing', () => {
+  usePlaybackStore.getState().setDuration(20)
+  usePlaybackStore.getState().setCurrentTime(5)
+  const seekToOutputTime = vi.fn(() => 0)
+  setAudioPlayerInstance({
+    getOutputDuration: () => 20,
+    getOutputCurrentTime: () => 5,
+    seekToOutputTime,
+  } as unknown as RenderAudioPlayer)
+  render(<TransportBar />)
+  const button = () => screen.getByRole('button', { name: /jump to time/i })
+  const textbox = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Jump to time' })
+  fireEvent.click(button())
+  fireEvent.change(textbox(), { target: { value: '1:60' } })
+  fireEvent.keyDown(textbox(), { key: 'Enter' })
+  expect(textbox().value).toBe('1:60')
+  expect(screen.getByRole('status').textContent).toContain('Enter a time')
+  fireEvent.change(textbox(), { target: { value: '-5.001s' } })
+  fireEvent.keyDown(textbox(), { key: 'Enter' })
+  expect(textbox().value).toBe('-5.001s')
+  expect(screen.getByRole('status').textContent).toContain('outside playback range')
+  expect(document.activeElement).toBe(textbox())
+  fireEvent.keyDown(textbox(), { key: 'Escape' })
+  expect(document.activeElement).toBe(button())
+
+  fireEvent.click(button())
+  expect(textbox().value).toBe('00:05.00')
+  fireEvent.change(textbox(), { target: { value: '12' } })
+  const settings = screen.getByRole('button', { name: 'Settings' })
+  act(() => settings.focus())
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(document.activeElement).toBe(settings)
+  expect(seekToOutputTime).not.toHaveBeenCalled()
+  expect(usePlaybackStore.getState().timelineRevealRequest).toBeNull()
+})
+
+it('does not carry a time draft into a replacement project', () => {
+  usePlaybackStore.getState().setDuration(20)
+  render(<TransportBar />)
+  fireEvent.click(screen.getByRole('button', { name: /jump to time/i }))
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '12' } })
+  act(() => useTimelineStore.getState().reset())
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.getByRole('button', { name: /current time: 00:00\.00/i })).toBeTruthy()
 })
 
 it('refreshes edited output duration after a paused settings change at timeline zero', () => {
