@@ -196,7 +196,7 @@ describe('WaveformView managed providers', () => {
     expect(onAddTrack).toHaveBeenCalledOnce()
   })
 
-  it('leaves the next primary gesture usable when dismissing on a disabled control emits no click', () => {
+  it('leaves later secondary and primary gestures usable when dismissal emits no click', () => {
     vi.unstubAllGlobals()
     useTimelineStore.getState().initFromAudioSource(source)
     const onAddTrack = vi.fn()
@@ -214,6 +214,14 @@ describe('WaveformView managed providers', () => {
     expect(screen.queryByRole('menu')).toBeNull()
 
     const addTrack = screen.getByRole('button', { name: '+ Add Track' })
+    const secondaryMouse = { ...primaryMouse, button: 2 }
+    const release = vi.fn()
+    addTrack.addEventListener('pointerup', release, { once: true })
+    fireEvent.pointerDown(addTrack, secondaryMouse)
+    expect(fireEvent.pointerUp(addTrack, secondaryMouse)).toBe(true)
+    expect(release).toHaveBeenCalledOnce()
+    expect(onAddTrack).not.toHaveBeenCalled()
+
     fireEvent.pointerDown(addTrack, primaryMouse)
     fireEvent.pointerUp(addTrack, primaryMouse)
     dispatchPointerClick(addTrack)

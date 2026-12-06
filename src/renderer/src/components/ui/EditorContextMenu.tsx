@@ -29,7 +29,7 @@ function consumeDismissalClick(pointerId: number) {
   window.addEventListener(
     'pointerup',
     (event) => {
-      if (event.pointerId !== pointerId) return
+      if (event.pointerId !== pointerId || event.button !== 0) return
       event.preventDefault()
       event.stopPropagation()
     },
