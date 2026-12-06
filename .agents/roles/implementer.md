@@ -6,7 +6,7 @@ Use the worktree and task directory supplied at startup.
 
 ## Propose the contract
 
-If the task has a planner, wait for the requirements handoff before drafting the contract.
+If the task uses a product spec, wait for the requirements handoff before drafting the contract.
 Verify that `product-spec.md` and any approved UI reference files match the SHA-256 hashes in the numbered user approval entry, then draft the contract from that approval.
 For a simple fix with two roles, use the original request.
 

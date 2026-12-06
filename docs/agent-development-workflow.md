@@ -6,7 +6,8 @@ All roles follow [AGENTS.md](../AGENTS.md), the [coding standards](coding-standa
 
 ## Roles
 
-- The [planner](../.agents/roles/planner.md) confirms the product spec with the user and handles product questions.
+- The coordinator keeps one ticket moving through engineering review. For a standalone ticket, it also acts as [planner](../.agents/roles/planner.md) when requirements need discussion.
+- The [Batch Coordinator](../.agents/roles/batch-coordinator.md) owns requirements, approvals, and delivery status across tickets. Each batch ticket runs the existing coordinator role in a dedicated session.
 - The [implementer](../.agents/roles/implementer.md) owns the contract, technical plan, implementation, and fixes.
 - The [reviewer](../.agents/roles/reviewer.md) reviews the contract, checks code quality, and independently verifies acceptance.
 
@@ -14,7 +15,7 @@ All roles follow [AGENTS.md](../AGENTS.md), the [coding standards](coding-standa
 
 ### Set up the worktree and sessions
 
-The main conversation with the user owns coordination.
+For a standalone ticket, the main conversation with the user owns coordination.
 When the task needs a planner, that same session takes the planner role and stays the user's point of contact through sign-off, any later product questions, and final delivery.
 The coordinator creates a worktree using the workspace rules.
 The task directory is `<worktree>/.agent-workspace/<task-name>/`, the folder containing `contract.md`, `review-state.yaml`, and `history/` for that task.
@@ -23,9 +24,24 @@ Initialize `review-state.yaml` there with the request and first actor.
 The coordinator starts separate sessions visibly identified as **Implementer** and **Reviewer** and gives each agent its role instructions, the worktree and task paths, and the request.
 Each role follows this workflow and uses the existing task records.
 
+### Start a ticket from batch
+
+The Batch Coordinator sends the ticket ID, original request, worktree and task paths, numbered approval path, and any user-requested pause after contract review.
+The task starts at `contract` with the implementer as next actor.
+The Ticket Coordinator checks the approval and file hashes before starting the pair and confirms startup to the Batch Coordinator.
+If the package is missing or does not match, pause and report the problem instead.
+
+The Ticket Coordinator owns the engineering loop and starts the implementer and reviewer as its own child sessions in the ticket worktree.
+The implementer and reviewer exchange routine handoffs directly, and their session notifications go to the Ticket Coordinator.
+The Ticket Coordinator reports the final result and any decisions or blockers requiring help to the Batch Coordinator.
+
+For an escalation, record the pause in `review-state.yaml` and report the ticket ID, current approval and relevant record, decision or prerequisite needed, and what would let work resume.
+For a product change, pause at `requirements`. The Batch Coordinator gets the user's approval and sends the exact approved files and evidence to the Ticket Coordinator, who records the new approval and resumes the workflow.
+For a requested pause after contract review, send the exact accepted proposal to the Batch Coordinator and record the user's decision before releasing that gate.
+
 ### Two roles
 
-For a fix with a clear expected result, start the implementer and reviewer.
+For a standalone fix with a clear expected result, start the implementer and reviewer.
 The original request defines the requirement, so the implementer drafts the contract directly from it.
 
 If either role flags a product choice, the coordinator pauses the affected work and takes the choice to the user.
@@ -33,19 +49,19 @@ If the scope or expected behavior needs a spec, the main session takes the plann
 
 ### Three roles
 
-For a feature or a change with product decisions to make, the main session reads the planner role file and leads requirements discussion directly with the user.
+For a standalone feature or a change with product decisions to make, the main session reads the planner role file and leads requirements discussion directly with the user.
 The implementer and reviewer wait for the requirements handoff in their separate sessions.
 
 ### Confirm requirements with the user
 
-For tasks with a planner, start `product-spec.md` from the [product spec template](templates/product-spec.md).
-The planner discusses requirements with the user over as many rounds as needed and updates the spec as decisions are made.
-The planner and user can revise the spec and UI mocks together throughout those rounds.
-When ready for sign-off, the planner presents the current spec and any UI mocks or other visual references together.
+For tasks with a planner or Batch Coordinator, start `product-spec.md` from the [product spec template](templates/product-spec.md).
+The user-facing coordinator discusses requirements with the user and updates the spec and any UI mocks as decisions are made.
+When ready for sign-off, present the current spec and any UI mocks or other visual references together.
 The user explicitly approves them as one package and confirms implementation can proceed.
 Answering the last open question does not count as a go-ahead.
 
-For work that changes the UI design, keep the working visual reference in the task directory beside `product-spec.md` and link it from the spec.
+For work that changes the UI design, keep the visual reference beside `product-spec.md` and link it from the spec.
+Place the approved working files in the task directory for the engineering handoff.
 Use a mockup, prototype, or annotated screenshot, and identify the surfaces and states it covers.
 When mocking RedenCut’s UI, match the current app exactly wherever the design does not propose a change, including the theme, UI elements, typography, spacing, and styling. Reuse the app’s components, theme tokens, and styles where practical.
 Name an HTML mock `ui-mock.html` when no label is needed, or `ui-mock-<label>.html` to distinguish mocks, for example `ui-mock-timeline.html`.
@@ -53,17 +69,18 @@ Name an HTML mock `ui-mock.html` when no label is needed, or `ui-mock-<label>.ht
 The reference guides the visual implementation; `product-spec.md` governs the intended behavior.
 Get fresh approval if the intended design materially changes.
 
-After confirmation, the planner creates one numbered product approval directory in `history/`, such as `001-product-approval/`.
+After confirmation, the coordinator making the requirements handoff creates one numbered product approval directory in `history/`, such as `001-product-approval/`.
 Keep `approval.md` and byte-for-byte copies of the approved spec, visual references, and any local assets required to render them together in that directory.
 In `approval.md`, link to or quote the user's confirmation and record each file's task-relative working path, retained copy, and SHA-256 hash.
 The copies let the implementer and reviewer verify the agreed version and let later reviews recover the exact spec and design after the working files change.
 Keep prior approval directories intact when revising the working files.
-The planner updates `review-state.yaml` to the `contract` stage, sets the implementer as the next actor, clears `wait_condition`, and sends the implementer and reviewer the spec and approval entry.
+The same coordinator updates `review-state.yaml` to the `contract` stage, sets the implementer as the next actor, and clears `wait_condition`.
+Send the implementer and reviewer the spec and approval entry, or pass them through the Ticket Coordinator at batch startup.
 The task stays in `requirements` until this handoff, and the implementer verifies the current spec and UI reference files against the approval hashes before drafting the contract.
 
 ## Coordinate work through delivery
 
-The main session monitors progress and keeps handoffs moving from the approved requirements handoff, or from contract drafting for a two-role fix, through the [final review gate](#fix-findings-and-finish) and delivery.
+The ticket's coordinator monitors progress and keeps the loop moving from contract drafting through the [final review gate](#fix-findings-and-finish) and delivery.
 
 If an agent goes idle unexpectedly or becomes unavailable, use the [task records](#resume-after-an-interruption) to identify what is still pending and resume or replace the agent without waiting for the user to notice.
 Preserve the role and task context, avoid duplicate work, and honor recorded pauses for decisions or prerequisites.
@@ -82,7 +99,7 @@ When the task has a UI reference, link it from the contract and identify which v
 Link to existing scenario checkpoints where they cover the agreed behavior.
 Together, the technical approach and acceptance checks define what the implementer will build and how success will be verified.
 
-`product-spec.md` is the source of truth for scope and expected behavior on three-role tasks.
+When present, `product-spec.md` is the source of truth for scope and expected behavior.
 The contract links to the confirmed spec and its numbered approval entry, and records the spec's SHA-256 hash.
 
 For a two-role fix, the contract links to the original request or records the requirement if that request has no durable link.
@@ -113,14 +130,14 @@ Before coding, the implementer compares the SHA-256 hashes of `contract.md` and 
 If the proposal references a product spec, verify that it still matches the hash in both the proposal and the latest numbered approval, and that the approved UI reference files still match that approval's hashes.
 Once those checks pass, the implementer starts coding.
 
-If the user explicitly requests an approval pause, the coordinator presents the accepted proposal before coding and records the user's approval for that exact proposal in `review-state.yaml`.
+If the user explicitly requests an approval pause, the user-facing coordinator presents the accepted proposal before coding. The ticket's coordinator records the user's approval for that exact proposal in `review-state.yaml`.
 The implementer waits for that approval only on tasks with a requested pause.
 
 ### Handle changes to the proposal
 
 Every changed proposal needs a fresh reviewer decision.
-If the work reveals a change to the agreed scope or expected behavior, return that question to requirement definition using the two-role or three-role path above.
-On the three-role path, return the task to `requirements` and pause the affected work until the user explicitly confirms the revised requirements and the planner records a new approval entry.
+If the work reveals a change to the agreed scope or expected behavior, return that question to requirements. For a batch ticket, use the [escalation path](#start-a-ticket-from-batch).
+For a task with a product spec, return the task to `requirements` and pause the affected work until the user explicitly confirms the revised requirements and the coordinator records a new approval entry.
 Then update the contract's spec reference and hash and submit a fresh proposal for review.
 
 ## Implement and review
@@ -166,7 +183,7 @@ Record material mismatches as findings with the affected state, reference, and e
 
 Before final delivery of a user-visible change, the reviewer runs the baseline and changed-behavior checks through Docker MCP and links the report from the [agent-testing skill](../.agents/skills/agent-testing/SKILL.md).
 
-If the agreed scenarios reveal a gap in the repository's reusable scenario coverage, the reviewer relays the gap and a proposed update to the main session to share with the user.
+If the agreed scenarios reveal a gap in the repository's reusable scenario coverage, the reviewer relays the gap and a proposed update to the ticket's coordinator for delivery.
 The reviewer still runs the agreed task-specific checks where possible and records `BLOCKED` for any required check they cannot run.
 
 The reviewer may reuse a Docker container if it is reachable through MCP, is compatible with the checks, and its startup copy matches the candidate.
@@ -183,13 +200,13 @@ The reviewer checks fixes and affected behavior and records each finding's outco
 Finish when the reviewer approves code quality and records passing evidence for every required acceptance check on the same candidate.
 The coordinator verifies those results in the numbered review before final delivery.
 
-The planner reports the outcome and verification limits to the user on the three-role path.
-On the two-role path, the implementer reports them to the coordinator for delivery to the user.
+For a standalone ticket, the coordinator reports the outcome and verification limits to the user.
+For a batch ticket, the Ticket Coordinator reports the ticket ID, approval, exact candidate and handoff, final review, and evidence or verification limits to the Batch Coordinator for delivery.
 
 ### Reopen after delivery
 
 If the user requests a change to the agreed behavior or visual design after delivery, return the task to `requirements` and keep the prior approval, proposal, handoff, reviews, and evidence.
-The planner revises the working spec and any UI references with the user, obtains explicit approval of the new versions, and records a new numbered approval before the next contract and implementation cycle.
+Use the [requirements and approval process](#confirm-requirements-with-the-user) again before the next contract and implementation cycle. For a batch ticket, use the [escalation path](#start-a-ticket-from-batch).
 Continue the existing history sequence so each cycle can be traced to the requirements and design the user approved.
 
 ## Resolve a blocked check or disagreement
@@ -206,9 +223,7 @@ Either role flags the disagreement in the task record.
 A round consists of a written response to the finding and the reviewer's follow-up review.
 After two rounds on the same unresolved finding, the reviewer records the options, evidence, and decision needed and alerts the coordinator.
 
-The main session handles product questions.
-On the three-role path, it acts as planner: it applies the agreed spec or asks the user for a new decision.
-On the two-role path, it follows the product choice rule above.
+The coordinator applies the agreed requirements. If a new product decision is needed, ask the user on a standalone ticket or [escalate to the Batch Coordinator](#start-a-ticket-from-batch) on a batch ticket.
 
 For technical disagreements, the coordinator helps the implementer and reviewer resolve the finding using the agreed requirements and the evidence.
 If they cannot resolve it, record the technical blocker and what would let them resume.
@@ -223,7 +238,7 @@ Use one increasing sequence across all history file types.
 
 ```text
 .agent-workspace/<task-name>/
-├── product-spec.md                  # Three-role tasks
+├── product-spec.md                  # Tasks with a product spec
 ├── ui-mock.html                     # Example visual reference for UI design work
 ├── contract.md
 ├── handoff.yaml                     # Code version and verification setup
@@ -250,7 +265,7 @@ Save snapshots and evidence under the task directory or link to them from the nu
 On return, compare `review-state.yaml` with numbered history, which takes precedence if the state is stale or missing.
 Rebuild the state from the latest entry and its links to the exact proposal, handoff, and review it depends on.
 If no entries exist, the coordinator can restore the initial state from the original request.
-On tasks with a planner, verify the current spec and UI reference files against the latest numbered approval before resuming contract drafting or coding.
+On tasks with a product spec, verify the current spec and UI reference files against the latest numbered approval before resuming contract drafting or coding.
 If the approval is missing or any of those files no longer match, return the task to `requirements`.
 If an approved file was lost or changed unintentionally, recover the exact approved version from the retained copy.
 If the differences are intended, get explicit user approval of the revised version before proceeding.
@@ -318,7 +333,7 @@ Add `wait_condition` only while work is paused.
 
 #### Requirements stage
 
-While the planner is waiting for the user's explicit confirmation of the current spec, set `stage: requirements`, `next_actor: user`, and a `wait_condition` describing the confirmation needed.
+While waiting for the user's explicit confirmation of the current spec, set `stage: requirements`, `next_actor: user`, and a `wait_condition` describing the confirmation needed.
 Use the `approval.md` entry in the numbered product approval directory to verify the handoff when resuming the task.
 
 #### Contract stage
