@@ -959,6 +959,21 @@ input.transport-counter-control {
   border-radius: 3px;
   padding: 7px 10px;
 }
+.editor-context-menu button[data-has-icon] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.editor-context-menu button[data-has-icon] > svg {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+.editor-context-menu button[data-has-icon] > .editor-context-menu-checkmark {
+  flex: 0 0 12px;
+}
+.editor-context-menu-label {
+  flex: 1;
+}
 .editor-context-menu button:not(:disabled):is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--color-accent) 22%, var(--color-bg-secondary));
   outline: none;

@@ -342,6 +342,9 @@ it('exposes passive group and lock indicators and leaves their actions in the cl
   expect(timeline().selectedClipIds).toEqual(['b'])
   expect(timeline().tracks[1].clips[0].locked).toBe(true)
   fireEvent.contextMenu(clip('b'))
+  for (const action of screen.getAllByRole('menuitem')) {
+    expect(action.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+  }
   fireEvent.click(screen.getByRole('menuitem', { name: 'Unlock clip' }))
   expect(screen.queryByRole('img', { name: 'Locked clip' })).toBeNull()
   fireEvent.contextMenu(clip('a'))
