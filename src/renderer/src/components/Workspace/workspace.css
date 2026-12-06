@@ -320,6 +320,17 @@
 .workspace-panel-transport .workspace-panel-content {
   background: transparent;
 }
+.workspace-panel-transport:has(.transport-counter-message) {
+  z-index: 1;
+}
+.workspace-panel-transport:has(.transport-counter-message),
+.workspace-panel-transport .workspace-panel-content:has(.transport-counter-message) {
+  overflow: visible;
+}
+.workspace-regions[data-transport-position='top'] .transport-counter-message {
+  inset-block-start: calc(100% + 5px);
+  inset-block-end: auto;
+}
 .workspace-settings button {
   font-size: 10px;
 }

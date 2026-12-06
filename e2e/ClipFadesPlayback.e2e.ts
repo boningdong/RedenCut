@@ -28,7 +28,7 @@ test('clip fades change recorded playback and exported samples only after Apply'
   const analysisPath = () => join(ui.directory, 'clip-fade-audio-analysis.json')
   const saveAnalysis = () => writeFileSync(analysisPath(), JSON.stringify(evidence, null, 2))
   const click = (target: string) => ui.call('browser_click', { target })
-  const clock = () => ui.page.locator('.transport-time > span').innerText()
+  const clock = () => ui.page.getByRole('button', { name: /jump to time/i }).innerText()
   const openFade = async (direction: 'in' | 'out') => {
     await click('button[aria-label="Clip effects"]')
     await click(`role=menuitem[name="Fade ${direction}"]`)

@@ -331,6 +331,11 @@ export const englishResources = {
   },
   transport: {
     preparingAudio: 'Preparing audio…',
+    jumpToTime: 'Jump to time',
+    jumpCounter: 'Current time: {{time}}. Jump to time',
+    jumpHint: 'Return to jump · Esc to cancel',
+    jumpInvalid: 'Enter a time like 8:10 or +15s.',
+    jumpOutOfRange: 'Time is outside playback range.',
     undo: 'Undo',
     undoHint: 'Undo (⌘Z)',
     redo: 'Redo',
