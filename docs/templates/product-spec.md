@@ -1,6 +1,6 @@
 # Product spec template
 
-Use this template for the planner's `product-spec.md` in the [agent development workflow](../agent-development-workflow.md#confirm-requirements-with-the-user). Write it so a reader can understand the request without reading the conversation or opening the references.
+Use this template for `product-spec.md` in the [agent development workflow](../agent-development-workflow.md#confirm-requirements-with-the-user). Write it so a reader can understand the request without reading the conversation or opening the references.
 
 ```markdown
 # [Product change or problem]
