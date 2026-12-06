@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Icon, type IconName } from './Icon'
 
 interface ContextMenuRow {
   id: string
   label: string
+  icon?: IconName
   disabled?: boolean
   separator?: boolean
 }
@@ -146,13 +148,19 @@ export function EditorContextMenu({
       disabled={item.disabled}
       aria-description={item.description}
       className={item.checked !== undefined ? 'editor-context-menu-checked' : undefined}
+      data-has-icon={item.icon ? true : undefined}
       onClick={() => {
         dismiss()
         item.action()
       }}
     >
-      {item.checked !== undefined && <span aria-hidden="true">{item.checked ? '✓' : ''}</span>}
-      {item.label}
+      {item.icon && <Icon name={item.icon} />}
+      {item.checked !== undefined && (
+        <span className="editor-context-menu-checkmark" aria-hidden="true">
+          {item.checked ? '✓' : ''}
+        </span>
+      )}
+      {item.icon ? <span className="editor-context-menu-label">{item.label}</span> : item.label}
       {item.detail && <small aria-hidden="true">{item.detail}</small>}
     </button>
   )
@@ -224,6 +232,7 @@ export function EditorContextMenu({
                 aria-haspopup="menu"
                 aria-expanded={submenu?.item === item}
                 className="editor-context-menu-branch"
+                data-has-icon={item.icon ? true : undefined}
                 disabled={item.disabled}
                 onPointerEnter={(e) => setSubmenu({ item, button: e.currentTarget, focus: false })}
                 onClick={(e) => setSubmenu({ item, button: e.currentTarget, focus: true })}
@@ -233,7 +242,12 @@ export function EditorContextMenu({
                   setSubmenu({ item, button: e.currentTarget, focus: true })
                 }}
               >
-                {item.label}
+                {item.icon && <Icon name={item.icon} />}
+                {item.icon ? (
+                  <span className="editor-context-menu-label">{item.label}</span>
+                ) : (
+                  item.label
+                )}
                 <span aria-hidden="true">›</span>
               </button>
             ) : (

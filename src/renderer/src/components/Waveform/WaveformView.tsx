@@ -886,6 +886,7 @@ export function WaveformView({
                                 label: t(
                                   applied ? 'waveform.editReplacement' : 'waveform.replaceAudio',
                                 ),
+                                icon: 'replace',
                                 action: () => setReplacementOpen(true),
                               },
                             ]

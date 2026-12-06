@@ -44,6 +44,7 @@ export function useTimelineContextMenu(
       items.push({
         id: 'add-timeline-bookmark',
         label: t('bookmarks.addTimeline'),
+        icon: 'bookmark',
         action: () => {
           if (valid()) addBookmarkAtPlayhead('timeline')
         },
@@ -52,6 +53,7 @@ export function useTimelineContextMenu(
         items.push({
           id: 'add-clip-bookmarks',
           label: t('bookmarks.addClips'),
+          icon: 'bookmarkPlus',
           disabled: !clipsAtBookmarkTime(state.tracks, state.selectedClipIds, bookmarkPlayhead())
             .length,
           action: () => {
@@ -100,6 +102,7 @@ export function useTimelineContextMenu(
       items.push({
         id: 'redact',
         label: t('waveform.redactRange'),
+        icon: 'redact',
         action: () => {
           if (!valid()) return
           focusTimeline()
@@ -114,6 +117,7 @@ export function useTimelineContextMenu(
       items.push({
         id: 'split',
         label: t('waveform.splitAtPlayhead'),
+        icon: 'split',
         disabled:
           !player ||
           clips.length !== 1 ||
@@ -154,20 +158,22 @@ export function useTimelineContextMenu(
         label: t(
           `waveform.${muted ? (clips.length > 1 ? 'unmuteClips' : 'unmuteClip') : clips.length > 1 ? 'muteClips' : 'muteClip'}`,
         ),
+        icon: muted ? 'unmute' : 'mute',
         action: () => {
           if (!valid()) return
           selectContextClips()
           useTimelineStore.getState().setClipsMuted(ids, !muted)
         },
       })
-      for (const [key, action] of [
-        ['copyClips', copyClips],
-        ['cutClips', cutClips],
-        ['duplicateClips', duplicateClips],
+      for (const [key, action, icon] of [
+        ['copyClips', copyClips, 'copy'],
+        ['cutClips', cutClips, 'split'],
+        ['duplicateClips', duplicateClips, 'duplicate'],
       ] as const) {
         items.push({
           id: key,
           label: t(`waveform.${key}`),
+          icon,
           separator: key === 'copyClips',
           action: () => {
             if (!valid()) return
@@ -180,6 +186,7 @@ export function useTimelineContextMenu(
     items.push({
       id: 'paste',
       label: t('waveform.pasteAtPlayhead'),
+      icon: 'paste',
       disabled: !useTimelineClipboardStore.getState().contents,
       action: () => {
         if (!valid()) return
@@ -192,6 +199,7 @@ export function useTimelineContextMenu(
       items.push({
         id: 'delete',
         label: t('waveform.deleteClips'),
+        icon: 'trash',
         separator: true,
         action: () => {
           if (!valid()) return

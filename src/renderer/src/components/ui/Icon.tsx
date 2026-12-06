@@ -15,6 +15,7 @@ const paths = {
   preview:
     'M3 8a3 3 0 0 1 3-3h3m6 0h3a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-3m-6 0H6a3 3 0 0 1-3-3V8M10 8l6 4-6 4V8Z',
   bookmark: 'M7 4h10a1 1 0 0 1 1 1v10l-6 5-6-5V5a1 1 0 0 1 1-1Z',
+  bookmarkPlus: 'M7 4h10a1 1 0 0 1 1 1v10l-6 5-6-5V5a1 1 0 0 1 1-1ZM9 11h6m-3-3v6',
   globe: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18',
   palette: 'M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h3a5 5 0 0 0 0-10z',
   text: 'M4 5h16M4 10h12M4 15h16M4 20h9',
@@ -28,6 +29,15 @@ const paths = {
   insert: 'M3 5h5v14H3zM16 5h5v14h-5zM12 2v20m-3-10h6',
   split: 'M4 4l16 16M4 20 20 4M8 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0M8 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   mute: 'M11 4 5 9H2v6h3l6 5V4m5 5 6 6m0-6-6 6',
+  unmute: 'M11 4 5 9H2v6h3l6 5V4m4 4a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
+  effects: 'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4',
+  fadeIn: 'M4 19h16M5 17q10 0 14-12',
+  fadeOut: 'M4 19h16M5 5q4 12 14 12',
+  copy: 'M9 8h10v12H9zM15 5H5v11',
+  duplicate: 'M9 8h10v12H9zM15 5H5v11m9-5v6m-3-3h6',
+  paste: 'M9 5H5v16h14V5h-4M9 3h6v5H9z',
+  redact: 'M4 6v12M20 6v12M7 10h10v4H7z',
+  replace: 'M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4',
   trash: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
   wave: 'M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4',
   grip: 'M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01',
@@ -40,12 +50,14 @@ const paths = {
   upload: 'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',
 } as const
 
+export type IconName = keyof typeof paths
+
 export function Icon({
   name,
   size = 16,
   style,
 }: {
-  name: keyof typeof paths
+  name: IconName
   size?: number
   style?: CSSProperties
 }) {

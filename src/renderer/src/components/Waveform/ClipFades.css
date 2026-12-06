@@ -62,7 +62,7 @@
   align-items: center;
 }
 
-.editor-context-menu-checked > span {
+.editor-context-menu-checkmark {
   color: var(--color-accent);
 }
 

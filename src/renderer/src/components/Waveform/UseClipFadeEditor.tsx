@@ -5,6 +5,7 @@ import type { Clip, Track } from '@shared/ProjectTypes'
 import { useTranslation } from '../../i18n/useTranslation'
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { EditorContextMenu } from '../ui/EditorContextMenu'
+import type { IconName } from '../ui/Icon'
 import { ClipFadePopover } from './ClipFadePopover'
 
 interface Entry {
@@ -62,14 +63,20 @@ export function useClipFadeEditor(
     setEdit({ ...entry, direction, draft: entry.clip.fades?.[direction] ?? DEFAULT_CLIP_FADE })
   }
   const formatDuration = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
-  const menuItems = (entry: Entry, configuredOnly = false) =>
+  const menuItems = (entry: Entry, { configuredOnly = false, showIcons = false } = {}) =>
     CLIP_FADE_DIRECTIONS.filter(
       (direction) => !configuredOnly || entry.clip.fades?.[direction],
     ).map((direction) => {
       const fade = entry.clip.fades?.[direction]
+      const icon: IconName | undefined = showIcons
+        ? direction === 'in'
+          ? 'fadeIn'
+          : 'fadeOut'
+        : undefined
       return {
         id: `fade-${direction}`,
         label: t(direction === 'in' ? 'clipFades.fadeIn' : 'clipFades.fadeOut'),
+        icon,
         checked: Boolean(fade?.enabled),
         description: t(fade?.enabled ? 'clipFades.enabled' : 'clipFades.off'),
         detail: fade?.enabled
@@ -104,7 +111,8 @@ export function useClipFadeEditor(
     menuFor: (clip: Clip, trackId: string, x: number, opener: HTMLElement) => ({
       id: 'clip-effects',
       label: t('clipFades.effects'),
-      submenu: menuItems({ clip, trackId, x, opener, generation }),
+      icon: 'effects' as const,
+      submenu: menuItems({ clip, trackId, x, opener, generation }, { showIcons: true }),
     }),
     toolbarMenuOpen: Boolean(menuTrack && !menu?.configuredOnly),
     badgeMenuOpen: menuTrack && menu?.configuredOnly ? menu.clip.id : undefined,
@@ -119,7 +127,7 @@ export function useClipFadeEditor(
             x={menu.x}
             y={menu.y}
             label={t('clipFades.effects')}
-            items={menuItems(menu, menu.configuredOnly)}
+            items={menuItems(menu, { configuredOnly: menu.configuredOnly })}
             onClose={closeMenu}
           />
         )}
