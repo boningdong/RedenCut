@@ -44,7 +44,7 @@ import { useTranslation } from '../../i18n/useTranslation'
 
 import { splitAtPlayhead, muteSelection, deleteSelection } from '../../actions/timelineActions'
 import { Icon } from '../ui/Icon'
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AudioSourceId, Clip } from '@shared/ProjectTypes'
 import { getAudioPlayerInstance } from '@shared/PlayerTypes'
 import { useEditorStore } from '../../stores/editor.store'
@@ -245,6 +245,26 @@ export function WaveformView({
   )
   const transcriptEditHint = t('waveform.transcriptHint')
   const audioPanel = useRef<HTMLDivElement>(null)
+  const mixToolbarAction = useRef<HTMLButtonElement>(null)
+  const hasMixToolbar = tracks.some((track) => track.mixLink)
+  useLayoutEffect(() => {
+    const panel = audioPanel.current
+    const action = mixToolbarAction.current
+    if (!hasMixToolbar || !panel || !action) return
+
+    const updateInset = () =>
+      panel.style.setProperty(
+        '--timeline-mix-action-inset',
+        `${panel.getBoundingClientRect().right - action.getBoundingClientRect().left}px`,
+      )
+    updateInset()
+    const observer = new ResizeObserver(updateInset)
+    observer.observe(action)
+    return () => {
+      observer.disconnect()
+      panel.style.removeProperty('--timeline-mix-action-inset')
+    }
+  }, [hasMixToolbar])
   const focusTimeline = useCallback(() => {
     window.getSelection()?.removeAllRanges()
     useTranscriptStore.getState().setSelectedTranscriptUnitIds(new Set())
@@ -737,7 +757,7 @@ export function WaveformView({
           +
         </button>
       </div>
-      {tracks.some((track) => track.mixLink) && (
+      {hasMixToolbar && (
         <div className="mix-range-toolbar">
           <span>
             {replacementTrack && selection
@@ -745,6 +765,7 @@ export function WaveformView({
               : t('waveform.mixRangeHint')}
           </span>
           <button
+            ref={mixToolbarAction}
             disabled={!replacementTrack}
             onClick={() => {
               replacementAnchor.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })

@@ -70,7 +70,7 @@
 /* Keep a 14px icon in each button when the fixed Mix row leaves less vertical room. */
 @container audio-editing-body (height < 34px) {
   .mix-range-toolbar + .audio-editing-body .timeline-playback-controls {
-    right: calc(anchor(--mix-replace-audio left) + 8px);
+    right: calc(var(--timeline-mix-action-inset, 16px) + 8px);
   }
   .mix-range-toolbar
     + .audio-editing-body

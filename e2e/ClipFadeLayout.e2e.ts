@@ -346,6 +346,9 @@ test('the fixed Mix action and floating playback controls have distinct hits at 
     const jump = audio.getByRole('button', { name: 'Jump to playhead', exact: true })
     const followBounds = await boundsOf(follow)
     const jumpBounds = await boundsOf(jump)
+    const actionClearance = replaceBounds.x - (followBounds.x + followBounds.width)
+    expect(actionClearance).toBeGreaterThanOrEqual(4)
+    expect(actionClearance).toBeLessThanOrEqual(12)
     const edge = {
       x: replaceBounds.x + replaceBounds.width - 12,
       y: replaceBounds.y + replaceBounds.height / 2,
@@ -360,7 +363,7 @@ test('the fixed Mix action and floating playback controls have distinct hits at 
     await ui.screenshot('minimum-mix-controls')
 
     await clickPoint(edge.x, edge.y)
-    const dialog = ui.page.getByRole('dialog', { name: 'Replace audio', exact: true })
+    const dialog = ui.page.getByRole('dialog', { name: 'Replace audio…', exact: true })
     await expect.poll(() => dialog.isVisible()).toBe(true)
     expect(await follow.getAttribute('aria-pressed')).toBe('false')
     await ui.screenshot('replace-audio-from-right-edge')
