@@ -39,6 +39,15 @@ const source: RendererAudioSource = {
   },
 }
 
+const primaryMouse = { button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true }
+
+function dispatchPointerClick(target: Element) {
+  return fireEvent(
+    target,
+    new PointerEvent('click', { ...primaryMouse, detail: 1, bubbles: true, cancelable: true }),
+  )
+}
+
 describe('WaveformView managed providers', () => {
   afterEach(() => {
     cleanup()
@@ -152,6 +161,91 @@ describe('WaveformView managed providers', () => {
     fireEvent.wheel(viewport, { deltaX: 20, deltaY: 1 })
     expect(follow.getAttribute('aria-pressed')).toBe('false')
     expect(controls.getByRole('status').textContent).toBe('Follow playback off')
+  })
+
+  it('consumes the outside press, release, and click while leaving the following click usable', () => {
+    vi.unstubAllGlobals()
+    useTimelineStore.getState().initFromAudioSource(source)
+    const onAddTrack = vi.fn()
+    const { container } = render(
+      <WaveformView duration={10} providersBySource={new Map()} onAddTrack={onAddTrack} />,
+    )
+    const clip = container.querySelector('[data-clip-id]')!
+    const audioPanel = container.querySelector('.audio-panel-view')
+    const addTrack = screen.getByRole('button', { name: '+ Add Track' })
+    const editorPointerHandler = vi.fn()
+    addTrack.addEventListener('pointerdown', editorPointerHandler)
+    addTrack.addEventListener('pointerup', editorPointerHandler)
+
+    fireEvent.contextMenu(clip)
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Clip effects' }), { key: 'ArrowRight' })
+    expect(screen.getAllByRole('menu')).toHaveLength(2)
+
+    expect(fireEvent.pointerDown(addTrack, primaryMouse)).toBe(false)
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(audioPanel)
+    fireEvent.pointerUp(addTrack, primaryMouse)
+    expect(dispatchPointerClick(addTrack)).toBe(false)
+    expect(editorPointerHandler).not.toHaveBeenCalled()
+    expect(onAddTrack).not.toHaveBeenCalled()
+
+    fireEvent.pointerDown(addTrack, primaryMouse)
+    fireEvent.pointerUp(addTrack, primaryMouse)
+    dispatchPointerClick(addTrack)
+    expect(editorPointerHandler).toHaveBeenCalledTimes(2)
+    expect(onAddTrack).toHaveBeenCalledOnce()
+  })
+
+  it('leaves the next primary gesture usable when dismissing on a disabled control emits no click', () => {
+    vi.unstubAllGlobals()
+    useTimelineStore.getState().initFromAudioSource(source)
+    const onAddTrack = vi.fn()
+    const { container } = render(
+      <WaveformView duration={10} providersBySource={new Map()} onAddTrack={onAddTrack} />,
+    )
+    const clip = container.querySelector('[data-clip-id]')!
+    const split = screen.getByRole<HTMLButtonElement>('button', { name: 'Split at playhead' })
+    expect(split.disabled).toBe(true)
+
+    fireEvent.contextMenu(clip)
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.pointerDown(split, primaryMouse)
+    fireEvent.pointerUp(split, primaryMouse)
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    const addTrack = screen.getByRole('button', { name: '+ Add Track' })
+    fireEvent.pointerDown(addTrack, primaryMouse)
+    fireEvent.pointerUp(addTrack, primaryMouse)
+    dispatchPointerClick(addTrack)
+    expect(onAddTrack).toHaveBeenCalledOnce()
+  })
+
+  it('lets a primary click activate a command within the timeline submenu', () => {
+    vi.unstubAllGlobals()
+    vi.stubGlobal('CSS', { escape: (id: string) => id })
+    useTimelineStore.getState().initFromAudioSource(source)
+    const { container } = render(
+      <WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />,
+    )
+    const bounds = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(200, 200, 200, 100))
+    try {
+      fireEvent.contextMenu(container.querySelector('[data-clip-id]')!)
+      fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Clip effects' }), {
+        key: 'ArrowRight',
+      })
+      const submenu = screen.getByRole('menu', { name: 'Clip effects' })
+      const fadeIn = within(submenu).getByRole('menuitem', { name: 'Fade in' })
+
+      expect(fireEvent.pointerDown(fadeIn, primaryMouse)).toBe(true)
+      fireEvent.pointerUp(fadeIn, primaryMouse)
+      dispatchPointerClick(fadeIn)
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(screen.getByRole('dialog', { name: 'Fade in' })).toBeTruthy()
+    } finally {
+      bounds.mockRestore()
+    }
   })
 
   it('shows linked recordings read-only and collapses their lanes', () => {

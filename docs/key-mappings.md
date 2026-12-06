@@ -198,6 +198,8 @@ A timeline range also exposes Redact selected range on an intersecting clip in i
 Opening and dismissing a clip context menu preserves the prior edit selection. Choosing a clip command targets the clicked clip, retaining multi-selection when that clip was already selected.
 Right-clicking a blank lane offers Paste at playhead without discarding the existing selection; choosing Paste targets that lane.
 Opening a context menu never seeks the playhead.
+A primary click outside the clip, blank-lane or ruler context menu dismisses it and any submenu, returning focus to where it was before the menu opened without seeking, changing the edit selection or activating the control underneath.
+The next click interacts with the editor normally, including the usual focus behavior.
 Split requires one selected clip and a playhead strictly inside its bounds.
 
 Context menus omit shortcut labels.

@@ -206,7 +206,13 @@ export function useTimelineContextMenu(
     open,
     menu:
       menu && menu.tracks === tracks && menu.generation === generation ? (
-        <EditorContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={close} />
+        <EditorContextMenu
+          x={menu.x}
+          y={menu.y}
+          items={menu.items}
+          consumeOutsidePrimaryClick
+          onClose={close}
+        />
       ) : null,
   }
 }

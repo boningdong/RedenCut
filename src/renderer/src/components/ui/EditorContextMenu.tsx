@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 interface ContextMenuRow {
@@ -18,17 +18,63 @@ interface ContextMenuCommand extends ContextMenuRow {
 export type ContextMenuItem =
   ContextMenuCommand | (ContextMenuRow & { submenu: ContextMenuCommand[] })
 
+function isPrimaryPress(event: PointerEvent) {
+  return event.isPrimary && event.button === 0
+}
+
+function consumeDismissalClick(pointerId: number) {
+  // The menu unmounts on press, but the same gesture can still release and click underneath it.
+  const guard = new AbortController()
+  const options = { capture: true, signal: guard.signal }
+  window.addEventListener(
+    'pointerup',
+    (event) => {
+      if (event.pointerId !== pointerId) return
+      event.preventDefault()
+      event.stopPropagation()
+    },
+    options,
+  )
+  window.addEventListener(
+    'click',
+    (event) => {
+      if (event.detail === 0 || event.pointerId !== pointerId) return
+      event.preventDefault()
+      event.stopPropagation()
+      guard.abort()
+    },
+    options,
+  )
+  window.addEventListener(
+    'pointercancel',
+    (event) => {
+      if (event.pointerId === pointerId) guard.abort()
+    },
+    options,
+  )
+  window.addEventListener(
+    'pointerdown',
+    (event) => {
+      // For example, a disabled control may receive the press but produce no click.
+      if (isPrimaryPress(event)) guard.abort()
+    },
+    options,
+  )
+}
+
 export function EditorContextMenu({
   x,
   y,
   items,
   label,
+  consumeOutsidePrimaryClick = false,
   onClose,
 }: {
   x: number
   y: number
   items: ContextMenuItem[]
   label?: string
+  consumeOutsidePrimaryClick?: boolean
   onClose(): void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -41,6 +87,10 @@ export function EditorContextMenu({
     button: HTMLButtonElement
     focus: boolean
   } | null>(null)
+  const dismiss = useCallback(() => {
+    onClose()
+    if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true })
+  }, [onClose])
   useLayoutEffect(() => {
     const rect = rootMenu.current!.getBoundingClientRect()
     setPoint({
@@ -63,25 +113,32 @@ export function EditorContextMenu({
     if (submenu.focus) child.querySelector('button')?.focus({ preventScroll: true })
   }, [submenu])
   useEffect(() => {
+    const dismissOutsidePrimaryPress = (event: PointerEvent) => {
+      const menu = ref.current
+      if (!menu || !isPrimaryPress(event) || event.composedPath().includes(menu)) return
+      event.preventDefault()
+      event.stopPropagation()
+      consumeDismissalClick(event.pointerId)
+      dismiss()
+    }
     const outside = (event: PointerEvent) => {
       if (!ref.current?.contains(event.target as Node)) onClose()
     }
     const scroll = (event: Event) => {
       if (!ref.current?.contains(event.target as Node)) onClose()
     }
+    if (consumeOutsidePrimaryClick)
+      window.addEventListener('pointerdown', dismissOutsidePrimaryPress, true)
     window.addEventListener('pointerdown', outside)
     window.addEventListener('resize', onClose)
     window.addEventListener('scroll', scroll, true)
     return () => {
+      window.removeEventListener('pointerdown', dismissOutsidePrimaryPress, true)
       window.removeEventListener('pointerdown', outside)
       window.removeEventListener('resize', onClose)
       window.removeEventListener('scroll', scroll, true)
     }
-  }, [onClose])
-  const dismiss = () => {
-    onClose()
-    if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true })
-  }
+  }, [consumeOutsidePrimaryClick, dismiss, onClose])
   const command = (item: ContextMenuCommand) => (
     <button
       type="button"
