@@ -2,6 +2,11 @@ import type { Clip, Track } from '@shared/ProjectTypes'
 import { resolveSourceSpans } from '@shared/SourceRouting'
 import { timelineValuesEqual } from './TimelineSnapshot'
 
+/** Transcript content and stale edit targets exclude clip protection metadata. */
+export function withoutClipProtection({ group: _group, locked: _locked, ...content }: Clip) {
+  return content
+}
+
 export function groupMembers(tracks: Track[], groupId: string): Clip[] {
   return tracks.flatMap((track) => track.clips.filter((clip) => clip.group?.id === groupId))
 }

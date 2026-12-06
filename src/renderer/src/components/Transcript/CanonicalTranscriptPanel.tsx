@@ -1,5 +1,5 @@
 import { useTranscriptContextMenu } from './UseTranscriptContextMenu'
-import { useTrackContent } from '../../hooks/UseTrackContent'
+import { useTranscriptTrackContent } from '../../hooks/UseTrackContent'
 import { TranscriptPlaybackControls } from './TranscriptPlaybackControls'
 import { useTranscriptPlaybackFollow } from './UseTranscriptPlaybackFollow'
 import { SpeechTaskPopover } from './SpeechTaskPopover'
@@ -50,7 +50,7 @@ export function CanonicalTranscriptPanel({
   analyses,
 }: TranscriptPanelProps & { analyses: RendererSpeechAnalysis[] }) {
   const { t } = useTranslation()
-  const tracks = useTrackContent()
+  const tracks = useTranscriptTrackContent()
   const setSelection = useEditorStore((s) => s.setSelection)
   const colors = useSpeakerColors()
   const displayMode = useTranscriptStore((s) => s.displayMode)
@@ -320,6 +320,7 @@ export function CanonicalTranscriptPanel({
       </div>
       <div className="transcript-viewport">
         <TranscriptBookmarkDocument
+          tracks={tracks}
           speech={bookmarkSpeech}
           elements={elements}
           documentRef={container}

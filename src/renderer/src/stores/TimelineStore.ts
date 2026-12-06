@@ -59,6 +59,7 @@ import { planClipPlacement } from '../domain/TimelinePlacement'
 import { protectTimelineSnapshot, timelineValuesEqual } from '../domain/TimelineSnapshot'
 import {
   changesLockedClip,
+  withoutClipProtection,
   changesLockedRouting,
   dissolveGroupsAfterRemoval,
   groupMembers,
@@ -825,7 +826,10 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     if (
       expected.some((clip) => {
         const current = liveById.get(clip.id)
-        return !current || !timelineValuesEqual(current, { ...clip, locked: current.locked })
+        return (
+          !current ||
+          !timelineValuesEqual(withoutClipProtection(current), withoutClipProtection(clip))
+        )
       })
     )
       return false

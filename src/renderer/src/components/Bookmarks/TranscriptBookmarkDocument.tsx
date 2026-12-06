@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { useBookmarks } from '../../hooks/UseBookmarks'
+import { usePositionedBookmarks } from '../../hooks/UseBookmarks'
+import type { TrackContent } from '@shared/ProjectTypes'
 import type { PositionedBookmark } from '../../domain/TimelineBookmarks'
 import { timelineValuesEqual } from '../../domain/TimelineSnapshot'
 import { useTimelineStore } from '../../stores/TimelineStore'
@@ -239,6 +240,7 @@ function TranscriptBookmarkLayer({
 
 export function TranscriptBookmarkDocument({
   children,
+  tracks,
   speech,
   elements,
   documentRef,
@@ -246,13 +248,14 @@ export function TranscriptBookmarkDocument({
   showNotes = true,
 }: {
   children: (inlineBookmarks: InlineBookmarks) => ReactNode
+  tracks: TrackContent[]
   speech: BookmarkSpeechPosition[] | (() => BookmarkSpeechPosition[])
   elements: RefObject<Map<string, HTMLSpanElement>>
   documentRef: RefObject<HTMLDivElement | null>
   scrollRef?: RefObject<HTMLDivElement | null>
   showNotes?: boolean
 }) {
-  const positioned = useBookmarks()
+  const positioned = usePositionedBookmarks(tracks)
   const bookmarks = showNotes ? positioned : noBookmarks
   const generation = useTimelineStore((state) => state.projectGeneration)
   const speechPositions = useMemo(

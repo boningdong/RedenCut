@@ -1,4 +1,4 @@
-import { useTrackContent } from '../../hooks/UseTrackContent'
+import { useTranscriptTrackContent } from '../../hooks/UseTrackContent'
 import type { SpeechBatchScope } from '@shared/speechBatch.types'
 import type { SpeechTaskSelection } from '@shared/SpeechTaskPlanner'
 import { SpeechTaskPopover } from './SpeechTaskPopover'
@@ -37,7 +37,7 @@ import { useEditorStore, type EditorSelection } from '../../stores/editor.store'
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { seekFromTranscript } from '../../actions/PlaybackActions'
 import type { Word } from '@shared/ProjectTypes'
-import { getWordClipState, type WordClipState } from '../../utils/wordClipState'
+import { getWordClipStates } from '../../utils/wordClipState'
 import { getWordOutputTime } from '../../utils/wordOutputTime'
 import { trackPresentationColor } from '../../themes/trackColors'
 import { CanonicalTranscriptPanel } from './CanonicalTranscriptPanel'
@@ -95,7 +95,7 @@ function LegacyTranscriptPanel({
   const visibleTrackIds = useTranscriptStore((s) => s.visibleTrackIds)
   const toggleTrackVisibility = useTranscriptStore((s) => s.toggleTrackVisibility)
 
-  const tracks = useTrackContent()
+  const tracks = useTranscriptTrackContent()
 
   const setSelection = useEditorStore((s) => s.setSelection)
   const markEdited = useEditorStore((s) => s.markEdited)
@@ -218,11 +218,7 @@ function LegacyTranscriptPanel({
 
   // ── Clip state map — computed once per words+tracks change ───────────────
   // Declared here (before handleDeleteFromSelection) to avoid temporal dead zone.
-  const clipStateMap = useMemo(() => {
-    const m = new Map<string, WordClipState>()
-    for (const w of words) m.set(w.id, getWordClipState(w, tracks))
-    return m
-  }, [words, tracks])
+  const clipStateMap = useMemo(() => getWordClipStates(words, tracks), [words, tracks])
 
   // ── Delete/Backspace: mute the words that intersect the native selection ──
   const handleDeleteFromSelection = useCallback(() => {
@@ -466,6 +462,7 @@ function LegacyTranscriptPanel({
       </div>
       {/* ── Body ────────────────────────────────────────────────────────── */}
       <TranscriptBookmarkDocument
+        tracks={tracks}
         speech={bookmarkSpeech}
         elements={wordEls}
         documentRef={containerRef}
