@@ -491,6 +491,7 @@
   white-space: nowrap;
 }
 .mix-range-toolbar button {
+  anchor-name: --mix-replace-audio;
   margin-left: auto;
   flex-shrink: 0;
   font: inherit;

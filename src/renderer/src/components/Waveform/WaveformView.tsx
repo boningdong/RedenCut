@@ -737,25 +737,25 @@ export function WaveformView({
           +
         </button>
       </div>
+      {tracks.some((track) => track.mixLink) && (
+        <div className="mix-range-toolbar">
+          <span>
+            {replacementTrack && selection
+              ? `${replacementTrack.name} · ${t('waveform.mixRangeReadout', { start: selection.start.toFixed(2), end: selection.end.toFixed(2), duration: (selection.end - selection.start).toFixed(2) })}`
+              : t('waveform.mixRangeHint')}
+          </span>
+          <button
+            disabled={!replacementTrack}
+            onClick={() => {
+              replacementAnchor.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+              setReplacementOpen(true)
+            }}
+          >
+            {replacementLabel}
+          </button>
+        </div>
+      )}
       <div className="audio-editing-body">
-        {tracks.some((track) => track.mixLink) && (
-          <div className="mix-range-toolbar">
-            <span>
-              {replacementTrack && selection
-                ? `${replacementTrack.name} · ${t('waveform.mixRangeReadout', { start: selection.start.toFixed(2), end: selection.end.toFixed(2), duration: (selection.end - selection.start).toFixed(2) })}`
-                : t('waveform.mixRangeHint')}
-            </span>
-            <button
-              disabled={!replacementTrack}
-              onClick={() => {
-                replacementAnchor.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-                setReplacementOpen(true)
-              }}
-            >
-              {replacementLabel}
-            </button>
-          </div>
-        )}
         {/* Main area: fixed headers column + scrollable timeline */}
         <div className="audio-scroll-body" ref={scrollBodyRef}>
           <div style={{ display: 'flex', flexDirection: 'row' }}>

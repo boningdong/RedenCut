@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
+import type { Locator } from 'playwright'
 import { requireContainerAudio } from '../harness/audio/AudioCapture'
 import { McpTestSession } from './support/McpTestSession'
 
@@ -291,3 +292,114 @@ test('floating navigation takes covered hits and exposed clip controls remain us
     await ui.close()
   }
 }, 120_000)
+
+test('the fixed Mix action and floating playback controls have distinct hits at minimum height', async () => {
+  requireContainerAudio()
+  const ui = new McpTestSession()
+  const click = (target: string) => ui.call('browser_click', { target })
+  const boundsOf = async (locator: Locator) => {
+    const bounds = await locator.boundingBox()
+    if (!bounds) throw new Error(`Control has no bounds: ${locator}`)
+    return bounds
+  }
+  const drag = (startX: number, startY: number, endX: number, endY: number) =>
+    ui.call('browser_mouse_drag_xy', { startX, startY, endX, endY })
+  const clickPoint = (x: number, y: number) =>
+    ui.call('browser_mouse_click_xy', { x: Math.round(x), y: Math.round(y) })
+  const observations: Record<string, unknown> = {}
+
+  try {
+    await ui.start()
+    await ui.call('browser_resize', { width: 900, height: 600 })
+    for (const count of [1, 2]) {
+      await ui.call('redencut_prepare_dialog', {
+        request: {
+          purpose: 'import-audio',
+          selection: { type: 'file', filename: 'mandarin-short-female.wav' },
+        },
+      })
+      await click('button:text-is("+ Add Track")')
+      await expect.poll(() => ui.page.locator('.waveform-clip').count()).toBe(count)
+    }
+    await click('[aria-label="Track 1 track actions"] button[aria-label="Linked recordings"]')
+    await click('input[aria-label="Track 2"]')
+    await click('label:has-text("These recordings are already aligned") input')
+    await click('button:text-is("Link to Mix")')
+    await click('button:text-is("Track 1")')
+
+    const audio = ui.page.getByRole('region', { name: 'Audio panel' })
+    const ruler = await boundsOf(audio.locator('#waveform-timeline'))
+    const rulerY = Math.round(ruler.y + ruler.height / 2)
+    await drag(Math.round(ruler.x + 80), rulerY, Math.round(ruler.x + 240), rulerY)
+    const replace = audio.locator('.mix-range-toolbar button')
+    await expect.poll(() => replace.isEnabled()).toBe(true)
+
+    const panel = await boundsOf(audio)
+    const divider = await boundsOf(ui.page.getByRole('separator', { name: /resize transcript/i }))
+    const dividerX = Math.round(divider.x + divider.width / 2)
+    const dividerY = Math.round(divider.y + divider.height / 2)
+    await drag(dividerX, dividerY, dividerX, Math.round(dividerY + panel.height - 120))
+    await expect.poll(async () => Math.round((await boundsOf(audio)).height)).toBe(120)
+
+    const replaceBounds = await boundsOf(replace)
+    const follow = audio.getByRole('button', { name: 'Follow playback', exact: true })
+    const jump = audio.getByRole('button', { name: 'Jump to playhead', exact: true })
+    const followBounds = await boundsOf(follow)
+    const jumpBounds = await boundsOf(jump)
+    const edge = {
+      x: replaceBounds.x + replaceBounds.width - 12,
+      y: replaceBounds.y + replaceBounds.height / 2,
+    }
+    observations.layout = {
+      panel: await boundsOf(audio),
+      replaceBounds,
+      edge,
+      followBounds,
+      jumpBounds,
+    }
+    await ui.screenshot('minimum-mix-controls')
+
+    await clickPoint(edge.x, edge.y)
+    const dialog = ui.page.getByRole('dialog', { name: 'Replace audio', exact: true })
+    await expect.poll(() => dialog.isVisible()).toBe(true)
+    expect(await follow.getAttribute('aria-pressed')).toBe('false')
+    await ui.screenshot('replace-audio-from-right-edge')
+    await ui.call('browser_press_key', { key: 'Escape' })
+    await expect.poll(() => dialog.isVisible()).toBe(false)
+
+    await clickPoint(
+      followBounds.x + followBounds.width / 2,
+      followBounds.y + followBounds.height / 2,
+    )
+    await expect.poll(() => follow.getAttribute('aria-pressed')).toBe('true')
+    await clickPoint(
+      followBounds.x + followBounds.width / 2,
+      followBounds.y + followBounds.height / 2,
+    )
+    await expect.poll(() => follow.getAttribute('aria-pressed')).toBe('false')
+
+    const bar = await boundsOf(audio.getByRole('region', { name: 'Pan timeline' }))
+    const x = Math.round(bar.x + bar.width / 4)
+    const y = Math.round(bar.y + bar.height / 2)
+    const viewport = audio.locator('.audio-timeline-viewport')
+    await drag(x, y, x + 90, y)
+    await expect.poll(() => viewport.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+    observations.panBeforeJump = await viewport.evaluate((el) => el.scrollLeft)
+    await clickPoint(jumpBounds.x + jumpBounds.width / 2, jumpBounds.y + jumpBounds.height / 2)
+    await expect.poll(() => viewport.evaluate((el) => el.scrollLeft)).toBe(0)
+    await expect.poll(() => jump.evaluate((el) => el === document.activeElement)).toBe(true)
+    await ui.screenshot('minimum-mix-jump')
+    await ui.call('redencut_stop', { discardUnsaved: true })
+  } catch (error) {
+    if (ui.directory) await ui.screenshot('minimum-mix-failure').catch(() => {})
+    throw error
+  } finally {
+    if (ui.directory) {
+      writeFileSync(
+        join(ui.directory, 'minimum-mix-controls.json'),
+        JSON.stringify(observations, null, 2),
+      )
+    }
+    await ui.close()
+  }
+})
