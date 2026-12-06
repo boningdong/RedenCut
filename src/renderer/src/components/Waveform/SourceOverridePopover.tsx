@@ -6,6 +6,7 @@ import { useTranslation } from '../../i18n/useTranslation'
 import { trackPresentationColor } from '../../themes/trackColors'
 import { useAnchoredPopover } from './UseAnchoredPopover'
 import { getMixRangeState } from './MixRangeState'
+import type { MixEditResult } from './MixEditResult'
 
 export function SourceOverridePopover({
   anchor,
@@ -26,8 +27,8 @@ export function SourceOverridePopover({
   end: number
   duration: number
   onRangeChange(start: number, end: number): void
-  onApply(ids: string[], start: number, end: number): boolean
-  onRestore(start: number, end: number): boolean
+  onApply(ids: string[], start: number, end: number): MixEditResult
+  onRestore(start: number, end: number): MixEditResult
   onClose(): void
 }) {
   const { t } = useTranslation()
@@ -48,7 +49,11 @@ export function SourceOverridePopover({
   // A user choice stays a draft while adjusting bounds; before choosing, show the actual range state.
   const [chosen, setChosen] = useState<string[] | null>(null)
   const draft = chosen ?? state.ids
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<Exclude<MixEditResult, true> | null>(null)
+  const finish = (result: MixEditResult) => {
+    if (result === true) onClose()
+    else setFailure(result)
+  }
   useEffect(() => {
     setBounds({ start: start.toFixed(2), end: end.toFixed(2) })
   }, [start, end])
@@ -93,7 +98,7 @@ export function SourceOverridePopover({
               value={bounds[edge]}
               onChange={(event) => {
                 setBounds({ ...bounds, [edge]: event.target.value })
-                setFailed(false)
+                setFailure(null)
               }}
               onBlur={() => {
                 if (valid) onRangeChange(left, right)
@@ -124,7 +129,7 @@ export function SourceOverridePopover({
                       ? [...draft, item.id]
                       : draft.filter((id) => id !== item.id),
                   )
-                  setFailed(false)
+                  setFailure(null)
                 }}
               />
               <i style={{ background: trackPresentationColor(item.color) }} />
@@ -141,14 +146,15 @@ export function SourceOverridePopover({
           : t('waveform.mixChooseHint')}
       </p>
       <p>{t('waveform.mixReplacementHint')}</p>
-      {failed && <p role="alert">{t('waveform.mixCoverageFailed')}</p>}
+      {failure !== null && (
+        <p role="alert">
+          {t(failure === false ? 'waveform.mixCoverageFailed' : `clipProtection.${failure}`)}
+        </p>
+      )}
       <div className="mix-dialog-actions">
         <Button
           disabled={!valid || !state.hasReplacement}
-          onClick={() => {
-            if (onRestore(left, right)) onClose()
-            else setFailed(true)
-          }}
+          onClick={() => finish(onRestore(left, right))}
         >
           {t('waveform.restoreMix')}
         </Button>
@@ -156,10 +162,7 @@ export function SourceOverridePopover({
         <Button
           variant="primary"
           disabled={!valid || !draft.length}
-          onClick={() => {
-            if (onApply(draft, left, right)) onClose()
-            else setFailed(true)
-          }}
+          onClick={() => finish(onApply(draft, left, right))}
         >
           {t('waveform.mixApplyReplacement')}
         </Button>

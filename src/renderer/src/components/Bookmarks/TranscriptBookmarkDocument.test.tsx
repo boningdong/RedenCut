@@ -55,7 +55,12 @@ it.each([180, 300])(
     const text = { current: null }
     const elements = { current: new Map<string, HTMLSpanElement>() }
     const { container } = render(
-      <TranscriptBookmarkDocument speech={speech} elements={elements} documentRef={text}>
+      <TranscriptBookmarkDocument
+        tracks={[]}
+        speech={speech}
+        elements={elements}
+        documentRef={text}
+      >
         {(inlineBookmarks) => (
           <div ref={text}>
             {speech.map(({ id }, index) => (

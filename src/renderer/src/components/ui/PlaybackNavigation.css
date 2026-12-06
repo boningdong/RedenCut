@@ -33,35 +33,52 @@
   background:
     linear-gradient(var(--color-accent-muted), var(--color-accent-muted)), var(--color-bg-elevated);
 }
-.audio-footer .timeline-playback-controls {
-  position: static;
-  flex: none;
-  flex-direction: row;
-  gap: 5px;
-}
-.audio-footer .timeline-playback-controls button {
-  width: 26px;
-  height: 23px;
-  padding: 0;
-  border-radius: 5px;
-}
-.audio-footer .timeline-playback-controls svg {
-  width: 15px;
-  height: 15px;
-}
-.audio-footer .timeline-playback-controls button:focus-visible {
-  outline-offset: 1px;
-}
-.audio-footer .timeline-playback-controls .playback-navigation-hint {
+.timeline-playback-anchor {
+  position: relative;
+  height: 0;
+  flex-shrink: 0;
+  container-type: inline-size;
   z-index: 32;
-  top: auto;
-  right: 0;
-  bottom: calc(100% + 6px);
-  transform: none;
+  pointer-events: none;
+}
+.timeline-playback-controls .playback-navigation-control > button {
+  pointer-events: auto;
 }
 .playback-navigation-control > button:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 3px;
+}
+/* The regular stack needs 101px including its bottom offset and top focus ring. */
+@container audio-editing-body (height < 102px) {
+  .timeline-playback-controls {
+    bottom: 2px;
+    gap: 2px;
+  }
+  .timeline-playback-controls .playback-navigation-control > button {
+    width: 30px;
+    height: min(30px, (100cqh - 6px) / 2);
+    padding: 0;
+  }
+  .timeline-playback-controls .playback-navigation-control > button:focus-visible {
+    outline-offset: -2px;
+  }
+  .timeline-playback-controls svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+/* Keep a 14px icon in each button when the fixed Mix row leaves less vertical room. */
+@container audio-editing-body (height < 34px) {
+  .mix-range-toolbar + .audio-editing-body .timeline-playback-controls {
+    right: calc(var(--timeline-mix-action-inset, 16px) + 8px);
+  }
+  .mix-range-toolbar
+    + .audio-editing-body
+    .timeline-playback-controls
+    .playback-navigation-control
+    > button {
+    height: 14px;
+  }
 }
 .playback-navigation-control > button:disabled {
   opacity: 0.5;

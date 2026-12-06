@@ -58,6 +58,13 @@ import {
 import { planClipPlacement } from '../domain/TimelinePlacement'
 import { protectTimelineSnapshot, timelineValuesEqual } from '../domain/TimelineSnapshot'
 import {
+  changesLockedClip,
+  withoutClipProtection,
+  changesLockedRouting,
+  dissolveGroupsAfterRemoval,
+  groupMembers,
+} from '../domain/ClipProtection'
+import {
   bookmarksInSourceRange,
   clipsAtBookmarkTime,
   newBookmarkDetails,
@@ -99,13 +106,34 @@ type TimelineSelectionUpdate = Pick<
   'selectedClipIds' | 'selectedClipId' | 'timelineSelection' | 'selectedTrackId'
 >
 
-/** Finish an already validated edit and record the shared undo/redo transition. */
+export type ClipEditBlockReason = 'lockedClip' | 'lockedGroup' | 'protectedMixChild'
+type ClipEditBlockHandler = (reason: ClipEditBlockReason) => void
+
+export function reportClipEditBlock(reason: ClipEditBlockReason): false {
+  useTimelineStore.setState({ clipEditBlock: { reason } })
+  return false
+}
+
+function updateClipMetadata(
+  tracks: Track[],
+  ids: ReadonlySet<string>,
+  update: (clip: Clip) => Clip,
+) {
+  return tracks.map((track) =>
+    track.clips.some((clip) => ids.has(clip.id))
+      ? { ...track, clips: track.clips.map((clip) => (ids.has(clip.id) ? update(clip) : clip)) }
+      : track,
+  )
+}
+
+/** Protect the completed candidate and record the shared undo/redo transition. */
 function commitTimelineEdit(
   expected: Track[],
   next: Track[],
   label: string,
   selection?: Partial<TimelineSelectionUpdate>,
   nextBookmarks: TimelineBookmark[] = useTimelineStore.getState().timelineBookmarks,
+  changingLock?: ReadonlySet<string>,
 ): boolean {
   const current = useTimelineStore.getState()
   if (
@@ -115,6 +143,7 @@ function commitTimelineEdit(
       timelineValuesEqual(current.timelineBookmarks, nextBookmarks))
   )
     return false
+  if (changesLockedClip(expected, next, changingLock)) return reportClipEditBlock('lockedClip')
   protectTimelineSnapshot(expected)
   protectTimelineSnapshot(next)
   useTimelineStore.setState((state) => ({
@@ -125,6 +154,7 @@ function commitTimelineEdit(
       { before: expected, bookmarksBefore: state.timelineBookmarks, label },
     ],
     redoStack: [],
+    clipEditBlock: null,
     ...selection,
   }))
   markTimelineEdited()
@@ -160,6 +190,7 @@ interface TimelineState {
   redoStack: HistoryEntry[]
   /** Changes whenever the active project timeline is replaced. */
   projectGeneration: number
+  clipEditBlock: { reason: ClipEditBlockReason } | null
 
   // ── Initialisation ─────────────────────────────────────────────────────────
 
@@ -191,18 +222,24 @@ interface TimelineState {
 
   // ── Track operations ───────────────────────────────────────────────────────
 
-  setMixLink(mixTrackId: string, stemTrackIds: string[]): boolean
+  setMixLink(mixTrackId: string, stemTrackIds: string[], onBlocked?: ClipEditBlockHandler): boolean
   replaceMixSources(
     mixTrackId: string,
     start: number,
     end: number,
     stemTrackIds: string[],
     previousRange?: { start: number; end: number },
+    onBlocked?: ClipEditBlockHandler,
   ): boolean
-  restoreMixSources(mixTrackId: string, start: number, end: number): boolean
+  restoreMixSources(
+    mixTrackId: string,
+    start: number,
+    end: number,
+    onBlocked?: ClipEditBlockHandler,
+  ): boolean
 
   addTrack(name?: string, audioSourceId?: AudioSourceId): string
-  removeTrack(trackId: string): void
+  removeTrack(trackId: string): boolean
   updateTrack(trackId: string, patch: Partial<Omit<Track, 'id' | 'clips'>>): void
   setTrackGain(trackId: string, gainDb: number): void
   setTrackVolume(trackId: string, volume: number): void
@@ -216,7 +253,8 @@ interface TimelineState {
    * Routes by trackId because one source may be referenced by multiple tracks.
    *
    */
-  redactRange(trackId: string, startTime: number, endTime: number): void
+  redactRange(trackId: string, startTime: number, endTime: number): boolean
+  redactRanges(ranges: ReadonlyMap<string, { start: number; end: number }>): boolean
   /** Redact source-time ranges in one exact clip occurrence as a single undoable edit. */
   redactClipRanges(
     trackId: string,
@@ -236,7 +274,10 @@ interface TimelineState {
    * Clears selectedClipId if it matches the removed clip.
    */
   removeClip(clipId: string): void
-  removeClips(ids: string[]): void
+  removeClips(ids: string[]): boolean
+  setClipsLocked(ids: string[], locked: boolean): boolean
+  groupClips(ids: string[]): boolean
+  changeClipGroup(groupId: string, name: string | null): boolean
 
   /**
    * Restore ordinary clip audibility without changing its overlays or boundaries.
@@ -266,6 +307,7 @@ interface TimelineState {
     label: string,
     selectedIds?: string[],
     synchronized?: boolean,
+    onBlocked?: ClipEditBlockHandler,
   ): boolean
 
   // ── Selection ──────────────────────────────────────────────────────────────
@@ -288,7 +330,7 @@ interface TimelineState {
   ): void
   removeRedaction(clipId: string, redactionId: string): void
   setClipMuted(clipId: string, muted: boolean): void
-  setClipsMuted(ids: string[], muted: boolean): void
+  setClipsMuted(ids: string[], muted: boolean): boolean
   setSelectedClipId(id: string | null): void
   setSelectedClipIds(ids: string[], primaryId?: string): void
 
@@ -334,6 +376,7 @@ const initialState = {
   undoStack: [] as HistoryEntry[],
   redoStack: [] as HistoryEntry[],
   projectGeneration: 0,
+  clipEditBlock: null as TimelineState['clipEditBlock'],
   selectedClipId: null as string | null,
   selectedClipIds: [] as string[],
   timelineSelection: null as TimelineState['timelineSelection'],
@@ -419,6 +462,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       undoStack: [],
       redoStack: [],
       projectGeneration: get().projectGeneration + 1,
+      clipEditBlock: null,
       selectedTrackId: null,
       selectedClipId: null,
       selectedClipIds: [],
@@ -439,6 +483,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       undoStack: [],
       redoStack: [],
       projectGeneration: get().projectGeneration + 1,
+      clipEditBlock: null,
       selectedTrackId: null,
       selectedClipId: null,
       selectedClipIds: [],
@@ -598,28 +643,46 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     return trackId
   },
 
-  setMixLink(mixTrackId, stemTrackIds) {
+  setMixLink(mixTrackId, stemTrackIds, onBlocked = reportClipEditBlock) {
     const tracks = get().tracks
+    const existing = tracks.find((track) => track.id === mixTrackId)?.mixLink?.stemTrackIds ?? []
+    if (
+      tracks.some(
+        (track) =>
+          stemTrackIds.includes(track.id) &&
+          !existing.includes(track.id) &&
+          track.clips.some((clip) => clip.locked || clip.group),
+      )
+    ) {
+      onBlocked('protectedMixChild')
+      return false
+    }
     const next = changeMixLink(tracks, mixTrackId, stemTrackIds)
-    return next ? get().commitStructuralEdit(tracks, next, 'Change Mix sources') : false
+    return next
+      ? get().commitStructuralEdit(tracks, next, 'Change Mix sources', undefined, false, onBlocked)
+      : false
   },
-  replaceMixSources(mixTrackId, start, end, stemTrackIds, previousRange) {
+  replaceMixSources(mixTrackId, start, end, stemTrackIds, previousRange, onBlocked) {
     const tracks = get().tracks
     const restored = previousRange
       ? changeMixSources(tracks, mixTrackId, previousRange.start, previousRange.end)
       : tracks
     const next = restored ? changeMixSources(restored, mixTrackId, start, end, stemTrackIds) : null
-    return next ? get().commitStructuralEdit(tracks, next, 'Replace Mix audio') : false
+    return next
+      ? get().commitStructuralEdit(tracks, next, 'Replace Mix audio', undefined, false, onBlocked)
+      : false
   },
-  restoreMixSources(mixTrackId, start, end) {
+  restoreMixSources(mixTrackId, start, end, onBlocked) {
     const tracks = get().tracks
     const next = changeMixSources(tracks, mixTrackId, start, end)
-    return next ? get().commitStructuralEdit(tracks, next, 'Restore Mix audio') : false
+    return next
+      ? get().commitStructuralEdit(tracks, next, 'Restore Mix audio', undefined, false, onBlocked)
+      : false
   },
   removeTrack(trackId) {
     const tracks = get().tracks
     const removed = tracks.find((track) => track.id === trackId)
-    if (!removed) return
+    if (!removed) return false
     let next = tracks
     const master = linkedMasterForTrack(tracks, trackId)
     if (master)
@@ -630,8 +693,9 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       )!
     if (removed.mixLink) next = changeMixLink(next, trackId, [])!
     next = next.filter((track) => track.id !== trackId)
-    get().commitStructuralEdit(tracks, next, 'Remove track')
-    if (get().selectedTrackId === trackId) set({ selectedTrackId: null })
+    const changed = get().commitStructuralEdit(tracks, next, 'Remove track')
+    if (changed && get().selectedTrackId === trackId) set({ selectedTrackId: null })
+    return changed
   },
 
   setTrackGain(trackId, gainDb) {
@@ -678,24 +742,21 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
 
   // ── redactRange ───────────────────────────────────────────────────────────────
   redactRange(trackId, startTime, endTime) {
-    if (linkedMasterForTrack(get().tracks, trackId)) return
+    return get().redactRanges(new Map([[trackId, { start: startTime, end: endTime }]]))
+  },
+
+  redactRanges(ranges) {
     const { tracks } = get()
-    const track = tracks.find((t) => t.id === trackId)
-    if (!track) {
-      console.warn(`[Timeline] redactRange — no track found for trackId=${trackId}`)
-      return
-    }
-
-    const newClips = addRedactions(track.clips, startTime, endTime, track.id)
-    if (
-      newClips.length === track.clips.length &&
-      newClips.every((clip, index) => clip === track.clips[index])
-    ) {
-      return
-    }
-
-    const next = tracks.map((item) => (item.id === track.id ? { ...item, clips: newClips } : item))
-    commitTimelineEdit(tracks, next, `Redact [${startTime.toFixed(1)}–${endTime.toFixed(1)}]`)
+    const next = tracks.map((track) => {
+      const range = ranges.get(track.id)
+      if (!range || linkedMasterForTrack(tracks, track.id)) return track
+      const clips = addRedactions(track.clips, range.start, range.end, track.id)
+      return clips.every((clip, index) => clip === track.clips[index]) ? track : { ...track, clips }
+    })
+    return (
+      next.every((track, index) => track === tracks[index]) ||
+      commitTimelineEdit(tracks, next, 'Redact selection')
+    )
   },
 
   redactClipRanges(trackId, clipId, ranges) {
@@ -752,22 +813,31 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     if (linkedMasterForTrack(get().tracks, trackId)) return false
     const { tracks } = get()
     const track = tracks.find((t) => t.id === trackId)
-    const clips = [...expectedClips].sort((a, b) => a.outputStart - b.outputStart)
+    const expected = [...expectedClips].sort((a, b) => a.outputStart - b.outputStart)
     if (
       !track ||
-      !clips.length ||
+      !expected.length ||
       !Number.isFinite(range.start) ||
       !Number.isFinite(range.end) ||
       range.end <= range.start
     )
       return false
+    const liveById = new Map(track.clips.map((clip) => [clip.id, clip]))
+    if (
+      expected.some((clip) => {
+        const current = liveById.get(clip.id)
+        return (
+          !current ||
+          !timelineValuesEqual(withoutClipProtection(current), withoutClipProtection(clip))
+        )
+      })
+    )
+      return false
+    const clips = expected.map((clip) => liveById.get(clip.id)!)
     if (
       new Set(clips.map((c) => c.id)).size !== clips.length ||
       clips.some((c, i) => {
-        const current = track.clips.find((x) => x.id === c.id)
         return (
-          !current ||
-          !timelineValuesEqual(current, c) ||
           c.audioSourceId !== clips[0].audioSourceId ||
           (i > 0 &&
             (Math.abs(clips[i - 1].sourceEnd - c.sourceStart) > 1e-7 ||
@@ -821,17 +891,64 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
   removeClips(ids) {
     const { tracks, selectedClipIds } = get()
     const removed = new Set(ids.filter((id) => !isLinkedClip(tracks, id)))
-    if (!tracks.some((track) => track.clips.some((clip) => removed.has(clip.id)))) return
+    if (!tracks.some((track) => track.clips.some((clip) => removed.has(clip.id)))) return false
     const next = tracks.map((track) => {
       const clips = track.clips.filter((clip) => !removed.has(clip.id))
       return clips.length === track.clips.length ? track : { ...track, clips }
     })
-    get().commitStructuralEdit(
+    return get().commitStructuralEdit(
       tracks,
       next,
       ids.length === 1 ? `remove clip ${ids[0]}` : 'Remove clips',
       selectedClipIds.filter((id) => !removed.has(id)),
     )
+  },
+
+  setClipsLocked(ids, locked) {
+    const { tracks } = get()
+    const targets = new Set(ids.filter((id) => !isLinkedClip(tracks, id)))
+    const next = updateClipMetadata(tracks, targets, (clip) => ({
+      ...clip,
+      locked: locked || undefined,
+    }))
+    return commitTimelineEdit(
+      tracks,
+      next,
+      locked ? 'Lock clips' : 'Unlock clips',
+      undefined,
+      undefined,
+      targets,
+    )
+  },
+
+  groupClips(ids) {
+    const { tracks } = get()
+    const selected = new Set(ids)
+    const groupIds = new Set(
+      tracks.flatMap((track) =>
+        track.clips.flatMap((clip) => (selected.has(clip.id) && clip.group ? [clip.group.id] : [])),
+      ),
+    )
+    const targets = new Set(
+      tracks.flatMap((track) =>
+        track.clips
+          .filter((clip) => selected.has(clip.id) || (clip.group && groupIds.has(clip.group.id)))
+          .map((clip) => clip.id),
+      ),
+    )
+    if (targets.size < 2 || [...targets].some((id) => isLinkedClip(tracks, id))) return false
+    const group = { id: crypto.randomUUID() }
+    const next = updateClipMetadata(tracks, targets, (clip) => ({ ...clip, group }))
+    const selection = normalizedSelection(next, [...targets], get().selectedClipId ?? undefined)
+    return commitTimelineEdit(tracks, next, 'Group clips', selection)
+  },
+
+  changeClipGroup(groupId, name) {
+    const { tracks } = get()
+    const ids = new Set(groupMembers(tracks, groupId).map((clip) => clip.id))
+    const group = name === null ? undefined : { id: groupId, name: name.trim() || undefined }
+    const next = updateClipMetadata(tracks, ids, (clip) => ({ ...clip, group }))
+    return commitTimelineEdit(tracks, next, name === null ? 'Ungroup clips' : 'Rename group')
   },
 
   // ── unmuteClip ──────────────────────────────────────────────────────────────
@@ -941,7 +1058,14 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       get().commitStructuralEdit(tracks, placement.tracks, `move clip ${clipId}`, [clipId])
   },
 
-  commitStructuralEdit(expected, next, label, selectedIds, synchronized = false) {
+  commitStructuralEdit(
+    expected,
+    next,
+    label,
+    selectedIds,
+    synchronized = false,
+    onBlocked = reportClipEditBlock,
+  ) {
     const state = get()
     if (state.tracks !== expected || timelineValuesEqual(expected, next)) return false
     if (!synchronized) {
@@ -958,6 +1082,11 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       )
         return false
       next = synchronizeMixEdits(expected, next)
+    }
+    next = dissolveGroupsAfterRemoval(expected, next)
+    if (changesLockedClip(expected, next) || changesLockedRouting(expected, next)) {
+      onBlocked('lockedClip')
+      return false
     }
     // Active substitutions cannot become ambiguous or lose their raw source coverage.
     for (const track of next)
@@ -1020,6 +1149,13 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
   },
 
   setCrossfadeEditing(clipId, redactionId, editing) {
+    if (
+      editing &&
+      get().tracks.some((track) => track.clips.some((clip) => clip.id === clipId && clip.locked))
+    ) {
+      reportClipEditBlock('lockedClip')
+      return
+    }
     const selection = get().timelineSelection
     if (
       !editing &&
@@ -1182,7 +1318,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
         track.clips.some((clip) => selected.has(clip.id) && clip.muted !== muted),
       )
     )
-      return
+      return false
     const next = tracks.map((track) => {
       if (!track.clips.some((clip) => selected.has(clip.id) && clip.muted !== muted)) return track
       return {
@@ -1192,7 +1328,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
         ),
       }
     })
-    get().commitStructuralEdit(tracks, next, muted ? 'Mute clips' : 'Unmute clips')
+    return get().commitStructuralEdit(tracks, next, muted ? 'Mute clips' : 'Unmute clips')
   },
 
   setSnappingEnabled(enabled) {
@@ -1248,6 +1384,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       selectedClipId: null,
       selectedClipIds: [],
       timelineSelection: null,
+      clipEditBlock: null,
     }))
     markTimelineEdited()
   },
@@ -1276,6 +1413,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       selectedClipId: null,
       selectedClipIds: [],
       timelineSelection: null,
+      clipEditBlock: null,
     }))
     markTimelineEdited()
   },

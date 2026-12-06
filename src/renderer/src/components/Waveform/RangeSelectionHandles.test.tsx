@@ -50,3 +50,29 @@ it('commits the resized interval once on release with its original bounds', () =
   fireEvent.pointerUp(window, { clientX: 500 })
   expect(onCommit).toHaveBeenCalledExactlyOnceWith({ ...selection, end: 5 }, selection)
 })
+
+it('never previews an extension into a protected interval', () => {
+  vi.stubGlobal('PointerEvent', MouseEvent)
+  const selection = { origin: 'timeline' as const, trackId: 'mix', start: 2, end: 4 }
+  useEditorStore.getState().setSelection(selection)
+  const onCommit = vi.fn(() => true)
+  const onBlocked = vi.fn()
+  render(
+    <RangeSelectionHandles
+      selection={selection}
+      pxPerSec={100}
+      duration={10}
+      isProtected={(next) => next.end > 5}
+      onCommit={onCommit}
+      onBlocked={onBlocked}
+    />,
+  )
+  fireEvent.pointerDown(screen.getByLabelText('Adjust selection end'), { button: 0, clientX: 400 })
+  fireEvent.pointerMove(window, { clientX: 480 })
+  expect(useEditorStore.getState().selection?.end).toBe(4.8)
+  fireEvent.pointerMove(window, { clientX: 600 })
+  expect(useEditorStore.getState().selection).toEqual(selection)
+  fireEvent.pointerUp(window, { clientX: 600 })
+  expect(onCommit).not.toHaveBeenCalled()
+  expect(onBlocked).toHaveBeenCalledOnce()
+})

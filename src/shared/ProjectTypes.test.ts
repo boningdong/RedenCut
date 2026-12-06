@@ -58,7 +58,7 @@ describe('ProjectFileSchema', () => {
   it('parses the first published managed-package schema and applies defaults', () => {
     const project = ProjectFileSchema.parse(managedProject())
 
-    expect(project.version).toBe(6)
+    expect(project.version).toBe(7)
     expect(project.audioSettings.processingSampleRate).toBe(48_000)
     expect(project.tracks[0].clips.map((clip) => clip.audioSourceId)).toEqual([
       SOURCE_ID,
@@ -74,11 +74,11 @@ describe('ProjectFileSchema', () => {
 
   it.each([2, 3, 4, 5])('opens version %i with no clip fades', (version) => {
     const project = ProjectFileSchema.parse({ ...managedProject(), version })
-    expect(project.version).toBe(6)
+    expect(project.version).toBe(7)
     expect(project.tracks[0].clips.every((clip) => clip.fades === undefined)).toBe(true)
   })
 
-  it('round-trips active and disabled fade settings only in version 6', () => {
+  it('round-trips active and disabled fade settings from version 6', () => {
     const project = { ...managedProject(), version: 6 }
     const fades = {
       in: { enabled: true, durationSeconds: 1.5, curve: 's' },
@@ -89,6 +89,27 @@ describe('ProjectFileSchema', () => {
       ProjectFileSchema.parse(JSON.parse(JSON.stringify(project))).tracks[0].clips[0].fades,
     ).toEqual(fades)
     expect(ProjectFileSchema.safeParse({ ...project, version: 5 }).success).toBe(false)
+  })
+
+  it.each([2, 3, 4, 5, 6])('opens version %i without clip locks or groups', (version) => {
+    const project = ProjectFileSchema.parse({ ...managedProject(), version })
+    expect(project.tracks[0].clips.every((clip) => !clip.locked && !clip.group)).toBe(true)
+  })
+
+  it('round-trips clip protection and consistent group names only from version 7', () => {
+    const project = { ...managedProject(), version: 7 }
+    const group = { id: 'group-1', name: 'Intro' }
+    project.tracks[0].clips[0].locked = true
+    project.tracks[0].clips[0].group = group
+    project.tracks[0].clips[1].group = group
+    const parsed = ProjectFileSchema.parse(JSON.parse(JSON.stringify(project)))
+    expect(parsed.tracks[0].clips.map((clip) => [clip.locked, clip.group])).toEqual([
+      [true, group],
+      [undefined, group],
+    ])
+    expect(ProjectFileSchema.safeParse({ ...project, version: 6 }).success).toBe(false)
+    project.tracks[0].clips[1].group = { ...group, name: 'Outro' }
+    expect(ProjectFileSchema.safeParse(project).success).toBe(false)
   })
 
   it('rejects the unpublished path-identified project shape', () => {

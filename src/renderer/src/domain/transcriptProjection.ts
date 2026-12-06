@@ -1,9 +1,14 @@
 import { getIndependentTracks, resolveSourceSpans } from '@shared/SourceRouting'
 import { hasValidatedTiming } from './transcriptReliability'
-import { redactionCoverage } from '@shared/ClipRedactions'
+import {
+  clipRedactionRanges,
+  mergeSourceIntervals,
+  redactionRangeCoverage,
+  type SourceInterval,
+} from '@shared/ClipRedactions'
 import type { Clip, TrackContent } from '@shared/ProjectTypes'
 import type { RendererSpeechAnalysis, TranscriptUnit, SpeakerId } from '@shared/speech.types'
-import { indexTranscriptSources } from './TranscriptSourceIndex'
+import { indexTranscriptSources, type IndexedTranscriptSource } from './TranscriptSourceIndex'
 
 /** An occurrence is the unit as heard through one current timeline clip. */
 export interface TranscriptOccurrence {
@@ -48,64 +53,80 @@ function projectRawTranscript(
     for (const clip of track.clips) {
       const indexData = indexed.get(clip.audioSourceId)
       if (!indexData) continue
-      const { analysis, index } = indexData
-      const scopeId = JSON.stringify([
-        analysis.audioSourceId,
-        analysis.analysisRevisionId,
-        track.id,
-        clip.id,
-      ])
-      const serializedScope = JSON.stringify(scopeId)
-      const validated = hasValidatedTiming(analysis)
-      for (const { unit, serializedId, acoustic, anchor, leadingSpace } of index.wordsInRange(
-        clip.sourceStart,
-        clip.sourceEnd,
+      for (const unit of projectClipTranscript(
+        indexData,
+        track,
+        clip,
+        solo,
+        clipRedactionRanges(clip),
       )) {
-        const sourceStart = acoustic ? Math.max(acoustic.sourceStart, clip.sourceStart) : null
-        const sourceEnd = acoustic ? Math.min(acoustic.sourceEnd, clip.sourceEnd) : null
-        const outputStart =
-          sourceStart === null ? null : clip.outputStart + sourceStart - clip.sourceStart
-        const outputEnd =
-          sourceEnd === null ? null : clip.outputStart + sourceEnd - clip.sourceStart
-        const orderTime =
-          outputStart ??
-          (anchor
-            ? clip.outputStart + Math.max(anchor.sourceStart, clip.sourceStart) - clip.sourceStart
-            : clip.outputStart)
-        const speaker = acoustic ? index.attribution.get(acoustic.id) : undefined
-        const context = !acoustic && anchor ? index.attribution.get(anchor.id) : undefined
-        const redaction =
-          clip.redactions?.length && sourceStart !== null && sourceEnd !== null
-            ? redactionCoverage(clip, sourceStart, sourceEnd)
-            : 'none'
-        result.push({
-          id: `[${serializedScope},${serializedId}]`,
-          wordKey: unit.id,
-          scopeId,
-          analysis,
-          track,
-          clip,
-          unit,
-          sourceStart,
-          sourceEnd,
-          outputStart: validated ? outputStart : null,
-          outputEnd: validated ? outputEnd : null,
-          orderTime,
-          leadingSpace,
-          partial: Boolean(
-            acoustic && (sourceStart !== acoustic.sourceStart || sourceEnd !== acoustic.sourceEnd),
-          ),
-          redaction,
-          muted: clip.muted || track.muted || (solo && !track.solo) || redaction === 'full',
-          speakerId: speaker?.ambiguous ? undefined : speaker?.speakerId,
-          contextSpeakerId: context?.ambiguous ? undefined : context?.speakerId,
-          ambiguous: speaker?.ambiguous ?? false,
-          timingOrigin: acoustic?.timingOrigin,
-          acousticUnitSize: acoustic?.transcriptUnitIds.length,
-        })
+        result.push(unit)
       }
     }
   return result
+}
+
+function* projectClipTranscript(
+  { analysis, index }: IndexedTranscriptSource,
+  track: TrackContent,
+  clip: Clip,
+  solo: boolean,
+  redactions: readonly SourceInterval[],
+): Generator<TranscriptOccurrence> {
+  const scopeId = JSON.stringify([
+    analysis.audioSourceId,
+    analysis.analysisRevisionId,
+    track.id,
+    clip.id,
+  ])
+  const serializedScope = JSON.stringify(scopeId)
+  const validated = hasValidatedTiming(analysis)
+  for (const { unit, serializedId, acoustic, anchor, leadingSpace } of index.wordsInRange(
+    clip.sourceStart,
+    clip.sourceEnd,
+  )) {
+    const sourceStart = acoustic ? Math.max(acoustic.sourceStart, clip.sourceStart) : null
+    const sourceEnd = acoustic ? Math.min(acoustic.sourceEnd, clip.sourceEnd) : null
+    const outputStart =
+      sourceStart === null ? null : clip.outputStart + sourceStart - clip.sourceStart
+    const outputEnd = sourceEnd === null ? null : clip.outputStart + sourceEnd - clip.sourceStart
+    const orderTime =
+      outputStart ??
+      (anchor
+        ? clip.outputStart + Math.max(anchor.sourceStart, clip.sourceStart) - clip.sourceStart
+        : clip.outputStart)
+    const speaker = acoustic ? index.attribution.get(acoustic.id) : undefined
+    const context = !acoustic && anchor ? index.attribution.get(anchor.id) : undefined
+    const redaction =
+      redactions.length && sourceStart !== null && sourceEnd !== null
+        ? redactionRangeCoverage(redactions, sourceStart, sourceEnd)
+        : 'none'
+    yield {
+      id: `[${serializedScope},${serializedId}]`,
+      wordKey: unit.id,
+      scopeId,
+      analysis,
+      track,
+      clip,
+      unit,
+      sourceStart,
+      sourceEnd,
+      outputStart: validated ? outputStart : null,
+      outputEnd: validated ? outputEnd : null,
+      orderTime,
+      leadingSpace,
+      partial: Boolean(
+        acoustic && (sourceStart !== acoustic.sourceStart || sourceEnd !== acoustic.sourceEnd),
+      ),
+      redaction,
+      muted: clip.muted || track.muted || (solo && !track.solo) || redaction === 'full',
+      speakerId: speaker?.ambiguous ? undefined : speaker?.speakerId,
+      contextSpeakerId: context?.ambiguous ? undefined : context?.speakerId,
+      ambiguous: speaker?.ambiguous ?? false,
+      timingOrigin: acoustic?.timingOrigin,
+      acousticUnitSize: acoustic?.transcriptUnitIds.length,
+    }
+  }
 }
 
 function indexTranscriptWords(units: TranscriptOccurrence[]) {
@@ -162,7 +183,17 @@ export function projectTranscript(analyses: RendererSpeechAnalysis[], tracks: Tr
         masterClip.sourceStart,
         masterClip.sourceEnd,
       )
+      let masterRedactions: SourceInterval[] | undefined
       for (const span of spans) {
+        const indexData = indexed.get(span.audioSourceId)
+        if (!indexData) continue
+        // Routing can round past a trimmed clip edge; narrow to each span after translation.
+        masterRedactions ??= mergeSourceIntervals(
+          (masterClip.redactions ?? []).map((range) => ({
+            start: range.sourceStart,
+            end: range.sourceEnd,
+          })),
+        )
         const sourceTrack = tracks.find((track) => track.id === span.trackId)!
         const sourceClip = sourceTrack.clips.find((clip) => clip.id === span.clipId)!
         const sourceOffset = span.masterSourceStart - span.sourceStart
@@ -185,7 +216,19 @@ export function projectTranscript(analyses: RendererSpeechAnalysis[], tracks: Tr
           muted: master.muted || (solo && !master.solo),
           solo: master.solo,
         }
-        for (const unit of projectRawTranscript(indexed, [virtualTrack])) {
+        const redactions = masterRedactions
+          .map((range) => ({
+            start: Math.max(span.sourceStart, range.start - sourceOffset),
+            end: Math.min(span.sourceEnd, range.end - sourceOffset),
+          }))
+          .filter((range) => range.end > range.start)
+        for (const unit of projectClipTranscript(
+          indexData,
+          virtualTrack,
+          virtualClip,
+          solo,
+          redactions,
+        )) {
           const scopeId = JSON.stringify([
             unit.scopeId,
             master.id,

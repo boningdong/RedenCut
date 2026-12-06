@@ -2,6 +2,7 @@ import { WaveformPreparationStatus } from './WaveformPreparationStatus'
 import { TimelineScrollbar } from './TimelineScrollbar'
 import { TimelinePlaybackControls } from './TimelinePlaybackControls'
 import { getMixRangeState, isExactMixReplacement } from './MixRangeState'
+import { runMixDialogEdit } from './MixEditResult'
 import { RangeSelectionHandles } from './RangeSelectionHandles'
 import { LinkedClipWaveform } from './LinkedClipWaveform'
 import { MixLinkDialog } from './MixLinkDialog'
@@ -43,11 +44,12 @@ import { useTranslation } from '../../i18n/useTranslation'
 
 import { splitAtPlayhead, muteSelection, deleteSelection } from '../../actions/timelineActions'
 import { Icon } from '../ui/Icon'
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AudioSourceId, Clip } from '@shared/ProjectTypes'
 import { getAudioPlayerInstance } from '@shared/PlayerTypes'
 import { useEditorStore } from '../../stores/editor.store'
-import { useTimelineStore } from '../../stores/TimelineStore'
+import { reportClipEditBlock, useTimelineStore } from '../../stores/TimelineStore'
+import { mixRangeTouchesLockedClip } from '../../domain/MixLinkEdits'
 import { useTranscriptStore } from '../../stores/transcript.store'
 import { usePlaybackStore } from '../../stores/PlaybackStore'
 import { ClipView } from './ClipView'
@@ -244,6 +246,26 @@ export function WaveformView({
   )
   const transcriptEditHint = t('waveform.transcriptHint')
   const audioPanel = useRef<HTMLDivElement>(null)
+  const mixToolbarAction = useRef<HTMLButtonElement>(null)
+  const hasMixToolbar = tracks.some((track) => track.mixLink)
+  useLayoutEffect(() => {
+    const panel = audioPanel.current
+    const action = mixToolbarAction.current
+    if (!hasMixToolbar || !panel || !action) return
+
+    const updateInset = () =>
+      panel.style.setProperty(
+        '--timeline-mix-action-inset',
+        `${panel.getBoundingClientRect().right - action.getBoundingClientRect().left}px`,
+      )
+    updateInset()
+    const observer = new ResizeObserver(updateInset)
+    observer.observe(action)
+    return () => {
+      observer.disconnect()
+      panel.style.removeProperty('--timeline-mix-action-inset')
+    }
+  }, [hasMixToolbar])
   const focusTimeline = useCallback(() => {
     window.getSelection()?.removeAllRanges()
     useTranscriptStore.getState().setSelectedTranscriptUnitIds(new Set())
@@ -284,9 +306,20 @@ export function WaveformView({
   const hasTrackRange = Boolean(
     selection?.trackId && tracks.some((track) => track.id === selection.trackId),
   )
-  const selectedClip = tracks
-    .flatMap((track) => track.clips)
-    .find((clip) => clip.id === selectedClipId)
+  const clips = tracks.flatMap((track) => track.clips)
+  const selectedClip = clips.find((clip) => clip.id === selectedClipId)
+  const hasClipSelection =
+    timelineSelection?.kind === 'clip' &&
+    (!selection || selection.origin === 'clip') &&
+    !hasTranscriptSelection
+  const lockSelection = new Set(hasClipSelection ? selectedClipIds : [])
+  const lockTargets = lockSelection.size
+    ? clips.filter((clip) => lockSelection.has(clip.id) && !childIds.has(clip.trackId))
+    : []
+  const allTargetsLocked = lockTargets.length > 0 && lockTargets.every((clip) => clip.locked)
+  const lockLabel = allTargetsLocked
+    ? t(lockTargets.length > 1 ? 'clipProtection.unlockClips' : 'clipProtection.unlockClip')
+    : t(lockTargets.length > 1 ? 'clipProtection.lockClips' : 'clipProtection.lockClip')
 
   const rulerHover = useRef<HTMLDivElement>(null)
   const setRulerHoverX = useCallback((x: number | null) => {
@@ -299,6 +332,7 @@ export function WaveformView({
   const [altPressed, setAltPressed] = useState(false)
   const [pointerOwner, setPointerOwner] = useState<'clip' | 'redaction' | null>(null)
   const suppressEdgeClick = useRef(false)
+  const mixHandlePointer = useRef<number | null>(null)
   useEffect(() => {
     const key = (event: KeyboardEvent) => setAltPressed(event.altKey)
     const blur = () => {
@@ -518,8 +552,7 @@ export function WaveformView({
         ),
       )
       if (affected && !window.confirm(t('waveform.mixRemoveWarning'))) return
-      removeTrack(trackId)
-      useTranscriptStore.getState().removeWordsForTrack(trackId)
+      if (removeTrack(trackId)) useTranscriptStore.getState().removeWordsForTrack(trackId)
     },
     [removeTrack, tracks, t],
   )
@@ -556,6 +589,7 @@ export function WaveformView({
         if (e.button !== 0) return
         suppressEdgeClick.current = false
         const target = e.target as HTMLElement
+        mixHandlePointer.current = target.closest('[data-range-handle]') ? e.pointerId : null
         if (target.closest('.waveform-clip'))
           setPointerOwner(!e.altKey && target.closest('.clip-redaction') ? 'redaction' : 'clip')
       }}
@@ -565,7 +599,20 @@ export function WaveformView({
         setPointerOwner(null)
       }}
       onClickCapture={(e) => {
-        if (!suppressEdgeClick.current || e.detail === 0) return
+        if (e.detail === 0) return
+        // A release outside a resize grip can send its click to the common ancestor (the lane).
+        // Consume that click even when the resize was disabled, cancelled, or already committed.
+        const pointerId = 'pointerId' in e.nativeEvent ? e.nativeEvent.pointerId : undefined
+        if (
+          mixHandlePointer.current !== null &&
+          (pointerId === undefined || mixHandlePointer.current === pointerId)
+        ) {
+          mixHandlePointer.current = null
+          e.preventDefault()
+          e.stopPropagation()
+          return
+        }
+        if (!suppressEdgeClick.current) return
         suppressEdgeClick.current = false
         if (!(e.target as Element).closest('.clip-redaction')) e.stopPropagation()
       }}
@@ -573,6 +620,7 @@ export function WaveformView({
       onLostPointerCapture={() => setPointerOwner(null)}
     >
       {contextMenu.menu}
+      {contextMenu.renameDialog}
       {clipFades.surface}
       <div className="feature-toolbar">
         {workspaceControls}
@@ -642,7 +690,8 @@ export function WaveformView({
                   (key === 'pasteClips' ? !clipboardAvailable : !selectedClipIds.length)
                 }
                 onClick={(event) => {
-                  setActionFailed(!action())
+                  const before = useTimelineStore.getState().clipEditBlock
+                  setActionFailed(!action() && useTimelineStore.getState().clipEditBlock === before)
                   event.currentTarget.closest('details')?.removeAttribute('open')
                   audioPanel.current?.focus()
                 }}
@@ -676,6 +725,20 @@ export function WaveformView({
         >
           fx
         </button>
+        <button
+          type="button"
+          aria-label={lockLabel}
+          title={lockLabel}
+          disabled={!lockTargets.length}
+          onClick={() =>
+            useTimelineStore.getState().setClipsLocked(
+              lockTargets.map((clip) => clip.id),
+              !allTargetsLocked,
+            )
+          }
+        >
+          <Icon name={allTargetsLocked ? 'lock' : 'lockOpen'} />
+        </button>
         <span className="transport-separator" />
         <button
           className="clip-mode"
@@ -704,7 +767,7 @@ export function WaveformView({
           +
         </button>
       </div>
-      {tracks.some((track) => track.mixLink) && (
+      {hasMixToolbar && (
         <div className="mix-range-toolbar">
           <span>
             {replacementTrack && selection
@@ -712,6 +775,7 @@ export function WaveformView({
               : t('waveform.mixRangeHint')}
           </span>
           <button
+            ref={mixToolbarAction}
             disabled={!replacementTrack}
             onClick={() => {
               replacementAnchor.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
@@ -722,457 +786,499 @@ export function WaveformView({
           </button>
         </div>
       )}
-      {/* Main area: fixed headers column + scrollable timeline */}
-      <div className="audio-scroll-body" ref={scrollBodyRef}>
-        <div style={{ display: 'flex', flexDirection: 'row' }}>
-          {/* ── Fixed headers column ──────────────────────────────────────── */}
-          <div
-            style={{
-              width: HEADER_WIDTH,
-              flexShrink: 0,
-              display: 'flex',
-              flexDirection: 'column',
-            }}
-          >
-            <div className="ruler-caption" style={{ height: RULER_HEIGHT }}>
-              {t('waveform.volume')}
+      <div className="audio-editing-body">
+        {/* Main area: fixed headers column + scrollable timeline */}
+        <div className="audio-scroll-body" ref={scrollBodyRef}>
+          <div style={{ display: 'flex', flexDirection: 'row' }}>
+            {/* ── Fixed headers column ──────────────────────────────────────── */}
+            <div
+              style={{
+                width: HEADER_WIDTH,
+                flexShrink: 0,
+                display: 'flex',
+                flexDirection: 'column',
+              }}
+            >
+              <div className="ruler-caption" style={{ height: RULER_HEIGHT }}>
+                {t('waveform.volume')}
+              </div>
+
+              {/* Track headers */}
+              {visibleTracks.map((track) => (
+                <div
+                  key={track.id}
+                  style={{
+                    height: childIds.has(track.id)
+                      ? 44
+                      : track.mixLink
+                        ? MIX_LANE_HEIGHT
+                        : LANE_HEIGHT,
+                    display: 'flex',
+                    alignItems: 'stretch',
+                  }}
+                >
+                  <TrackHeader
+                    track={track}
+                    onRemove={handleRemoveTrack}
+                    onFitWaveform={() => {
+                      void fitWaveform(track.id).catch(() => setActionFailed(true))
+                    }}
+                    onResetWaveform={() => useWaveformDisplayStore.getState().setScale(track.id, 1)}
+                    readOnly={childIds.has(track.id)}
+                    parentName={
+                      tracks.find((master) => master.mixLink?.stemTrackIds.includes(track.id))?.name
+                    }
+                    linkedNames={track.mixLink?.stemTrackIds
+                      .map((id) => tracks.find((item) => item.id === id)?.name)
+                      .join(' / ')}
+                    onMixSources={() => setMixDialogId(track.id)}
+                    collapsed={collapsedMixes.includes(track.id)}
+                    onToggleChildren={() =>
+                      setCollapsedMixes((ids) =>
+                        ids.includes(track.id)
+                          ? ids.filter((id) => id !== track.id)
+                          : [...ids, track.id],
+                      )
+                    }
+                  />
+                </div>
+              ))}
             </div>
 
-            {/* Track headers */}
-            {visibleTracks.map((track) => (
+            {/* ── Scrollable timeline viewport ──────────────────────────────── */}
+            <div
+              ref={scrollViewportRef}
+              className="audio-timeline-viewport"
+              onScroll={() => setRulerHoverX(null)}
+              style={{ flex: 1, overflowX: 'auto', overflowY: 'hidden' }}
+            >
+              {/* Audio extent plus one viewport of scrollable trailing time. */}
               <div
-                key={track.id}
                 style={{
-                  height: childIds.has(track.id)
+                  minWidth: '100%',
+                  width: rulerExtent > 0 ? `${contentWidth}px` : '100%',
+                  position: 'relative',
+                }}
+              >
+                {/* Ruler row */}
+                <div
+                  id="waveform-timeline"
+                  onPointerMove={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect()
+                    setRulerHoverX(
+                      event.clientY >= rect.top &&
+                        event.clientY < rect.bottom &&
+                        event.clientX >= rect.left &&
+                        event.clientX < rect.right
+                        ? event.clientX - rect.left
+                        : null,
+                    )
+                  }}
+                  onPointerLeave={() => setRulerHoverX(null)}
+                  onPointerCancel={() => setRulerHoverX(null)}
+                  onContextMenu={(event) => contextMenu.open(event, null)}
+                  onPointerDown={(event) => {
+                    setEditingReplacement(undefined)
+                    setReplacementOpen(false)
+                    rangeInteraction.begin(event)
+                  }}
+                  onClick={(event) => {
+                    if (!rangeInteraction.consumeClick()) handleLaneClick(event)
+                  }}
+                  style={{
+                    height: RULER_HEIGHT,
+                    width: '100%',
+                    position: 'relative',
+                    boxSizing: 'border-box',
+                    borderBottom: '1px solid var(--color-border-subtle)',
+                    cursor: 'crosshair',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <TimelineRuler
+                    scrollLeft={viewport.scrollLeft}
+                    viewportWidth={viewport.width}
+                    duration={rulerDuration}
+                    pxPerSec={rulerScale}
+                    empty={rulerExtent === 0}
+                  />
+                  <RulerBookmarks
+                    key={projectGeneration}
+                    items={bookmarks}
+                    pixelsPerSecond={pxPerSec}
+                    contentWidth={contentWidth}
+                  />
+                </div>
+
+                {/* Track lanes */}
+                {visibleTracks.map((track) => {
+                  const laneHeight = childIds.has(track.id)
                     ? 44
                     : track.mixLink
                       ? MIX_LANE_HEIGHT
-                      : LANE_HEIGHT,
-                  display: 'flex',
-                  alignItems: 'stretch',
-                }}
-              >
-                <TrackHeader
-                  track={track}
-                  onRemove={handleRemoveTrack}
-                  onFitWaveform={() => {
-                    void fitWaveform(track.id).catch(() => setActionFailed(true))
-                  }}
-                  onResetWaveform={() => useWaveformDisplayStore.getState().setScale(track.id, 1)}
-                  readOnly={childIds.has(track.id)}
-                  parentName={
-                    tracks.find((master) => master.mixLink?.stemTrackIds.includes(track.id))?.name
-                  }
-                  linkedNames={track.mixLink?.stemTrackIds
-                    .map((id) => tracks.find((item) => item.id === id)?.name)
-                    .join(' / ')}
-                  onMixSources={() => setMixDialogId(track.id)}
-                  collapsed={collapsedMixes.includes(track.id)}
-                  onToggleChildren={() =>
-                    setCollapsedMixes((ids) =>
-                      ids.includes(track.id)
-                        ? ids.filter((id) => id !== track.id)
-                        : [...ids, track.id],
-                    )
-                  }
-                />
-              </div>
-            ))}
-          </div>
-
-          {/* ── Scrollable timeline viewport ──────────────────────────────── */}
-          <div
-            ref={scrollViewportRef}
-            className="audio-timeline-viewport"
-            onScroll={() => setRulerHoverX(null)}
-            style={{ flex: 1, overflowX: 'auto', overflowY: 'hidden' }}
-          >
-            {/* Audio extent plus one viewport of scrollable trailing time. */}
-            <div
-              style={{
-                minWidth: '100%',
-                width: rulerExtent > 0 ? `${contentWidth}px` : '100%',
-                position: 'relative',
-              }}
-            >
-              {/* Ruler row */}
-              <div
-                id="waveform-timeline"
-                onPointerMove={(event) => {
-                  const rect = event.currentTarget.getBoundingClientRect()
-                  setRulerHoverX(
-                    event.clientY >= rect.top &&
-                      event.clientY < rect.bottom &&
-                      event.clientX >= rect.left &&
-                      event.clientX < rect.right
-                      ? event.clientX - rect.left
-                      : null,
-                  )
-                }}
-                onPointerLeave={() => setRulerHoverX(null)}
-                onPointerCancel={() => setRulerHoverX(null)}
-                onContextMenu={(event) => contextMenu.open(event, null)}
-                onPointerDown={(event) => {
-                  setEditingReplacement(undefined)
-                  setReplacementOpen(false)
-                  rangeInteraction.begin(event)
-                }}
-                onClick={(event) => {
-                  if (!rangeInteraction.consumeClick()) handleLaneClick(event)
-                }}
-                style={{
-                  height: RULER_HEIGHT,
-                  width: '100%',
-                  position: 'relative',
-                  boxSizing: 'border-box',
-                  borderBottom: '1px solid var(--color-border-subtle)',
-                  cursor: 'crosshair',
-                  overflow: 'hidden',
-                }}
-              >
-                <TimelineRuler
-                  scrollLeft={viewport.scrollLeft}
-                  viewportWidth={viewport.width}
-                  duration={rulerDuration}
-                  pxPerSec={rulerScale}
-                  empty={rulerExtent === 0}
-                />
-                <RulerBookmarks
-                  key={projectGeneration}
-                  items={bookmarks}
-                  pixelsPerSecond={pxPerSec}
-                  contentWidth={contentWidth}
-                />
-              </div>
-
-              {/* Track lanes */}
-              {visibleTracks.map((track) => {
-                const laneHeight = childIds.has(track.id)
-                  ? 44
-                  : track.mixLink
-                    ? MIX_LANE_HEIGHT
-                    : LANE_HEIGHT
-                const overview = redactionOverviews.get(track.id)
-                const layeredRedactions =
-                  !overlappingClips.get(track.id) &&
-                  track.clips.some((clip) => redactionDetails.has(clip.id))
-                const dimmedClips = interaction.preview ? new Set<string>() : undefined
-                return (
-                  <div
-                    key={track.id}
-                    data-lane={track.id}
-                    data-trackid={track.id}
-                    data-track-name={track.name}
-                    data-linked-child={childIds.has(track.id)}
-                    style={{
-                      height: laneHeight,
-                      position: 'relative',
-                      cursor: 'crosshair',
-                      overflow: 'hidden',
-                      borderBottom: '1px solid var(--color-border)',
-                    }}
-                    data-drop-target={interaction.preview?.targetTrackId === track.id}
-                    data-drop-invalid={
-                      interaction.preview?.targetTrackId === track.id && interaction.preview.invalid
-                    }
-                    onContextMenu={(event) => {
-                      if (childIds.has(track.id)) {
-                        contextMenu.open(event, null)
-                        return
+                      : LANE_HEIGHT
+                  const overview = redactionOverviews.get(track.id)
+                  const layeredRedactions =
+                    !overlappingClips.get(track.id) &&
+                    track.clips.some((clip) => redactionDetails.has(clip.id))
+                  const dimmedClips = interaction.preview ? new Set<string>() : undefined
+                  return (
+                    <div
+                      key={track.id}
+                      data-lane={track.id}
+                      data-trackid={track.id}
+                      data-track-name={track.name}
+                      data-linked-child={childIds.has(track.id)}
+                      style={{
+                        height: laneHeight,
+                        position: 'relative',
+                        cursor: 'crosshair',
+                        overflow: 'hidden',
+                        borderBottom: '1px solid var(--color-border)',
+                      }}
+                      data-drop-target={interaction.preview?.targetTrackId === track.id}
+                      data-drop-invalid={
+                        interaction.preview?.targetTrackId === track.id &&
+                        interaction.preview.invalid
                       }
-                      const range = useEditorStore.getState().selection
-                      const canReplace =
-                        track.mixLink && range?.origin === 'timeline' && range.trackId === track.id
-                      const applied =
-                        (event.target as HTMLElement).closest('.mix-replacement-range') ||
-                        editingReplacement
-                      contextMenu.open(
-                        event,
-                        track.id,
-                        canReplace
-                          ? [
-                              {
-                                id: 'replace-audio',
-                                label: t(
-                                  applied ? 'waveform.editReplacement' : 'waveform.replaceAudio',
-                                ),
-                                action: () => setReplacementOpen(true),
-                              },
-                            ]
-                          : [],
-                      )
-                    }}
-                    onClick={(e) => {
-                      if (!childIds.has(track.id) && !interaction.consumeClick())
-                        handleLaneClick(e, track.id)
-                    }}
-                    onPointerDown={(e) => {
-                      if (!childIds.has(track.id)) interaction.begin(e)
-                    }}
-                  >
-                    {(waveformDisplays.get(track.id)?.updating ||
-                      waveformDisplays.get(track.id)?.failed) && (
-                      <WaveformPreparationStatus display={waveformDisplays.get(track.id)!} />
-                    )}
-                    {track.clips.map((clip) => {
-                      const proposed = previewClips.get(clip.id)
-                      const dimmed =
-                        !!interaction.preview &&
-                        (interaction.preview.clipIds.includes(clip.id) ||
-                          proposed?.outputStart !== clip.outputStart)
-                      if (dimmed) dimmedClips?.add(clip.id)
-                      return (
-                        <ClipView
-                          key={clip.id}
-                          clip={clip}
-                          track={track}
-                          readOnly={childIds.has(track.id)}
-                          displayProvider={waveformDisplays.get(track.id)?.provider}
-                          waveformScale={waveformScales[track.id]}
-                          waveformGain={
-                            (waveformDisplays.get(track.id)?.provider ? 1 : clip.gain) *
-                            10 ** ((waveformGainPreviews[track.id] ?? track.gainDb ?? 0) / 20)
-                          }
-                          waveformUpdating={waveformDisplays.get(track.id)?.updating}
-                          waveform={
-                            childIds.has(track.id) ? (
-                              <LinkedClipWaveform
-                                clip={clip}
-                                track={track}
-                                tracks={tracks}
-                                provider={providersBySource.get(clip.audioSourceId)}
-                                waveformScale={waveformScales[track.id]}
-                                pxPerSec={pxPerSec}
-                                viewport={viewport}
-                              />
-                            ) : clip.sourceOverrides?.length ? (
-                              <MixClipWaveform
-                                clip={clip}
-                                onEdit={(start, end) => {
-                                  focusTimeline()
-                                  setSelectedTrackId(track.id)
-                                  useTimelineStore.getState().setSelectedClipIds([])
-                                  useEditorStore.getState().setSelection({
-                                    origin: 'timeline',
-                                    trackId: track.id,
-                                    start,
-                                    end,
-                                  })
-                                  setEditingReplacement({ start, end, trackId: track.id })
-                                  setReplacementOpen(false)
-                                }}
-                                tracks={tracks}
-                                providers={providersBySource}
-                                displayProvider={waveformDisplays.get(track.id)?.provider}
-                                waveformScale={waveformScales[track.id]}
-                                waveformGain={
-                                  (waveformDisplays.get(track.id)?.provider ? 1 : clip.gain) *
-                                  10 ** ((waveformGainPreviews[track.id] ?? track.gainDb ?? 0) / 20)
-                                }
-                                waveformUpdating={waveformDisplays.get(track.id)?.updating}
-                                pxPerSec={pxPerSec}
-                                viewport={viewport}
-                              />
-                            ) : undefined
-                          }
-                          provider={providersBySource.get(clip.audioSourceId)}
-                          pxPerSec={pxPerSec}
-                          viewport={viewport}
-                          selected={selectedClipIds.includes(clip.id)}
-                          dimmed={dimmed}
-                          displayedFades={clipFades.draftFor(clip)}
-                          fadeMenuOpen={clipFades.badgeMenuOpen === clip.id}
-                          onFadeMenu={(opener) => clipFades.openMenu(clip, opener, true)}
-                          onBegin={interaction.begin}
-                          onClick={interaction.clickClip}
-                          onTrimKey={interaction.trimKey}
-                          onFocusTimeline={focusTimeline}
-                          onEditingDrag={stopFollowing}
-                          detailedRedactions={redactionDetails.get(clip.id)?.redactions}
-                          layeredRedactions={layeredRedactions}
-                          onRedactionPin={onRedactionPin}
-                        />
-                      )
-                    })}
-                    {!!overview?.clips.length && (
-                      <RedactionOverview
-                        key={projectGeneration}
-                        geometry={overview}
-                        width={viewport.width}
-                        height={laneHeight - 1 - OVERVIEW_BAND_INSET * 2}
-                        scrollLeft={viewport.scrollLeft}
-                        dimmedClips={dimmedClips}
-                        overlappingClips={!!overlappingClips.get(track.id)}
-                      />
-                    )}
-                    {interaction.preview && (
-                      <ClipDragPreview
-                        original={track}
-                        track={
-                          interaction.preview.tracks.find((item) => item.id === track.id) ?? track
+                      onContextMenu={(event) => {
+                        if (childIds.has(track.id)) {
+                          contextMenu.open(event, null)
+                          return
                         }
-                        preview={interaction.preview}
-                        pxPerSec={pxPerSec}
-                      />
-                    )}
+                        const range = useEditorStore.getState().selection
+                        const canReplace =
+                          track.mixLink &&
+                          range?.origin === 'timeline' &&
+                          range.trackId === track.id
+                        const applied =
+                          (event.target as HTMLElement).closest('.mix-replacement-range') ||
+                          editingReplacement
+                        contextMenu.open(
+                          event,
+                          track.id,
+                          canReplace
+                            ? [
+                                {
+                                  id: 'replace-audio',
+                                  label: t(
+                                    applied ? 'waveform.editReplacement' : 'waveform.replaceAudio',
+                                  ),
+                                  action: () => setReplacementOpen(true),
+                                },
+                              ]
+                            : [],
+                        )
+                      }}
+                      onClick={(e) => {
+                        if (!childIds.has(track.id) && !interaction.consumeClick())
+                          handleLaneClick(e, track.id)
+                      }}
+                      onPointerDown={(e) => {
+                        if (!childIds.has(track.id)) interaction.begin(e)
+                      }}
+                    >
+                      {(waveformDisplays.get(track.id)?.updating ||
+                        waveformDisplays.get(track.id)?.failed) && (
+                        <WaveformPreparationStatus display={waveformDisplays.get(track.id)!} />
+                      )}
+                      {track.clips.map((clip) => {
+                        const proposed = previewClips.get(clip.id)
+                        const dimmed =
+                          !!interaction.preview &&
+                          (interaction.preview.clipIds.includes(clip.id) ||
+                            proposed?.outputStart !== clip.outputStart)
+                        if (dimmed) dimmedClips?.add(clip.id)
+                        return (
+                          <ClipView
+                            key={clip.id}
+                            clip={clip}
+                            track={track}
+                            readOnly={childIds.has(track.id)}
+                            displayProvider={waveformDisplays.get(track.id)?.provider}
+                            waveformScale={waveformScales[track.id]}
+                            waveformGain={
+                              (waveformDisplays.get(track.id)?.provider ? 1 : clip.gain) *
+                              10 ** ((waveformGainPreviews[track.id] ?? track.gainDb ?? 0) / 20)
+                            }
+                            waveformUpdating={waveformDisplays.get(track.id)?.updating}
+                            waveform={
+                              childIds.has(track.id) ? (
+                                <LinkedClipWaveform
+                                  clip={clip}
+                                  track={track}
+                                  tracks={tracks}
+                                  provider={providersBySource.get(clip.audioSourceId)}
+                                  waveformScale={waveformScales[track.id]}
+                                  pxPerSec={pxPerSec}
+                                  viewport={viewport}
+                                />
+                              ) : clip.sourceOverrides?.length ? (
+                                <MixClipWaveform
+                                  clip={clip}
+                                  onEdit={(start, end) => {
+                                    focusTimeline()
+                                    setSelectedTrackId(track.id)
+                                    useTimelineStore.getState().setSelectedClipIds([])
+                                    useEditorStore.getState().setSelection({
+                                      origin: 'timeline',
+                                      trackId: track.id,
+                                      start,
+                                      end,
+                                    })
+                                    setEditingReplacement({ start, end, trackId: track.id })
+                                    setReplacementOpen(false)
+                                  }}
+                                  tracks={tracks}
+                                  providers={providersBySource}
+                                  displayProvider={waveformDisplays.get(track.id)?.provider}
+                                  waveformScale={waveformScales[track.id]}
+                                  waveformGain={
+                                    (waveformDisplays.get(track.id)?.provider ? 1 : clip.gain) *
+                                    10 **
+                                      ((waveformGainPreviews[track.id] ?? track.gainDb ?? 0) / 20)
+                                  }
+                                  waveformUpdating={waveformDisplays.get(track.id)?.updating}
+                                  pxPerSec={pxPerSec}
+                                  viewport={viewport}
+                                />
+                              ) : undefined
+                            }
+                            provider={providersBySource.get(clip.audioSourceId)}
+                            pxPerSec={pxPerSec}
+                            viewport={viewport}
+                            selected={selectedClipIds.includes(clip.id)}
+                            dimmed={dimmed}
+                            displayedFades={clipFades.draftFor(clip)}
+                            fadeMenuOpen={clipFades.badgeMenuOpen === clip.id}
+                            onFadeMenu={(opener) => clipFades.openMenu(clip, opener, true)}
+                            onBegin={interaction.begin}
+                            onClick={interaction.clickClip}
+                            onTrimKey={interaction.trimKey}
+                            onFocusTimeline={focusTimeline}
+                            onEditingDrag={stopFollowing}
+                            detailedRedactions={redactionDetails.get(clip.id)?.redactions}
+                            layeredRedactions={layeredRedactions}
+                            onRedactionPin={onRedactionPin}
+                          />
+                        )
+                      })}
+                      {!!overview?.clips.length && (
+                        <RedactionOverview
+                          key={projectGeneration}
+                          geometry={overview}
+                          width={viewport.width}
+                          height={laneHeight - 1 - OVERVIEW_BAND_INSET * 2}
+                          scrollLeft={viewport.scrollLeft}
+                          dimmedClips={dimmedClips}
+                          overlappingClips={!!overlappingClips.get(track.id)}
+                        />
+                      )}
+                      {interaction.preview && (
+                        <ClipDragPreview
+                          original={track}
+                          track={
+                            interaction.preview.tracks.find((item) => item.id === track.id) ?? track
+                          }
+                          preview={interaction.preview}
+                          pxPerSec={pxPerSec}
+                        />
+                      )}
 
-                    {selection && selection.trackId === track.id && (
-                      <TimelineSelectionOverlay
-                        selection={selection}
-                        pxPerSec={pxPerSec}
-                        trackColor={trackPresentationColor(track.color)}
-                      />
-                    )}
-                    {replacementTrack?.id === track.id && selection && editingReplacement && (
-                      <RangeSelectionHandles
-                        selection={selection}
-                        pxPerSec={pxPerSec}
-                        duration={duration}
-                        onEditingDrag={stopFollowing}
-                        onCommit={(next) => {
-                          const original = editingReplacement
-                          const state = getMixRangeState(track, original.start, original.end)
-                          if (state.kind !== 'uniform') return false
-                          const ok = useTimelineStore
-                            .getState()
-                            .replaceMixSources(track.id, next.start, next.end, state.ids, original)
-                          if (ok)
-                            setEditingReplacement({
-                              start: next.start,
-                              end: next.end,
-                              trackId: track.id,
-                            })
-                          else setMixFeedback(t('waveform.mixCoverageFailed'))
-                          return ok
-                        }}
-                      />
-                    )}
-                    {replacementTrack?.id === track.id && selection && (
-                      <button
-                        ref={replacementAnchor}
-                        className="mix-replace-trigger"
-                        aria-label={replacementLabel}
-                        title={replacementLabel}
-                        style={{
-                          left: Math.max(
-                            viewport.scrollLeft + 4,
-                            Math.min(
-                              ((selection.start + selection.end) / 2) * pxPerSec -
-                                ((selection.end - selection.start) * pxPerSec < 140 ? 14 : 60),
-                              viewport.scrollLeft + viewport.width - 132,
-                            ),
-                          ),
-                        }}
-                        onPointerDown={(event) => event.stopPropagation()}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          setReplacementOpen(true)
-                        }}
-                      >
-                        {(selection.end - selection.start) * pxPerSec < 140 ? (
-                          <svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 16 16"
-                            aria-hidden="true"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <path d="M2 5h11m-3-3 3 3-3 3M14 11H3m3-3-3 3 3 3" />
-                          </svg>
-                        ) : (
-                          replacementLabel
-                        )}
-                      </button>
-                    )}
-                    {/* Gap overlays — cover waveform between clips */}
-                    {(() => {
-                      const sorted = [...track.clips].sort((a, b) => a.outputStart - b.outputStart)
-                      return sorted.slice(0, -1).flatMap((clip, i) => {
-                        const clipEnd = clip.outputStart + (clip.sourceEnd - clip.sourceStart)
-                        const nextStart = sorted[i + 1].outputStart
-                        if (nextStart <= clipEnd + 0.001) return []
-                        const left = clipEnd * pxPerSec
-                        const width = (nextStart - clipEnd) * pxPerSec
-                        return [
-                          <div
-                            key={`gap-${clip.id}`}
-                            style={{
-                              position: 'absolute',
-                              left,
-                              width,
-                              top: 0,
-                              bottom: 0,
-                              backgroundColor: 'var(--color-bg-secondary)',
-                              pointerEvents: 'none',
-                              zIndex: 6,
-                            }}
-                          />,
-                        ]
-                      })
-                    })()}
-                    {audioDrop?.placement.kind === 'existing-track' &&
-                      audioDrop.placement.trackId === track.id && (
-                        <div
-                          className="audio-drop-outline"
-                          data-valid={audioDrop.valid}
+                      {selection && selection.trackId === track.id && (
+                        <TimelineSelectionOverlay
+                          selection={selection}
+                          pxPerSec={pxPerSec}
+                          trackColor={trackPresentationColor(track.color)}
+                        />
+                      )}
+                      {replacementTrack?.id === track.id && selection && editingReplacement && (
+                        <RangeSelectionHandles
+                          selection={selection}
+                          pxPerSec={pxPerSec}
+                          duration={duration}
+                          disabled={mixRangeTouchesLockedClip(
+                            track,
+                            editingReplacement.start,
+                            editingReplacement.end,
+                          )}
+                          isProtected={(next) => {
+                            const current = useTimelineStore
+                              .getState()
+                              .tracks.find((item) => item.id === track.id)
+                            return (
+                              !!current &&
+                              (mixRangeTouchesLockedClip(
+                                current,
+                                editingReplacement.start,
+                                editingReplacement.end,
+                              ) ||
+                                mixRangeTouchesLockedClip(current, next.start, next.end))
+                            )
+                          }}
+                          onBlocked={() => reportClipEditBlock('lockedClip')}
+                          onEditingDrag={stopFollowing}
+                          onCommit={(next) => {
+                            const original = editingReplacement
+                            const state = getMixRangeState(track, original.start, original.end)
+                            if (state.kind !== 'uniform') return false
+                            const timeline = useTimelineStore.getState()
+                            const ok = timeline.replaceMixSources(
+                              track.id,
+                              next.start,
+                              next.end,
+                              state.ids,
+                              original,
+                            )
+                            if (ok)
+                              setEditingReplacement({
+                                start: next.start,
+                                end: next.end,
+                                trackId: track.id,
+                              })
+                            else if (
+                              useTimelineStore.getState().clipEditBlock === timeline.clipEditBlock
+                            )
+                              setMixFeedback(t('waveform.mixCoverageFailed'))
+                            return ok
+                          }}
+                        />
+                      )}
+                      {replacementTrack?.id === track.id && selection && (
+                        <button
+                          ref={replacementAnchor}
+                          className="mix-replace-trigger"
+                          aria-label={replacementLabel}
+                          title={replacementLabel}
                           style={{
-                            left: audioDrop.placement.outputStart * rulerScale,
-                            width: audioDrop.duration * rulerScale,
+                            left: Math.max(
+                              viewport.scrollLeft + 4,
+                              Math.min(
+                                ((selection.start + selection.end) / 2) * pxPerSec -
+                                  ((selection.end - selection.start) * pxPerSec < 140 ? 14 : 60),
+                                viewport.scrollLeft + viewport.width - 132,
+                              ),
+                            ),
+                          }}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            setReplacementOpen(true)
                           }}
                         >
-                          <span>{audioDrop.displayName}</span>
-                        </div>
+                          {(selection.end - selection.start) * pxPerSec < 140 ? (
+                            <svg
+                              width="14"
+                              height="14"
+                              viewBox="0 0 16 16"
+                              aria-hidden="true"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M2 5h11m-3-3 3 3-3 3M14 11H3m3-3-3 3 3 3" />
+                            </svg>
+                          ) : (
+                            replacementLabel
+                          )}
+                        </button>
                       )}
-                  </div>
-                )
-              })}
+                      {/* Gap overlays — cover waveform between clips */}
+                      {(() => {
+                        const sorted = [...track.clips].sort(
+                          (a, b) => a.outputStart - b.outputStart,
+                        )
+                        return sorted.slice(0, -1).flatMap((clip, i) => {
+                          const clipEnd = clip.outputStart + (clip.sourceEnd - clip.sourceStart)
+                          const nextStart = sorted[i + 1].outputStart
+                          if (nextStart <= clipEnd + 0.001) return []
+                          const left = clipEnd * pxPerSec
+                          const width = (nextStart - clipEnd) * pxPerSec
+                          return [
+                            <div
+                              key={`gap-${clip.id}`}
+                              style={{
+                                position: 'absolute',
+                                left,
+                                width,
+                                top: 0,
+                                bottom: 0,
+                                backgroundColor: 'var(--color-bg-secondary)',
+                                pointerEvents: 'none',
+                                zIndex: 6,
+                              }}
+                            />,
+                          ]
+                        })
+                      })()}
+                      {audioDrop?.placement.kind === 'existing-track' &&
+                        audioDrop.placement.trackId === track.id && (
+                          <div
+                            className="audio-drop-outline"
+                            data-valid={audioDrop.valid}
+                            style={{
+                              left: audioDrop.placement.outputStart * rulerScale,
+                              width: audioDrop.duration * rulerScale,
+                            }}
+                          >
+                            <span>{audioDrop.displayName}</span>
+                          </div>
+                        )}
+                    </div>
+                  )
+                })}
 
-              {selection && <TimelineSelectionOverlay selection={selection} pxPerSec={pxPerSec} />}
-              <div
-                ref={rulerHover}
-                hidden
-                aria-hidden="true"
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  bottom: 0,
-                  borderLeft: '1px dashed color-mix(in srgb, var(--color-accent) 70%, transparent)',
-                  pointerEvents: 'none',
-                  zIndex: 28,
-                }}
-              />
+                {selection && (
+                  <TimelineSelectionOverlay selection={selection} pxPerSec={pxPerSec} />
+                )}
+                <div
+                  ref={rulerHover}
+                  hidden
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    bottom: 0,
+                    borderLeft:
+                      '1px dashed color-mix(in srgb, var(--color-accent) 70%, transparent)',
+                    pointerEvents: 'none',
+                    zIndex: 28,
+                  }}
+                />
 
-              {/* Global playhead — inside scrollable content so it scrolls with clips */}
-              <TimelinePlayhead pxPerSec={pxPerSec} />
+                {/* Global playhead — inside scrollable content so it scrolls with clips */}
+                <TimelinePlayhead pxPerSec={pxPerSec} />
+              </div>
+            </div>
+          </div>
+          <div
+            className="audio-add-track-row"
+            style={{ gridTemplateColumns: `${HEADER_WIDTH}px minmax(0, 1fr)` }}
+            data-drop-active={droppingNewTrack}
+          >
+            <button className="audio-add-track" disabled={isImporting} onClick={onAddTrack}>
+              {droppingNewTrack ? t('waveform.dropNewTrack') : t('waveform.addTrack')}
+            </button>
+            <div className="audio-add-track-lane" ref={newTrackDropRef}>
+              {droppingNewTrack && (
+                <div
+                  className="audio-drop-outline"
+                  data-valid="true"
+                  style={{
+                    left: -(scrollViewportRef.current?.scrollLeft ?? 0),
+                    width: audioDrop.duration * rulerScale,
+                  }}
+                >
+                  <span>{audioDrop.displayName}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>
-        <div
-          className="audio-add-track-row"
-          style={{ gridTemplateColumns: `${HEADER_WIDTH}px minmax(0, 1fr)` }}
-          data-drop-active={droppingNewTrack}
-        >
-          <button className="audio-add-track" disabled={isImporting} onClick={onAddTrack}>
-            {droppingNewTrack ? t('waveform.dropNewTrack') : t('waveform.addTrack')}
-          </button>
-          <div className="audio-add-track-lane" ref={newTrackDropRef}>
-            {droppingNewTrack && (
-              <div
-                className="audio-drop-outline"
-                data-valid="true"
-                style={{
-                  left: -(scrollViewportRef.current?.scrollLeft ?? 0),
-                  width: audioDrop.duration * rulerScale,
-                }}
-              >
-                <span>{audioDrop.displayName}</span>
-              </div>
-            )}
-          </div>
+        <div className="timeline-playback-anchor" style={{ marginLeft: HEADER_WIDTH }}>
+          <TimelinePlaybackControls {...navigation} />
         </div>
       </div>
       <TimelineScrollbar
@@ -1188,9 +1294,11 @@ export function WaveformView({
           track={mixDialogTrack}
           tracks={tracks}
           onApply={(ids) => {
-            const ok = useTimelineStore.getState().setMixLink(mixDialogTrack.id, ids)
-            if (ok) setMixFeedback(t('waveform.mixLinksSaved'))
-            return ok
+            const result = runMixDialogEdit((onBlocked) =>
+              useTimelineStore.getState().setMixLink(mixDialogTrack.id, ids, onBlocked),
+            )
+            if (result === true) setMixFeedback(t('waveform.mixLinksSaved'))
+            return result
           }}
           onClose={() => setMixDialogId(null)}
         />
@@ -1208,10 +1316,19 @@ export function WaveformView({
             useEditorStore.getState().setSelection({ ...selection, start, end })
           }
           onApply={(ids, start, end) => {
-            const ok = useTimelineStore
-              .getState()
-              .replaceMixSources(replacementTrack.id, start, end, ids, editingReplacement)
-            if (ok) {
+            const result = runMixDialogEdit((onBlocked) =>
+              useTimelineStore
+                .getState()
+                .replaceMixSources(
+                  replacementTrack.id,
+                  start,
+                  end,
+                  ids,
+                  editingReplacement,
+                  onBlocked,
+                ),
+            )
+            if (result === true) {
               setEditingReplacement({ start, end, trackId: replacementTrack.id })
               useEditorStore.getState().setSelection({ ...selection, start, end })
               setMixFeedback(
@@ -1220,17 +1337,19 @@ export function WaveformView({
                 }),
               )
             }
-            return ok
+            return result
           }}
           onRestore={(start, end) => {
-            const ok = useTimelineStore
-              .getState()
-              .restoreMixSources(replacementTrack.id, start, end)
-            if (ok) {
+            const result = runMixDialogEdit((onBlocked) =>
+              useTimelineStore
+                .getState()
+                .restoreMixSources(replacementTrack.id, start, end, onBlocked),
+            )
+            if (result === true) {
               setEditingReplacement(undefined)
               setMixFeedback(t('waveform.mixRestored'))
             }
-            return ok
+            return result
           }}
           onClose={closeReplacement}
         />
@@ -1265,7 +1384,6 @@ export function WaveformView({
               )}
         </span>
         {audioDetails}
-        <TimelinePlaybackControls {...navigation} />
       </div>
     </div>
   )
