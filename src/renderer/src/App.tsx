@@ -1030,10 +1030,11 @@ export default function App() {
           <Button
             size="sm"
             variant="ghost"
+            className="project-save-button"
             disabled={Boolean(importState)}
             onClick={() => void save(false)}
           >
-            {t('common.save')}
+            <Icon name="download" /> {t('common.save')}
           </Button>
 
           <Button
