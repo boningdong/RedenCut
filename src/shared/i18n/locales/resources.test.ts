@@ -14,6 +14,7 @@ const requiredGroups = [
   'app',
   'bookmarks',
   'transport',
+  'clipProtection',
   'clipFades',
   'waveform',
   'transcript',

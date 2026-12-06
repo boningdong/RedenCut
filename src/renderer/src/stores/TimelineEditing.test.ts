@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Clip, Track } from '@shared/ProjectTypes'
+import type { WorkspaceToken } from '@shared/session.types'
 import { useTimelineStore } from './TimelineStore'
+import { useEditorStore } from './editor.store'
+import { planClipPlacement } from '../domain/TimelinePlacement'
 
 const clip = (id: string, trackId = 'track', outputStart = 0): Clip => ({
   id,
@@ -30,11 +33,90 @@ const makeTracks = (): Track[] => [
 const state = () => useTimelineStore.getState()
 
 beforeEach(() => {
+  useEditorStore.getState().reset()
   state().reset()
   useTimelineStore.setState({ tracks: makeTracks() })
 })
 
 describe('timeline editing state', () => {
+  it('protects mixed mutations and indirect Insert shifts without consuming Undo or Redo', () => {
+    state().setClipsLocked(['two'], true)
+    state().setTrackVolume('track', 0.7)
+    void state().undo()
+    const { tracks, undoStack, redoStack } = state()
+    useEditorStore.getState().loadSession({
+      workspaceToken: 'clip-protection-test' as WorkspaceToken,
+      revision: 1,
+      workspace: { kind: 'temporary', displayName: 'Untitled', portable: true },
+      sources: [],
+      speechAnalyses: [],
+      draft: {
+        tracks,
+        export: { format: 'mp3', targetLUFS: -16, truePeakDbTP: -1.5, sampleRate: 48_000 },
+      },
+    })
+    const plan = planClipPlacement(tracks, ['one'], 'one', 3, 'track', { insert: true })!
+    expect(plan.tracks[0].clips.find(({ id }) => id === 'two')?.outputStart).toBe(5)
+    expect(state().commitStructuralEdit(tracks, plan.tracks, 'Insert clip')).toBe(false)
+    expect(state().redactRange('track', 1, 4)).toBe(false)
+    expect(state().removeClips(['one', 'two'])).toBe(false)
+    expect(state().setClipsMuted(['one', 'two'], true)).toBe(false)
+    state().setSelectedClipId('two')
+    state().splitAt(4)
+    expect(state().removeTrack('track')).toBe(false)
+    expect(state().tracks).toBe(tracks)
+    expect(state().undoStack).toBe(undoStack)
+    expect(state().redoStack).toBe(redoStack)
+    expect(state().clipEditBlock?.reason).toBe('lockedClip')
+    expect(useEditorStore.getState()).toMatchObject({ localEditRevision: 0, isDirty: false })
+
+    state().setClipsLocked(['two'], false)
+    const unlocked = state().tracks
+    const unlockedPlan = planClipPlacement(unlocked, ['one'], 'one', 3, 'track', { insert: true })!
+    expect(state().commitStructuralEdit(unlocked, unlockedPlan.tracks, 'Insert clip')).toBe(true)
+    expect(state().tracks[0].clips.find(({ id }) => id === 'two')?.outputStart).toBe(5)
+  })
+
+  it('shares an optional group name and protects the locked member through history', () => {
+    expect(state().groupClips(['one', 'two'])).toBe(true)
+    const group = state().tracks[0].clips[0].group!
+    expect(group.name).toBeUndefined()
+    expect(state().changeClipGroup(group.id, ' Intro ')).toBe(true)
+    expect(state().tracks[0].clips.map((item) => item.group?.name)).toEqual(['Intro', 'Intro'])
+    state().setClipsLocked(['two'], true)
+    expect(state().changeClipGroup(group.id, 'Outro')).toBe(false)
+    expect(state().changeClipGroup(group.id, null)).toBe(false)
+    expect(state().removeClips(['one'])).toBe(true)
+    expect(state().tracks[0].clips[0]).toMatchObject({
+      id: 'two',
+      locked: true,
+      group: { name: 'Intro' },
+    })
+    void state().undo()
+    expect(state().tracks[0].clips.map((item) => item.id)).toEqual(['one', 'two'])
+    void state().redo()
+    expect(state().tracks[0].clips).toHaveLength(1)
+    state().setClipsLocked(['two'], false)
+    expect(state().changeClipGroup(group.id, null)).toBe(true)
+    expect(state().tracks[0].clips[0].group).toBeUndefined()
+  })
+
+  it('protects clip bookmarks and fades while permitting fixed bookmarks', () => {
+    state().setSelectedClipId('one')
+    expect(state().addBookmarks('clip', 1)).toBe(true)
+    const bookmark = state().tracks[0].clips[0].bookmarks![0]
+    const expectedClip = state().tracks[0].clips[0]
+    const fade = { enabled: true, durationSeconds: 0.5, curve: 's' } as const
+    state().setClipsLocked(['one'], true)
+    expect(state().changeBookmark(bookmark.id, null)).toBe(false)
+    expect(state().addBookmarks('clip', 1.5)).toBe(false)
+    expect(state().addBookmarks('timeline', 1.5)).toBe(true)
+    const { projectGeneration, tracks } = state()
+    state().updateClipFade(expectedClip, projectGeneration, 'in', fade)
+    state().updateClipFade(tracks[0].clips[0], projectGeneration, 'in', fade)
+    expect(state().tracks).toBe(tracks)
+    expect(state().clipEditBlock?.reason).toBe('lockedClip')
+  })
   it('normalizes unique valid selection IDs and a valid primary clip', () => {
     state().setSelectedClipIds(['two', 'missing', 'one', 'two'], 'one')
     expect(state().selectedClipIds).toEqual(['two', 'one'])

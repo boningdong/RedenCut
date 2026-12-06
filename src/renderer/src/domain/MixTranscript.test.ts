@@ -1,6 +1,7 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { Track } from '@shared/ProjectTypes'
 import type { RendererSpeechAnalysis } from '@shared/speech.types'
+import * as redactions from '@shared/ClipRedactions'
 import { projectTranscript } from './transcriptProjection'
 import { resolveTranscriptSelection } from './transcriptSelection'
 const track = (id: string): Track => ({
@@ -112,4 +113,67 @@ it('redacting an original-text fragment cannot cross into a replacement interval
     editable: true,
     sourceRanges: [{ start: 1, end: 2 }],
   })
+})
+
+it('merges once for multiple routed spans without losing coverage at a frame-rounded edge', () => {
+  const { mix, stem } = fixture()
+  const frame = 1 / 48000
+  const masterStart = 1 + 0.25 * frame
+  const speechEnd = 10 + 0.2 * frame
+  const master = Object.assign(mix.clips[0], {
+    sourceStart: masterStart,
+    sourceEnd: 3,
+    outputStart: 1,
+    sourceOverrides: [{ id: 'o', sourceStart: masterStart, sourceEnd: 2, stemTrackIds: ['stem'] }],
+    redactions: [
+      { id: 'edge-end', sourceStart: 1 + 0.1 * frame, sourceEnd: 1 + 0.2 * frame },
+      { id: 'edge-start', sourceStart: 1 - frame, sourceEnd: 1 + 0.15 * frame },
+      { id: 'inside', sourceStart: 2, sourceEnd: 2.5 },
+      { id: 'touching', sourceStart: 2.5, sourceEnd: 3 },
+    ],
+  })
+  Object.assign(stem.clips[0], {
+    sourceStart: 10,
+    sourceEnd: 12,
+    outputStart: 1,
+    redactions: [{ id: 'ignored-child-overlay', sourceStart: 10, sourceEnd: 12 }],
+  })
+  const childAnalysis = analysis('stem')
+  Object.assign(childAnalysis.alignment.acousticEditUnits[0], {
+    sourceStart: 10 - 0.1 * frame,
+    sourceEnd: speechEnd,
+  })
+  const merge = vi.spyOn(redactions, 'mergeSourceIntervals')
+  try {
+    const { units } = projectTranscript([analysis('mix'), childAnalysis], [mix, stem])
+    expect(merge).toHaveBeenCalledTimes(1)
+    expect(units).toHaveLength(2)
+    const [edge, retainedMaster] = units
+    const stemScope = JSON.stringify([childAnalysis.audioSourceId, 'r', 'stem', 'clip-stem'])
+    // The original per-span projector translated each overlay before clipping to [10, 11).
+    expect(edge).toMatchObject({
+      scopeId: JSON.stringify([stemScope, 'mix', 'clip-mix', 1, 2]),
+      track: { id: 'stem' },
+      clip: { id: 'clip-stem' },
+      replacement: { track: { id: 'mix' }, clip: { id: 'clip-mix' }, sourceOffset: -9 },
+      projectionBounds: { sourceStart: 10, sourceEnd: 11 },
+      sourceStart: 10,
+      sourceEnd: speechEnd,
+      partial: true,
+      redaction: 'full',
+      muted: true,
+    })
+    expect(edge.analysis).toBe(childAnalysis)
+    expect(edge.outputStart).toBeCloseTo(1 - 0.25 * frame, 12)
+    expect(edge.outputEnd! - edge.outputStart!).toBeCloseTo(0.2 * frame, 12)
+    expect(edge.clip.redactions?.map(({ id }) => id)).toEqual(master.redactions.map(({ id }) => id))
+    expect(retainedMaster).toMatchObject({
+      clip: { id: 'clip-mix' },
+      sourceStart: 2,
+      sourceEnd: 3,
+      redaction: 'full',
+    })
+  } finally {
+    merge.mockRestore()
+  }
 })

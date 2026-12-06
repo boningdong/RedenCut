@@ -27,12 +27,14 @@
 - Keep app-wide identity and project-extension values in [`src/shared/constants.ts`](../src/shared/constants.ts).
 - Project format version 5 adds fixed bookmarks to the project and source-time bookmarks to their clips. Versions 2–4 open with no new bookmarks; legacy `markers` retain their separate saved representation.
 - Project format version 6 adds optional per-clip Fade in and Fade out settings; versions 2–5 open without clip fades. Apply uses the existing track snapshot; settings drafts are renderer-only.
+- Project format version 7 saves clip locks and optional group membership and names in the track snapshot. Versions 2–6 open with unlocked, ungrouped clips.
 - Keep clip bookmark changes in the same history entry as their clip edits. Splits partition bookmark points, and trims discard excluded points rather than storing them as hidden clip data. Bookmark metadata does not participate in playback or export composition.
 
 ## Clip Editing
 
 - Pure placement and trimming calculations belong to [`TimelinePlacement.ts`](../src/renderer/src/domain/TimelinePlacement.ts) and [`TimelineEdits.ts`](../src/renderer/src/domain/TimelineEdits.ts); pointer previews belong to [`UseClipInteraction.ts`](../src/renderer/src/components/Waveform/UseClipInteraction.ts).
 - Commit structural clip edits through `TimelineStore.commitStructuralEdit` against the expected track snapshot. Reject stale previews; canceled and unchanged gestures add no history entry.
+- Validate clip protection at timeline publication, after Insert shifts and Mix synchronization where applicable. If a protected clip would change, publish none of the edit. Explicit unlock and chronological Undo/Redo are the ways to restore editability. Linked Mix children stay read-only and cannot carry clip locks or group membership.
 - External audio drop uses the shared exact-placement check in `AudioDropPlacement.ts`. Main owns file identity and duration and grants a single-use selection after release; the renderer owns editable viewport geometry. Revalidate placement with a reserved live draft before publishing managed media and apply the committed drop as one timeline history entry.
 - macOS Finder drag events use the app-owned AppKit destination in `src/main/audio/import/native/AudioDrop.mm`. The destination reads only the current drag pasteboard and leaves ordinary input with Chromium. `npm run dev` builds the module on Apple Silicon; `npm run package:mac -- --dir` builds and verifies the signed module with the packaged Electron executable. The shared Linux build does not need AppKit or the native compiler.
 - The project-local [`TimelineClipboardStore`](../src/renderer/src/stores/TimelineClipboardStore.ts) resets on project replacement. [`ClipClipboardActions`](../src/renderer/src/actions/ClipClipboardActions.ts) shares original audio sources while assigning independent clip and redaction identities to copies.
@@ -140,6 +142,7 @@ The [transcript processing contract](transcript-processing.md) defines task sele
 - Reuse analysis indices and bounded source-range membership only for source-derived data. Keep native text rendering identity separate from clip occurrence identity, and resolve seek, playback highlighting and editing against current committed occurrences.
 - Keep acoustic selection resolution independent of the Continuous text / By speaker display mode and never infer source time from text pixel position.
 - Apply canonical text edits to exact clip occurrences using `redactTranscriptRange` or `redactClipRanges`; ambiguous selections must not silently select a track or duplicate clip.
+- Apply a legacy transcript selection spanning tracks through one batched redaction commit so a lock on one clip protects the whole edit.
 - Derive text redaction coverage from clip overlays: full coverage strikes text, partial coverage is disclosed, and ordinary mute only dims it.
 - Preserve coarse acoustic boundaries and disclose partial clipped units instead of inventing character timestamps.
 

@@ -1,4 +1,4 @@
-import { useTrackContent } from '../../hooks/UseTrackContent'
+import { useTranscriptTrackContent } from '../../hooks/UseTrackContent'
 import type { SpeechBatchScope } from '@shared/speechBatch.types'
 import type { SpeechTaskSelection } from '@shared/SpeechTaskPlanner'
 import { SpeechTaskPopover } from './SpeechTaskPopover'
@@ -37,7 +37,7 @@ import { useEditorStore, type EditorSelection } from '../../stores/editor.store'
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { seekFromTranscript } from '../../actions/PlaybackActions'
 import type { Word } from '@shared/ProjectTypes'
-import { getWordClipState, type WordClipState } from '../../utils/wordClipState'
+import { getWordClipStates } from '../../utils/wordClipState'
 import { getWordOutputTime } from '../../utils/wordOutputTime'
 import { trackPresentationColor } from '../../themes/trackColors'
 import { CanonicalTranscriptPanel } from './CanonicalTranscriptPanel'
@@ -95,7 +95,7 @@ function LegacyTranscriptPanel({
   const visibleTrackIds = useTranscriptStore((s) => s.visibleTrackIds)
   const toggleTrackVisibility = useTranscriptStore((s) => s.toggleTrackVisibility)
 
-  const tracks = useTrackContent()
+  const tracks = useTranscriptTrackContent()
 
   const setSelection = useEditorStore((s) => s.setSelection)
   const markEdited = useEditorStore((s) => s.markEdited)
@@ -218,11 +218,7 @@ function LegacyTranscriptPanel({
 
   // ── Clip state map — computed once per words+tracks change ───────────────
   // Declared here (before handleDeleteFromSelection) to avoid temporal dead zone.
-  const clipStateMap = useMemo(() => {
-    const m = new Map<string, WordClipState>()
-    for (const w of words) m.set(w.id, getWordClipState(w, tracks))
-    return m
-  }, [words, tracks])
+  const clipStateMap = useMemo(() => getWordClipStates(words, tracks), [words, tracks])
 
   // ── Delete/Backspace: mute the words that intersect the native selection ──
   const handleDeleteFromSelection = useCallback(() => {
@@ -239,10 +235,7 @@ function LegacyTranscriptPanel({
     })
     if (selected.length === 0) return
 
-    // Group by trackId — redactRange is track-scoped so each track gets its own call.
-    // This correctly handles mixed-track selections and prevents a mute on track 2
-    // from landing on track 1 (which happened when routing by source identity, since
-    // multiple tracks can share the same source file).
+    // Resolve per-track ranges, then submit one transaction for the text selection.
     const byTrack = new Map<string, typeof selected>()
     for (const w of selected) {
       if (!w.trackId) continue // legacy words without trackId — skip
@@ -251,12 +244,13 @@ function LegacyTranscriptPanel({
       byTrack.set(w.trackId, arr)
     }
 
-    const { redactRange } = useTimelineStore.getState()
+    const ranges = new Map<string, { start: number; end: number }>()
     for (const [trackId, tWords] of byTrack) {
       const tStart = Math.min(...tWords.map((w) => w.start))
       const tEnd = Math.max(...tWords.map((w) => w.end))
-      redactRange(trackId, tStart, tEnd)
+      ranges.set(trackId, { start: tStart, end: tEnd })
     }
+    if (!useTimelineStore.getState().redactRanges(ranges)) return
     sel.removeAllRanges()
     setSelection(null)
   }, [words, setSelection, clipStateMap])
@@ -468,6 +462,7 @@ function LegacyTranscriptPanel({
       </div>
       {/* ── Body ────────────────────────────────────────────────────────── */}
       <TranscriptBookmarkDocument
+        tracks={tracks}
         speech={bookmarkSpeech}
         elements={wordEls}
         documentRef={containerRef}

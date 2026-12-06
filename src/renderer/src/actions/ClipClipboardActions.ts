@@ -32,6 +32,8 @@ function cloneClipForPaste(clip: Clip, trackId: string): Clip {
     ...cloneClipMetadata(clip),
     id: crypto.randomUUID(),
     trackId,
+    group: undefined,
+    locked: undefined,
     bookmarks: clip.bookmarks?.map((bookmark) => ({ ...bookmark, id: crypto.randomUUID() })),
     sourceOverrides: clip.sourceOverrides?.map((override) => ({
       ...override,
@@ -236,8 +238,9 @@ export function copyClips(): boolean {
 export function cutClips(): boolean {
   const contents = selectedClipboardContents()
   if (!contents) return false
+  if (!useTimelineStore.getState().removeClips(contents.clips.map(({ clip }) => clip.id)))
+    return false
   useTimelineClipboardStore.getState().setContents(contents)
-  useTimelineStore.getState().removeClips(contents.clips.map(({ clip }) => clip.id))
   useEditorStore.getState().setSelection(null)
   return true
 }

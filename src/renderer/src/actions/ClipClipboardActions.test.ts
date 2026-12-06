@@ -123,6 +123,47 @@ describe('clip clipboard actions', () => {
     expect(undoStack[undoStack.length - 1]?.label).toBe('Paste clips')
   })
 
+  it('preserves the old clipboard on blocked cut and creates independent unlocked copies', () => {
+    const timeline = useTimelineStore.getState
+    const clipboard = useTimelineClipboardStore.getState
+    timeline().setSelectedClipIds(['a'])
+    expect(copyClips()).toBe(true)
+    const previous = clipboard().contents
+    timeline().groupClips(['a', 'b'])
+    timeline().setClipsLocked(['b'], true)
+    const { tracks } = timeline()
+    expect(cutClips()).toBe(false)
+    expect(clipboard().contents).toBe(previous)
+    expect(timeline().tracks).toBe(tracks)
+    expect(copyClips()).toBe(true)
+    usePlaybackStore.getState().setCurrentTime(8)
+    expect(pasteClips()).toBe(true)
+    expect(
+      allClips()
+        .filter(({ id }) => id !== 'a' && id !== 'b')
+        .map(({ locked, group }) => [locked, group]),
+    ).toEqual([
+      [undefined, undefined],
+      [undefined, undefined],
+    ])
+  })
+
+  it('rejects Insert paste if it would shift a nonselected locked clip', () => {
+    const timeline = useTimelineStore.getState
+    timeline().setSelectedClipIds(['a'])
+    expect(copyClips()).toBe(true)
+    timeline().setSelectedTrackId('track-b')
+    timeline().setInsertMode(true)
+    timeline().setClipsLocked(['b'], true)
+    usePlaybackStore.getState().setCurrentTime(3)
+    const { tracks } = timeline()
+    expect(pasteClips()).toBe(false)
+    expect(timeline().tracks).toBe(tracks)
+    timeline().setClipsLocked(['b'], false)
+    expect(pasteClips()).toBe(true)
+    expect(allClips().find(({ id }) => id === 'b')?.outputStart).toBe(5)
+  })
+
   it('cuts a batch in one undo step and leaves its clipboard available', () => {
     useEditorStore.getState().setSelection({ origin: 'clip', trackId: 'one', start: 0, end: 5 })
 

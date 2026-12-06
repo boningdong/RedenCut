@@ -13,8 +13,23 @@ import { setAudioPlayerInstance } from '@shared/PlayerTypes'
 import { TranscriptPanel } from './TranscriptPanel'
 import { useSpeechBatchStore } from '../../stores/speechBatch.store'
 import { useLocaleStore } from '../../stores/locale.store'
+import * as transcriptProjection from '../../domain/transcriptProjection'
 
 const sourceId = '550e8400-e29b-41d4-a716-446655440000'
+const timeline = useTimelineStore.getState
+
+function selectSpeech() {
+  const word = document.querySelector('[data-unit-id="speech"]')!
+  const range = document.createRange()
+  range.selectNodeContents(word)
+  window.getSelection()!.removeAllRanges()
+  window.getSelection()!.addRange(range)
+  return word
+}
+
+function redactSelection() {
+  fireEvent.keyDown(screen.getByTestId('canonical-transcript'), { code: 'Delete', key: 'Delete' })
+}
 
 describe('canonical transcript editability', () => {
   beforeEach(() => {
@@ -246,11 +261,13 @@ describe('canonical transcript editability', () => {
 
   it('redacts selected text from its context menu and restores that overlay from the text', () => {
     render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
-    const word = document.querySelector('[data-unit-id="speech"]')!
-    const range = document.createRange()
-    range.selectNodeContents(word)
-    window.getSelection()?.removeAllRanges()
-    window.getSelection()?.addRange(range)
+    const word = selectSpeech()
+    act(() => expect(timeline().setClipsLocked(['clip'], true)).toBe(true))
+    redactSelection()
+    expect(timeline().clipEditBlock?.reason).toBe('lockedClip')
+    expect(timeline().tracks[0].clips[0].redactions).toBeUndefined()
+    expect(timeline().undoStack).toHaveLength(1)
+    act(() => expect(timeline().setClipsLocked(['clip'], false)).toBe(true))
     fireEvent.contextMenu(word)
     fireEvent.click(screen.getByRole('menuitem', { name: 'Redact selection' }))
     expect(useTimelineStore.getState().tracks[0].clips[0].redactions).toMatchObject([
@@ -260,6 +277,165 @@ describe('canonical transcript editability', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Remove redact' }))
     expect(useTimelineStore.getState().tracks[0].clips[0].redactions ?? []).toHaveLength(0)
   })
+
+  it('reuses the projection for clip metadata and reprojects on real edits and Undo/Redo', () => {
+    const [track] = timeline().tracks
+    const clip = { ...track.clips[0], muted: false }
+    useTimelineStore.setState({
+      tracks: [{ ...track, clips: [clip, { ...clip, id: 'second', outputStart: 8 }] }],
+    })
+    const project = vi.spyOn(transcriptProjection, 'projectTranscript')
+    try {
+      render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
+      const snapshot = () => {
+        const { results } = project.mock
+        return results[results.length - 1].value as ReturnType<
+          typeof transcriptProjection.projectTranscript
+        >
+      }
+      const speech = () => snapshot().units.filter(({ unit }) => unit.id === 'speech')
+      const original = snapshot()
+      const initialCalls = project.mock.calls.length
+      const ids = ['clip', 'second']
+      act(() => expect(timeline().groupClips(ids)).toBe(true))
+      const group = timeline().tracks[0].clips[0].group!
+      act(() => expect(timeline().changeClipGroup(group.id, 'Conversation')).toBe(true))
+      act(() => expect(timeline().changeClipGroup(group.id, null)).toBe(true))
+      act(() => expect(timeline().setClipsLocked(ids, true)).toBe(true))
+      expect(timeline().tracks[0].clips.every(({ locked }) => locked)).toBe(true)
+      act(() => expect(timeline().setClipsLocked(ids, false)).toBe(true))
+      act(() => {
+        void timeline().undo()
+      })
+      act(() => {
+        void timeline().redo()
+      })
+      expect(project).toHaveBeenCalledTimes(initialCalls)
+      expect(snapshot()).toBe(original)
+
+      act(() => timeline().moveClip('second', 10))
+      expect(speech().map(({ outputStart }) => outputStart)).toEqual([0.5, 10.5])
+      act(() => {
+        void timeline().undo()
+      })
+      expect(speech().map(({ outputStart }) => outputStart)).toEqual([0.5, 8.5])
+      act(() => {
+        void timeline().redo()
+      })
+      expect(speech()[1].outputStart).toBe(10.5)
+      act(() => timeline().setClipMuted('second', true))
+      expect(speech()[1]).toMatchObject({ muted: true, redaction: 'none' })
+      act(() => {
+        void timeline().undo()
+      })
+      expect(speech()[1].muted).toBe(false)
+
+      const [analysis] = useTranscriptStore.getState().analyses
+      act(() =>
+        useTranscriptStore.getState().loadAnalyses([
+          {
+            ...analysis,
+            analysisRevisionId: 'new-revision' as typeof analysis.analysisRevisionId,
+          },
+        ]),
+      )
+      expect(speech()[1].analysis.analysisRevisionId).toBe('new-revision')
+    } finally {
+      project.mockRestore()
+    }
+  })
+
+  it('dismisses an open transcript menu on a group edit without reviving it on Undo', () => {
+    const [track] = timeline().tracks
+    const clip = {
+      ...track.clips[0],
+      redactions: [{ id: 'overlay', sourceStart: 0.5, sourceEnd: 1 }],
+    }
+    useTimelineStore.setState({
+      tracks: [{ ...track, clips: [clip, { ...track.clips[0], id: 'second', outputStart: 8 }] }],
+    })
+    render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
+    const word = document.querySelector('[data-unit-id="speech"]')!
+    fireEvent.contextMenu(word)
+    const staleItem = screen.getByRole('menuitem', { name: 'Remove redact' })
+    act(() => expect(timeline().groupClips(['clip', 'second'])).toBe(true))
+    expect(screen.queryByRole('menuitem', { name: 'Remove redact' })).toBeNull()
+    fireEvent.click(staleItem)
+    expect(timeline().tracks[0].clips[0].redactions).toEqual(clip.redactions)
+    expect(timeline().undoStack).toHaveLength(1)
+    act(() => {
+      void timeline().undo()
+    })
+    expect(screen.queryByRole('menuitem', { name: 'Remove redact' })).toBeNull()
+
+    act(() => expect(timeline().setClipsLocked(['clip'], true)).toBe(true))
+    fireEvent.contextMenu(word)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove redact' }))
+    expect(timeline().clipEditBlock?.reason).toBe('lockedClip')
+    expect(timeline().tracks[0].clips[0].redactions).toEqual(clip.redactions)
+    expect(timeline().undoStack).toHaveLength(1)
+    act(() => expect(timeline().setClipsLocked(['clip'], false)).toBe(true))
+    fireEvent.contextMenu(word)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove redact' }))
+    expect(timeline().tracks[0].clips[0].redactions).toEqual([])
+    expect(timeline().undoStack).toHaveLength(3)
+  })
+
+  it.each(['group', 'lock', 'unlock'] as const)(
+    'confirms a pending acoustic edit against the live timeline after %s',
+    (change) => {
+      const [track] = timeline().tracks
+      const clip = { ...track.clips[0], muted: false }
+      useTimelineStore.setState({
+        tracks: [{ ...track, clips: [clip, { ...clip, id: 'second', outputStart: 8 }] }],
+      })
+      const transcript = useTranscriptStore.getState()
+      const [analysis] = transcript.analyses
+      const [word] = analysis.transcript.units
+      const other = { ...word, id: 'other' as TranscriptUnitId, text: 'B' }
+      transcript.loadAnalyses([
+        {
+          ...analysis,
+          transcript: { ...analysis.transcript, units: [word, other] },
+          alignment: {
+            ...analysis.alignment,
+            acousticEditUnits: [
+              {
+                ...analysis.alignment.acousticEditUnits[0],
+                transcriptUnitIds: [word.id, other.id],
+              },
+            ],
+          },
+        },
+      ])
+      if (change === 'unlock') expect(timeline().setClipsLocked(['clip'], true)).toBe(true)
+      render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
+      selectSpeech()
+      redactSelection()
+      const confirm = screen.getByRole('button', { name: 'Confirm redaction' })
+      act(() => {
+        if (change === 'group') expect(timeline().groupClips(['clip', 'second'])).toBe(true)
+        else expect(timeline().setClipsLocked(['clip'], change === 'lock')).toBe(true)
+      })
+      const previous = timeline().undoStack
+      fireEvent.click(confirm)
+      expect(screen.queryByRole('button', { name: 'Confirm redaction' })).toBeNull()
+      const [first, second] = timeline().tracks[0].clips
+      expect(second.redactions).toBeUndefined()
+      if (change === 'lock') {
+        expect(timeline().clipEditBlock?.reason).toBe('lockedClip')
+        expect(timeline().undoStack).toBe(previous)
+        expect(first.redactions).toBeUndefined()
+      } else {
+        expect(first.redactions).toMatchObject([{ sourceStart: 0.5, sourceEnd: 1 }])
+        expect(timeline().undoStack).toHaveLength(previous.length + 1)
+        act(() => {
+          void timeline().undo()
+        })
+        expect(timeline().tracks[0].clips[0].redactions).toBeUndefined()
+      }
+    },
+  )
 
   it('removes replacement transcript redaction from the master while preserving child edits', () => {
     const track = useTimelineStore.getState().tracks[0]
@@ -301,6 +477,68 @@ describe('canonical transcript editability', () => {
     expect(useTimelineStore.getState().tracks[0].clips[0].redactions).toEqual(
       master.clips[0].redactions,
     )
+  })
+
+  it('reuses Mix occurrences through lock edits and refreshes them when routing changes', () => {
+    const [track] = timeline().tracks
+    const master = {
+      ...track,
+      mixLink: { stemTrackIds: ['stem'] },
+      clips: [
+        {
+          ...track.clips[0],
+          muted: false,
+          sourceOverrides: [
+            { id: 'replacement', sourceStart: 0, sourceEnd: 2, stemTrackIds: ['stem'] },
+          ],
+        },
+      ],
+    }
+    const stem = {
+      ...track,
+      id: 'stem',
+      clips: [
+        {
+          ...track.clips[0],
+          id: 'stem-clip',
+          trackId: 'stem',
+          redactions: [{ id: 'stem-overlay', sourceStart: 0, sourceEnd: 2 }],
+        },
+      ],
+    }
+    useTimelineStore.setState({ tracks: [master, stem] })
+    const project = vi.spyOn(transcriptProjection, 'projectTranscript')
+    try {
+      render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
+      act(() => expect(timeline().setClipsLocked(['clip'], true)).toBe(true))
+      selectSpeech()
+      redactSelection()
+      expect(timeline().clipEditBlock?.reason).toBe('lockedClip')
+      expect(timeline().undoStack).toHaveLength(1)
+      expect(timeline().tracks[0].clips[0].redactions).toBeUndefined()
+      act(() => expect(timeline().setClipsLocked(['clip'], false)).toBe(true))
+      expect(project).toHaveBeenCalledTimes(1)
+      redactSelection()
+      expect(timeline().tracks[0].clips[0].redactions).toMatchObject([
+        { sourceStart: 0.5, sourceEnd: 1 },
+      ])
+      expect(timeline().tracks[1].clips[0]).toEqual(stem.clips[0])
+      act(() => {
+        void timeline().undo()
+      })
+
+      const speechTrack = () =>
+        document.querySelector('[data-unit-id="speech"]')?.getAttribute('data-track-id')
+      expect(speechTrack()).toBe('stem')
+      act(() => expect(timeline().restoreMixSources('track', 0, 2)).toBe(true))
+      expect(speechTrack()).toBe('track')
+      act(() => {
+        void timeline().undo()
+      })
+      expect(speechTrack()).toBe('stem')
+    } finally {
+      project.mockRestore()
+    }
   })
 
   it('lists overlapping redactions and removes only the chosen overlay in that occurrence', () => {
