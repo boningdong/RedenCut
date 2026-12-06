@@ -1,4 +1,4 @@
-import { useCallback, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useState, type MouseEvent } from 'react'
 import { useTranslation } from '../../i18n/useTranslation'
 import type { TranscriptOccurrence } from '../../domain/transcriptProjection'
 import { useTimelineStore } from '../../stores/TimelineStore'
@@ -19,6 +19,13 @@ export function useTranscriptContextMenu(
   } | null>(null)
   const [copyFailed, setCopyFailed] = useState(false)
   const close = useCallback(() => setMenu(null), [])
+  useEffect(
+    () =>
+      useTimelineStore.subscribe((state, previous) => {
+        if (state.tracks !== previous.tracks) close()
+      }),
+    [close],
+  )
   const open = (event: MouseEvent<HTMLElement>) => {
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-word-key]')
     const key = target?.dataset.wordKey

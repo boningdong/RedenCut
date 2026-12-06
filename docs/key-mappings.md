@@ -60,7 +60,7 @@ The margin is one third of the longest imported source duration: one hour of aud
 Moving clips changes the timeline extent but does not enlarge this margin; reopening a project derives the same margin from its source metadata.
 Reaching this overview returns the visible start to zero; additional trailing scroll space remains available for pointer-anchored zoom and dragging clips beyond the visible blank area.
 The horizontal scrollbar stays at the bottom of the audio viewport while tracks scroll vertically; dragging it and horizontal trackpad gestures pan the same timeline.
-At the right of the Audio footer, **Jump to playhead** centers the current timeline playhead as far as the scroll limits allow, even when it is already visible or playback is paused.
+In the floating controls at the lower right of the Audio timeline, **Jump to playhead** centers the current timeline playhead as far as the scroll limits allow, even when it is already visible or playback is paused.
 **Follow playback** starts off and is independent of Transcript Follow; enabling it immediately reveals an offscreen playhead.
 During playback, Audio stays still until the playhead leaves the inner viewport band, then pans to put it near the left edge of the band.
 Pausing keeps Follow on without automatically panning.
@@ -194,6 +194,7 @@ Right-click redacted speech to remove its owning overlay; overlapping overlays a
 Removing an overlay restores its entire coverage, which can extend beyond the clicked word; it does not change ordinary clip mute.
 
 Right-click a clip for Split at playhead, Clip effects, Mute/Unmute, Copy, Cut, Duplicate, Paste at playhead and Delete.
+The clip menu also offers Lock/Unlock and, when applicable, Group Clips, Rename Group and Ungroup.
 A timeline range also exposes Redact selected range on an intersecting clip in its target track; it applies to the range across that track’s intersecting clips, preserving gaps.
 Opening and dismissing a clip context menu preserves the prior edit selection. Choosing a clip command targets the clicked clip, retaining multi-selection when that clip was already selected.
 Right-clicking a blank lane offers Paste at playhead without discarding the existing selection; choosing Paste targets that lane.
@@ -203,6 +204,16 @@ Split requires one selected clip and a playhead strictly inside its bounds.
 Context menus omit shortcut labels.
 Arrow keys move between enabled commands, Home/End select the first/last enabled command, Enter or Space activates it, and Escape dismisses and restores focus.
 Menus close on outside pointer interaction, viewport scrolling or resizing; keyboard input inside them cannot trigger background editor commands.
+
+## Clip Groups and Locks
+
+Select clips with Shift or the timeline marquee and choose **Group clips**. Drag any member’s waveform to move the whole group while keeping its time and track offsets. When you drag a selected clip, its current selection moves too, including the other members of every group in that selection. Clicks, trims and other clip edits use the ordinary selection or the individual target.
+
+The lower-left link icon, optional group name and lock icon are status indicators. Use the clip context menu to name, rename or ungroup a group or to lock or unlock a clip. In the Audio toolbar, the button immediately after `fx` locks the selected editable clips, or unlocks them if all are already locked. With no editable clip selection the button is disabled. The on-clip `fx` button stays at the upper right.
+
+Lock protects clip position, boundaries, redactions, effects, clip mute, clip bookmarks, group metadata and deletion. A lock also stops an Insert shift if it would move a protected clip. The entire action is rejected when any protected clip would change, including timeline and transcript ranges. A locked group member prevents the whole drag but does not prevent an unrelated edit to another member. Fixed timeline bookmarks and track-level mixer settings remain available.
+
+Group and lock edits follow project Undo/Redo and survive saving and reopening. Pasted and duplicated clips start unlocked and ungrouped. A Mix child remains read-only; unlock and ungroup clips on an independent track before linking it as a child.
 
 ## Bookmarks
 

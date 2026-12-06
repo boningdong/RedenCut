@@ -12,8 +12,9 @@ import type { Clip, Track } from '@shared/ProjectTypes'
 import { linkedMasterForTrack } from '../../domain/MixLinkEdits'
 import { planClipPlacement } from '../../domain/TimelinePlacement'
 import { trimClip } from '../../domain/TimelineEdits'
+import { changesLockedClip } from '../../domain/ClipProtection'
 import { useEditorStore } from '../../stores/editor.store'
-import { useTimelineStore } from '../../stores/TimelineStore'
+import { reportClipEditBlock, useTimelineStore } from '../../stores/TimelineStore'
 
 interface Options {
   containerRef: RefObject<HTMLDivElement | null>
@@ -43,6 +44,8 @@ interface Gesture {
   pointerId: number
   target: HTMLElement
   moved: boolean
+  lockReason?: 'lockedGroup' | 'lockedClip'
+  blockedPlacement?: boolean
   clickSelection: 'deselect' | 'collapse' | null
   next: ClipPreview | null
   marqueeIds?: string[]
@@ -85,8 +88,16 @@ export function useClipInteraction({
       active.lastX = x
       active.lastY = y
       if (!active.moved && Math.hypot(x - active.x, y - active.y) < 3) return
-      if (!active.moved) onEditingDrag()
+      if (!active.moved) {
+        onEditingDrag()
+        if (active.lockReason) reportClipEditBlock(active.lockReason)
+      }
       active.moved = true
+      if (active.lockReason || useTimelineStore.getState().tracks !== active.tracks) {
+        active.next = null
+        setPreview(null)
+        return
+      }
       const scrollDelta = (viewportRef.current?.scrollLeft ?? 0) - active.scroll
       const delta = (x - active.x + scrollDelta) / active.scale
       if (active.kind === 'marquee') {
@@ -167,12 +178,13 @@ export function useClipInteraction({
               },
             )
           : null
+        active.blockedPlacement = !!result && changesLockedClip(active.tracks, result.tracks)
         active.next = {
-          tracks: result?.tracks ?? active.tracks,
+          tracks: active.blockedPlacement ? active.tracks : (result?.tracks ?? active.tracks),
           clipIds: active.ids,
           targetTrackId,
           guideTime: result?.guideTime,
-          invalid: !result,
+          invalid: !result || active.blockedPlacement,
         }
       }
       setPreview(active.next)
@@ -205,14 +217,15 @@ export function useClipInteraction({
           .getState()
           .setSelectedClipIds(active.clickSelection === 'deselect' ? [] : [active.clip.id])
       }
-      if (active.moved && active.next && !active.next.invalid) {
+      if (active.moved && active.next && active.blockedPlacement) reportClipEditBlock('lockedClip')
+      else if (active.moved && active.next && !active.next.invalid) {
         useTimelineStore
           .getState()
           .commitStructuralEdit(
             active.tracks,
             active.next.tracks,
             active.kind === 'move' ? 'Move clips' : 'Trim clip',
-            active.next.clipIds,
+            active.kind === 'move' ? undefined : active.next.clipIds,
           )
       }
       clear()
@@ -285,11 +298,33 @@ export function useClipInteraction({
     }
     const target = event.currentTarget as HTMLElement
     target.setPointerCapture?.(event.pointerId)
+    const tracks = useTimelineStore.getState().tracks
+    let lockReason: Gesture['lockReason']
+    let gestureIds = ids
+    if (clip && edge) {
+      gestureIds = [clip.id]
+      if (clip.locked) lockReason = 'lockedClip'
+    } else if (clip) {
+      const moving = new Set(ids)
+      const clips = tracks.flatMap((track) => track.clips)
+      const groups = new Set(
+        clips.flatMap((item) => (moving.has(item.id) && item.group ? [item.group.id] : [])),
+      )
+      for (const item of clips) {
+        if (item.group && groups.has(item.group.id)) moving.add(item.id)
+        if (moving.has(item.id) && item.locked) {
+          if (item.group) lockReason = 'lockedGroup'
+          else lockReason ??= 'lockedClip'
+        }
+      }
+      gestureIds = [...moving]
+    }
     gesture.current = {
       kind: edge ?? (clip ? 'move' : 'marquee'),
-      tracks: useTimelineStore.getState().tracks,
-      ids,
+      tracks,
+      ids: gestureIds,
       clip,
+      lockReason,
       x: event.clientX,
       y: event.clientY,
       lastX: event.clientX,

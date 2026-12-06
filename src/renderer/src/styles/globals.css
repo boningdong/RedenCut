@@ -367,6 +367,13 @@ summary:focus-visible,
   display: flex;
   flex-direction: column;
 }
+.audio-editing-body {
+  container: audio-editing-body / size;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .audio-scroll-body {
   flex: 1;
   min-height: 0;

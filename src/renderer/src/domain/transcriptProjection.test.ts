@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Track } from '@shared/ProjectTypes'
 import type { RendererSpeechAnalysis } from '@shared/speech.types'
 import { projectTranscript, findTranscriptOverlaps } from './transcriptProjection'
+import * as redactions from '@shared/ClipRedactions'
 
 const analysis = (source = 'source'): RendererSpeechAnalysis =>
   ({
@@ -49,6 +50,47 @@ const track = (id: string, outputStart = 0, source = 'source'): Track =>
   }) as Track
 
 describe('timeline transcript projection', () => {
+  it('prepares each clip union once for several timed words and preserves coverage at its edges', () => {
+    const source = analysis()
+    source.transcript.units = ['full', 'partial', 'touch'].map((id) => ({
+      id,
+      text: id,
+      kind: 'speech',
+    })) as never
+    source.alignment.acousticEditUnits = [
+      { id: 'full', transcriptUnitIds: ['full'], sourceStart: 0.5, sourceEnd: 1.25 + 5e-10 },
+      { id: 'partial', transcriptUnitIds: ['partial'], sourceStart: 1, sourceEnd: 1.5 },
+      { id: 'touch', transcriptUnitIds: ['touch'], sourceStart: 1.25, sourceEnd: 1.5 },
+    ] as never
+    const a = track('a')
+    const clip = {
+      ...a.clips[0],
+      sourceStart: 0.75,
+      redactions: [
+        { id: 'touching', sourceStart: 1, sourceEnd: 1.25 },
+        { id: 'leading', sourceStart: 0, sourceEnd: 0.9 },
+        { id: 'overlap', sourceStart: 0.8, sourceEnd: 1 },
+      ],
+    }
+    a.clips = [clip, { ...clip, id: 'duplicate', outputStart: 10, muted: true, redactions: [] }]
+    const prepare = vi.spyOn(redactions, 'clipRedactionRanges')
+    try {
+      const { units } = projectTranscript([source], [a])
+      expect(prepare.mock.calls).toEqual([[clip], [a.clips[1]]])
+      expect(units.map(({ unit, redaction, muted }) => [unit.id, redaction, muted])).toEqual([
+        ['full', 'full', true],
+        ['partial', 'partial', false],
+        ['touch', 'none', false],
+        ['full', 'none', true],
+        ['partial', 'none', true],
+        ['touch', 'none', true],
+      ])
+      expect(units[0]).toMatchObject({ sourceStart: 0.75, outputStart: 0, partial: true })
+    } finally {
+      prepare.mockRestore()
+    }
+  })
+
   it('projects every source occurrence with distinct identity and output times', () => {
     const a = track('a')
     a.clips.push({ ...a.clips[0], id: 'duplicate', outputStart: 10 })

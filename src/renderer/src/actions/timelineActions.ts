@@ -26,8 +26,7 @@ export function muteSelection(): void {
   if (!selection?.trackId) return
   const trackId = selection.trackId
   if (!trackId) return
-  timeline.redactRange(trackId, selection.start, selection.end)
-  setSelection(null)
+  if (timeline.redactRange(trackId, selection.start, selection.end)) setSelection(null)
 }
 
 export function deleteSelection(): void {
@@ -45,8 +44,7 @@ export function deleteSelection(): void {
       ? [timeline.selectedClipId]
       : []
   if (selectedClipIds.length) {
-    timeline.removeClips(selectedClipIds)
-    useEditorStore.getState().setSelection(null)
+    if (timeline.removeClips(selectedClipIds)) useEditorStore.getState().setSelection(null)
     return
   }
   const { selection, setSelection } = useEditorStore.getState()
@@ -85,6 +83,5 @@ export function unmuteSelection(): void {
       return clip.outputStart < selection.end && outputEnd > selection.start
     })
     .map((clip) => clip.id)
-  timeline.setClipsMuted(overlappingIds, false)
-  setSelection(null)
+  if (timeline.setClipsMuted(overlappingIds, false)) setSelection(null)
 }

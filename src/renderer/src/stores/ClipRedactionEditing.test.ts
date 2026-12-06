@@ -48,6 +48,51 @@ beforeEach(() => {
   state().reset()
   state().loadFromProject([], tracks())
 })
+it('rejects a cross-seam transcript edit when one occurrence becomes locked after selection', () => {
+  state().setSelectedClipId('c')
+  state().splitAt(5)
+  const selected = state().tracks[0].clips
+  const range = { start: 4, end: 6 }
+  expect(state().redactTranscriptRange('t', selected, range)).toBe(true)
+  expect(state().tracks[0].clips.map((clip) => clip.redactions?.length)).toEqual([1, 1])
+  void state().undo()
+  state().setClipsLocked([selected[1].id], true)
+  const { tracks, undoStack } = state()
+  expect(state().redactTranscriptRange('t', selected, range)).toBe(false)
+  expect(state().clipEditBlock?.reason).toBe('lockedClip')
+  expect(state().tracks).toBe(tracks)
+  expect(state().undoStack).toBe(undoStack)
+})
+
+it('redacts legacy transcript ranges across tracks in one transaction and protects overlays', () => {
+  const original = state().tracks[0]
+  state().loadFromProject(
+    [],
+    [
+      original,
+      { ...original, id: 'other', clips: [{ ...original.clips[0], id: 'd', trackId: 'other' }] },
+    ],
+  )
+  const ranges = new Map([
+    ['t', { start: 2, end: 4 }],
+    ['other', { start: 3, end: 5 }],
+  ])
+  state().setClipsLocked(['d'], true)
+  const locked = state().tracks
+  expect(state().redactRanges(ranges)).toBe(false)
+  expect(state().tracks).toBe(locked)
+  state().setClipsLocked(['d'], false)
+  const { undoStack } = state()
+  expect(state().redactRanges(ranges)).toBe(true)
+  expect(state().undoStack).toHaveLength(undoStack.length + 1)
+  const overlay = state().tracks[1].clips[0].redactions![0]
+  state().setClipsLocked(['d'], true)
+  const protectedTracks = state().tracks
+  state().updateRedaction('d', overlay.id, { sourceStart: 3, sourceEnd: 6 })
+  state().updateRedactionCrossfade('d', overlay.id, { ...overlay.crossfade!, enabled: false })
+  state().removeRedaction('d', overlay.id)
+  expect(state().tracks).toBe(protectedTracks)
+})
 it('redacts selected speech without splitting the clip and restores one atomic edit', () => {
   const original = state().tracks[0].clips[0]
   state().redactTranscriptRange('t', [original], { start: 2, end: 4 })
