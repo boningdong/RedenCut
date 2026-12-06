@@ -26,6 +26,11 @@ const paths = {
   play: 'm7 4 14 8-14 8z',
 
   magnet: 'M5 3v10a7 7 0 0 0 14 0V3h-4v10a3 3 0 0 1-6 0V3zM5 7h4m6 0h4',
+  lock: 'M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z',
+  lockOpen: 'M7 11V7a5 5 0 0 1 9.75-1.5M5 11h14v10H5z',
+  groupClips: 'M3 8V4h18v4M3 16v4h18v-4M5 9h6v6H5zM13 9h6v6h-6z',
+  ungroupClips: 'M3 7h6v10H3zM15 7h6v10h-6zM12 4v3m0 3v4m0 3v3',
+  rename: 'm5 15 11-11 4 4L9 19l-5 1zM14 6l4 4',
   insert: 'M3 5h5v14H3zM16 5h5v14h-5zM12 2v20m-3-10h6',
   split: 'M4 4l16 16M4 20 20 4M8 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0M8 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   mute: 'M11 4 5 9H2v6h3l6 5V4m5 5 6 6m0-6-6 6',

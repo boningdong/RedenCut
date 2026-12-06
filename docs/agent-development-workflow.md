@@ -47,6 +47,7 @@ Answering the last open question does not count as a go-ahead.
 
 For work that changes the UI design, keep the working visual reference in the task directory beside `product-spec.md` and link it from the spec.
 Use a mockup, prototype, or annotated screenshot, and identify the surfaces and states it covers.
+When mocking RedenCut’s UI, match the current app exactly wherever the design does not propose a change, including the theme, UI elements, typography, spacing, and styling. Reuse the app’s components, theme tokens, and styles where practical.
 Name an HTML mock `ui-mock.html` when no label is needed, or `ui-mock-<label>.html` to distinguish mocks, for example `ui-mock-timeline.html`.
 
 The reference guides the visual implementation; `product-spec.md` governs the intended behavior.

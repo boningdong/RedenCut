@@ -40,6 +40,20 @@ it('discards the draft on Escape', () => {
   expect(apply).not.toHaveBeenCalled()
 })
 
+it('keeps the routing explanation when linking fails for a reason other than clip protection', () => {
+  render(
+    <MixLinkDialog track={mix} tracks={[mix, child]} onApply={() => false} onClose={vi.fn()} />,
+  )
+  fireEvent.click(screen.getByLabelText('Microphone'))
+  fireEvent.click(
+    screen.getByLabelText('These recordings are already aligned. Preserve their current timing.'),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Link to Mix' }))
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Cannot link these recordings. Check that each recording belongs to only one Mix.',
+  )
+})
+
 it('requires confirmation when detaching an involved source', () => {
   const apply = vi.fn(() => true)
   const linked: Track = {

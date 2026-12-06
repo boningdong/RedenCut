@@ -6,19 +6,26 @@ export function RangeSelectionHandles({
   selection,
   pxPerSec,
   duration,
+  disabled = false,
+  isProtected,
+  onBlocked,
   onCommit,
   onEditingDrag,
 }: {
   selection: EditorSelection
   pxPerSec: number
   duration: number
+  disabled?: boolean
+  isProtected?(next: EditorSelection): boolean
+  onBlocked?(): void
   onCommit?(next: EditorSelection, original: EditorSelection): boolean
   onEditingDrag?(): void
 }) {
   const { t } = useTranslation()
-  const commitRef = useRef(onCommit)
-  commitRef.current = onCommit
+  const callbacks = useRef({ onCommit, isProtected, onBlocked })
+  callbacks.current = { onCommit, isProtected, onBlocked }
   const gesture = useRef<{
+    pointerId: number
     edge: 'start' | 'end'
     x: number
     moved: boolean
@@ -36,35 +43,39 @@ export function RangeSelectionHandles({
     }
   }
   useEffect(() => {
+    if (!disabled || !gesture.current) return
+    useEditorStore.getState().setSelection(gesture.current.original)
+    gesture.current = null
+  }, [disabled])
+  useEffect(() => {
     const move = (event: PointerEvent) => {
       const active = gesture.current
-      if (!active) return
+      if (!active || active.pointerId !== event.pointerId) return
       const deltaX = event.clientX - active.x
       if (!active.moved) {
         if (deltaX === 0) return
         active.moved = true
         onEditingDrag?.()
       }
-      useEditorStore
-        .getState()
-        .setSelection(
-          resized(
-            active.original,
-            active.edge,
-            active.original[active.edge] + deltaX / active.scale,
-            active.duration,
-          ),
-        )
+      const next = resized(
+        active.original,
+        active.edge,
+        active.original[active.edge] + deltaX / active.scale,
+        active.duration,
+      )
+      const protectedRange = callbacks.current.isProtected?.(next)
+      useEditorStore.getState().setSelection(protectedRange ? active.original : next)
+      return protectedRange
     }
     const finish = (event: PointerEvent) => {
       const active = gesture.current
-      if (!active) return
-      move(event)
+      if (!active || active.pointerId !== event.pointerId) return
+      if (move(event)) callbacks.current.onBlocked?.()
       const next = useEditorStore.getState().selection
       if (
         next &&
         (next.start !== active.original.start || next.end !== active.original.end) &&
-        commitRef.current?.(next, active.original) === false
+        callbacks.current.onCommit?.(next, active.original) === false
       )
         useEditorStore.getState().setSelection(active.original)
       gesture.current = null
@@ -72,6 +83,9 @@ export function RangeSelectionHandles({
     const cancel = () => {
       if (gesture.current) useEditorStore.getState().setSelection(gesture.current.original)
       gesture.current = null
+    }
+    const pointerCancel = (event: PointerEvent) => {
+      if (gesture.current?.pointerId === event.pointerId) cancel()
     }
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && gesture.current) {
@@ -82,14 +96,14 @@ export function RangeSelectionHandles({
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', finish)
-    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('pointercancel', pointerCancel)
     window.addEventListener('blur', cancel)
     window.addEventListener('keydown', key, true)
     return () => {
       gesture.current = null
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', finish)
-      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('pointercancel', pointerCancel)
       window.removeEventListener('blur', cancel)
       window.removeEventListener('keydown', key, true)
     }
@@ -102,6 +116,10 @@ export function RangeSelectionHandles({
           type="button"
           data-range-handle={edge}
           className="mix-range-handle"
+          // Keep disabled grips in pointer hit testing so presses cannot fall through to the lane.
+          aria-disabled={disabled || undefined}
+          tabIndex={disabled ? -1 : undefined}
+          title={disabled ? t('clipProtection.lockedClip') : undefined}
           style={{ left: selection[edge] * pxPerSec - 4 }}
           aria-label={t(
             edge === 'start' ? 'waveform.mixRangeStartHandle' : 'waveform.mixRangeEndHandle',
@@ -111,7 +129,9 @@ export function RangeSelectionHandles({
             if (event.button !== 0) return
             event.preventDefault()
             event.stopPropagation()
+            if (disabled) return
             gesture.current = {
+              pointerId: event.pointerId,
               edge,
               x: event.clientX,
               moved: false,
@@ -122,11 +142,13 @@ export function RangeSelectionHandles({
           }}
           onKeyDown={(event) => {
             event.stopPropagation()
-            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+            if (disabled || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
             event.preventDefault()
             const step = (event.shiftKey ? 0.1 : 0.01) * (event.key === 'ArrowLeft' ? -1 : 1)
             const next = resized(selection, edge, selection[edge] + step, duration)
-            if (onCommit?.(next, selection) !== false) useEditorStore.getState().setSelection(next)
+            if (isProtected?.(next)) onBlocked?.()
+            else if (onCommit?.(next, selection) !== false)
+              useEditorStore.getState().setSelection(next)
           }}
         />
       ))}

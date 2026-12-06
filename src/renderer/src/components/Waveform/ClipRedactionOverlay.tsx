@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { RedactionCrossfadeOverlay } from './RedactionCrossfadeOverlay'
 import { RedactionContextMenu } from './RedactionContextMenu'
 import type { Clip, ClipRedaction } from '@shared/ProjectTypes'
-import { useTimelineStore } from '../../stores/TimelineStore'
+import { reportClipEditBlock, useTimelineStore } from '../../stores/TimelineStore'
 import { useTranslation } from '../../i18n/useTranslation'
 import { redactionSecondsForPixels } from './RedactionGeometry'
 import { redactionOverlapGroups } from './RedactionOverlap'
@@ -37,7 +37,7 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
   const anchor = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
-  const editing = !!selection?.editingCrossfade
+  const editing = !clip.locked && !!selection?.editingCrossfade
   const closeEditor = useCallback(() => {
     useTimelineStore.getState().setCrossfadeEditing(clip.id, redaction.id, false)
     if (body.current?.isConnected) body.current.focus({ preventScroll: true })
@@ -161,14 +161,27 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
       onPointerMove={(e) => {
         if (!drag.current) return
         e.stopPropagation()
+        if (
+          !useTimelineStore
+            .getState()
+            .tracks.some((track) => track.clips.includes(drag.current!.clip))
+        ) {
+          cancel()
+          return
+        }
         const { edge, original, x, moved } = drag.current
         const deltaX = e.clientX - x
         const deltaTime = redactionSecondsForPixels(e.currentTarget, deltaX, pxPerSec)
         if (!moved) {
           if (edge === 'move' ? Math.abs(deltaX) < 3 : deltaX === 0) return
           drag.current.moved = true
+          if (clip.locked) {
+            reportClipEditBlock('lockedClip')
+            return
+          }
           onEditingDrag?.()
         }
+        if (clip.locked) return
         if (edge === 'move') {
           const visibleStart = Math.max(clip.sourceStart, original.sourceStart)
           const visibleEnd = Math.min(clip.sourceEnd, original.sourceEnd)
@@ -256,6 +269,7 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
           x={menu.x}
           y={menu.y}
           onClose={closeMenu}
+          locked={clip.locked}
           onRemove={() => useTimelineStore.getState().removeRedaction(clip.id, redaction.id)}
           onEdit={() => {
             setMenu(null)
@@ -295,11 +309,12 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
           border: 0,
           borderRadius: 0,
           background: 'transparent',
-          cursor: 'grab',
+          cursor: clip.locked ? 'default' : 'grab',
           touchAction: 'none',
         }}
       />
       {!editing &&
+        !clip.locked &&
         (['sourceStart', 'sourceEnd'] as const).map((edge) => (
           <button
             key={edge}

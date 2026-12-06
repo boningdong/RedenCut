@@ -280,7 +280,9 @@ it('preserves a timeline range when its target track is removed', () => {
   fireEvent.pointerDown(ruler, { button: 0, clientX: 40 })
   fireEvent.pointerMove(window, { clientX: 120 })
   fireEvent.pointerUp(window, { clientX: 120 })
-  act(() => useTimelineStore.getState().removeTrack('one'))
+  act(() => {
+    useTimelineStore.getState().removeTrack('one')
+  })
   expect(useEditorStore.getState().selection).toMatchObject({ start: 1, end: 3, trackId: null })
   expect(container.querySelector('[data-range-scope="track"]')).toBeNull()
 })

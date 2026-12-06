@@ -1,4 +1,4 @@
-import { useCallback, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useState, type MouseEvent } from 'react'
 import type { Clip, Track } from '@shared/ProjectTypes'
 import { getAudioPlayerInstance } from '@shared/PlayerTypes'
 import { copyClips, cutClips, duplicateClips, pasteClips } from '../../actions/ClipClipboardActions'
@@ -9,6 +9,7 @@ import { useTranslation } from '../../i18n/useTranslation'
 import { EditorContextMenu, type ContextMenuItem } from '../ui/EditorContextMenu'
 import { addBookmarkAtPlayhead, bookmarkPlayhead } from '../../actions/BookmarkActions'
 import { clipsAtBookmarkTime } from '../../domain/TimelineBookmarks'
+import { ClipGroupNameDialog } from './ClipGroupNameDialog'
 
 export function useTimelineContextMenu(
   focusTimeline: () => void,
@@ -23,8 +24,18 @@ export function useTimelineContextMenu(
     tracks: Track[]
     generation: number
   } | null>(null)
+  const [rename, setRename] = useState<{
+    group: NonNullable<Clip['group']>
+    tracks: Track[]
+    generation: number
+  } | null>(null)
   const tracks = useTimelineStore((s) => s.tracks)
   const generation = useTimelineStore((s) => s.projectGeneration)
+  useEffect(() => {
+    setRename((draft) =>
+      draft?.tracks === tracks && draft.generation === generation ? draft : null,
+    )
+  }, [tracks, generation])
   const close = useCallback(() => setMenu(null), [])
   const open = (
     event: MouseEvent<HTMLElement>,
@@ -39,6 +50,7 @@ export function useTimelineContextMenu(
       useTimelineStore.getState().tracks === state.tracks &&
       useTimelineStore.getState().projectGeneration === state.projectGeneration
     const items: ContextMenuItem[] = [...additionalItems]
+    const protectionItems: ContextMenuItem[] = []
     const session = useEditorStore.getState().session
     if (session) {
       items.push({
@@ -98,6 +110,10 @@ export function useTimelineContextMenu(
       state.setSelectedClipIds(ids, clip?.id)
     }
     const clips = state.tracks.flatMap((track) => track.clips).filter((c) => ids.includes(c.id))
+    const runClipboard = (action: () => boolean) => {
+      const before = useTimelineStore.getState().clipEditBlock
+      if (!action() && useTimelineStore.getState().clipEditBlock === before) onFailure()
+    }
     if (range)
       items.push({
         id: 'redact',
@@ -105,13 +121,70 @@ export function useTimelineContextMenu(
         icon: 'redact',
         action: () => {
           if (!valid()) return
-          focusTimeline()
-          state.setSelectedClipIds([])
-          useTimelineStore.getState().redactRange(trackId, range.start, range.end)
-          useEditorStore.getState().setSelection(null)
+          if (useTimelineStore.getState().redactRange(trackId, range.start, range.end)) {
+            focusTimeline()
+            state.setSelectedClipIds([])
+          }
         },
       })
     if (clip) {
+      const group = clip.group
+      if (clips.length > 1 && (!group || clips.some((item) => item.group?.id !== group.id)))
+        protectionItems.push({
+          id: 'group-clips',
+          label: t('clipProtection.groupClips'),
+          icon: 'groupClips',
+          separator: true,
+          action: () => {
+            if (valid()) state.groupClips(ids)
+          },
+        })
+      if (group)
+        protectionItems.push(
+          {
+            id: 'rename-group',
+            label: t('clipProtection.renameGroup'),
+            icon: 'rename',
+            action: () => {
+              if (valid())
+                setRename({ group, tracks: state.tracks, generation: state.projectGeneration })
+            },
+          },
+          {
+            id: 'ungroup-clips',
+            label: t('clipProtection.ungroupClips'),
+            icon: 'ungroupClips',
+            action: () => {
+              if (valid()) state.changeClipGroup(group.id, null)
+            },
+          },
+        )
+      const allLocked = clips.every((item) => item.locked)
+      protectionItems.push({
+        id: 'toggle-lock',
+        label: t(
+          allLocked
+            ? clips.length > 1
+              ? 'clipProtection.unlockClips'
+              : 'clipProtection.unlockClip'
+            : clips.length > 1
+              ? 'clipProtection.lockClips'
+              : 'clipProtection.lockClip',
+        ),
+        icon: allLocked ? 'lockOpen' : 'lock',
+        action: () => {
+          if (valid()) state.setClipsLocked(ids, !allLocked)
+        },
+      })
+      if (clip.locked && !allLocked)
+        protectionItems.push({
+          id: 'unlock-clicked',
+          label: t('clipProtection.unlockClicked'),
+          icon: 'lockOpen',
+          action: () => {
+            if (valid()) state.setClipsLocked([clip.id], false)
+          },
+        })
       const player = getAudioPlayerInstance()
       const time = player?.getCurrentTime()
       items.push({
@@ -178,7 +251,7 @@ export function useTimelineContextMenu(
           action: () => {
             if (!valid()) return
             selectContextClips()
-            if (!action()) onFailure()
+            runClipboard(action)
           },
         })
       }
@@ -192,11 +265,11 @@ export function useTimelineContextMenu(
         if (!valid()) return
         focusTimeline()
         useTimelineStore.getState().setSelectedTrackId(trackId)
-        if (!pasteClips()) onFailure()
+        runClipboard(pasteClips)
       },
     })
     if (clip)
-      items.push({
+      items.push(...protectionItems, {
         id: 'delete',
         label: t('waveform.deleteClips'),
         icon: 'trash',
@@ -204,14 +277,27 @@ export function useTimelineContextMenu(
         action: () => {
           if (!valid()) return
           selectContextClips()
-          useTimelineStore.getState().removeClips(ids)
-          useEditorStore.getState().setSelection(null)
+          if (useTimelineStore.getState().removeClips(ids))
+            useEditorStore.getState().setSelection(null)
         },
       })
     setMenu({ ...position, items })
   }
   return {
     open,
+    renameDialog:
+      rename && rename.tracks === tracks && rename.generation === generation ? (
+        <ClipGroupNameDialog
+          name={rename.group.name}
+          onClose={() => setRename(null)}
+          onSave={(name) => {
+            const current = useTimelineStore.getState()
+            if (current.tracks === rename.tracks && current.projectGeneration === rename.generation)
+              current.changeClipGroup(rename.group.id, name)
+            setRename(null)
+          }}
+        />
+      ) : null,
     menu:
       menu && menu.tracks === tracks && menu.generation === generation ? (
         <EditorContextMenu

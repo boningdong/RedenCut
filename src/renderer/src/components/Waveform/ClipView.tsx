@@ -10,6 +10,7 @@ import { calculateVisibleWaveformRange } from './waveformRange'
 import { REDACTION_PIXEL_SCALE } from './RedactionGeometry'
 import { REDACTION_CLIP_INSET, REDACTION_CLIP_RADIUS } from './RedactionOverviewGeometry'
 import { ClipFadeOverlay } from './ClipFadeOverlay'
+import { Icon } from '../ui/Icon'
 
 interface Props {
   clip: Clip
@@ -65,6 +66,13 @@ export function ClipView({
 }: Props) {
   const { t } = useTranslation()
   const showBadge = !readOnly && hasEnabledClipFade(clip.fades)
+  const showGroup = !readOnly && clip.group
+  const showLock = !readOnly && clip.locked
+  const showProtection =
+    (clip.sourceEnd - clip.sourceStart) * pxPerSec >= (showGroup && showLock ? 58 : 37)
+  const groupLabel = clip.group?.name
+    ? t('clipProtection.namedGroupBadge', { name: clip.group.name })
+    : t('clipProtection.groupBadge')
   const visible =
     (displayProvider ?? provider)
       ? calculateVisibleWaveformRange({
@@ -84,6 +92,7 @@ export function ClipView({
       data-linked-child={readOnly}
       data-selected={selected}
       data-muted={!readOnly && clip.muted}
+      data-locked={showLock || undefined}
       data-clip-id={clip.id}
       data-clip-fade-badge={showBadge || undefined}
       data-audio-source-id={clip.audioSourceId}
@@ -107,7 +116,7 @@ export function ClipView({
           '--track-color': trackPresentationColor(track.color),
           [REDACTION_PIXEL_SCALE]: `${pxPerSec}px`,
           opacity: dimmed ? 0.28 : undefined,
-          cursor: readOnly ? 'default' : 'grab',
+          cursor: readOnly || showLock ? 'default' : 'grab',
           pointerEvents: readOnly ? 'none' : undefined,
           touchAction: 'none',
           zIndex: layeredRedactions ? undefined : 5,
@@ -181,7 +190,33 @@ export function ClipView({
           fx
         </button>
       )}
+      {showProtection && (showGroup || showLock) && (
+        <div className="clip-protection-badges">
+          {showGroup && (
+            <span
+              className="clip-protection-badge clip-group-badge"
+              role="img"
+              aria-label={groupLabel}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2" />
+              </svg>
+              {clip.group?.name && <span>{clip.group.name}</span>}
+            </span>
+          )}
+          {showLock && (
+            <span
+              className="clip-protection-badge clip-lock-badge"
+              role="img"
+              aria-label={t('clipProtection.lockBadge')}
+            >
+              <Icon name="lock" size={11} />
+            </span>
+          )}
+        </div>
+      )}
       {!readOnly &&
+        !showLock &&
         (['start', 'end'] as const).map((edge) => (
           <button
             key={edge}

@@ -11,6 +11,7 @@ import {
 } from 'react'
 import type { WorkspaceLayout } from '@shared/workspaceLayout.types'
 import { useWorkspaceStore } from '../../stores/workspace.store'
+import { useTimelineStore } from '../../stores/TimelineStore'
 import {
   applyWorkspaceDrop,
   constrainTranscriptRatio,
@@ -30,6 +31,24 @@ import { Icon } from '../ui/Icon'
 import './workspace.css'
 
 const PANEL_GAP = 13
+
+function ClipEditFeedback() {
+  const { t } = useTranslation()
+  const block = useTimelineStore((state) => state.clipEditBlock)
+  useEffect(() => {
+    if (!block) return
+    const timer = window.setTimeout(() => {
+      if (useTimelineStore.getState().clipEditBlock === block)
+        useTimelineStore.setState({ clipEditBlock: null })
+    }, 4000)
+    return () => window.clearTimeout(timer)
+  }, [block])
+  return (
+    <div aria-live="polite" aria-atomic="true" className="clip-edit-feedback">
+      {block && <span>{t(`clipProtection.${block.reason}`)}</span>}
+    </div>
+  )
+}
 
 function captureEditingSurface(root: HTMLElement | null): () => void {
   const selection = window.getSelection()
@@ -326,6 +345,7 @@ export function EditorWorkspace({
       aria-label={t('workspace.editor')}
       style={{ '--workspace-panel-gap': `${PANEL_GAP}px` } as CSSProperties}
     >
+      <ClipEditFeedback />
       {(error || warning) && (
         <div
           className="workspace-settings"

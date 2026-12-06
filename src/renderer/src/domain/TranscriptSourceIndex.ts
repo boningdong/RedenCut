@@ -116,8 +116,13 @@ class TranscriptSourceIndex {
 
 const indices = new WeakMap<RendererSpeechAnalysis, TranscriptSourceIndex>()
 
+export interface IndexedTranscriptSource {
+  analysis: RendererSpeechAnalysis
+  index: TranscriptSourceIndex
+}
+
 export function indexTranscriptSources(analyses: RendererSpeechAnalysis[]) {
-  return new Map(
+  return new Map<RendererSpeechAnalysis['audioSourceId'], IndexedTranscriptSource>(
     analyses.map((analysis) => {
       let index = indices.get(analysis)
       if (!index) {

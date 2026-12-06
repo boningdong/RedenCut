@@ -162,6 +162,11 @@ export const ClipSchema = z.object({
   redactions: z.array(ClipRedactionSchema).optional(),
   bookmarks: z.array(ClipBookmarkSchema).optional(),
   fades: ClipFadesSchema.optional(),
+  locked: z.boolean().optional(),
+  group: z
+    .object({ id: z.string().min(1), name: z.string().trim().min(1).optional() })
+    .strict()
+    .optional(),
   sourceOverrides: z.array(SourceOverrideSchema).optional(),
   effects: z.array(LegacyEffectSchema).default([]),
 })
@@ -244,7 +249,14 @@ export type SpeakerLabelOverride = z.infer<typeof SpeakerLabelOverrideSchema>
 
 export const ProjectFileSchema = z
   .object({
-    version: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
+    version: z.union([
+      z.literal(2),
+      z.literal(3),
+      z.literal(4),
+      z.literal(5),
+      z.literal(6),
+      z.literal(7),
+    ]),
     createdAt: z.string(),
     audioSettings: z.object({ processingSampleRate: z.literal(48_000) }).strict(),
     audioSources: z.array(AudioSourceSchema),
@@ -260,6 +272,27 @@ export const ProjectFileSchema = z
   })
   .strict()
   .superRefine((project, context) => {
+    const groupNames = new Map<string, string | undefined>()
+    const linkedTrackIds = new Set(
+      project.tracks.flatMap((track) => track.mixLink?.stemTrackIds ?? []),
+    )
+    const validateProtection = (clip: Clip, path: (string | number)[], linked: boolean) => {
+      if (clip.locked === undefined && !clip.group) return
+      if (project.version < 7 || linked) {
+        context.addIssue({
+          code: 'custom',
+          path,
+          message: linked
+            ? 'Linked backup clips cannot be grouped or locked'
+            : 'Clip groups and locks require project version 7',
+        })
+      }
+      if (!clip.group) return
+      const { id, name } = clip.group
+      if (groupNames.has(id) && groupNames.get(id) !== name)
+        context.addIssue({ code: 'custom', path, message: 'Group members must share a name' })
+      groupNames.set(id, name)
+    }
     if (
       project.version < 6 &&
       project.tracks.some(
@@ -291,6 +324,11 @@ export const ProjectFileSchema = z
     )
     project.tracks.forEach((track, trackIndex) => {
       track.clips.forEach((clip, clipIndex) => {
+        validateProtection(
+          clip,
+          ['tracks', trackIndex, 'clips', clipIndex],
+          linkedTrackIds.has(track.id),
+        )
         clip.bookmarks?.forEach((bookmark, index) => {
           const path = ['tracks', trackIndex, 'clips', clipIndex, 'bookmarks', index]
           validateBookmark(bookmark.id, path)
@@ -300,6 +338,7 @@ export const ProjectFileSchema = z
         })
       })
       track.mixLink?.hiddenSegments?.forEach(({ clip }, index) => {
+        validateProtection(clip, ['tracks', trackIndex, 'mixLink', 'hiddenSegments', index], true)
         if (clip.bookmarks?.length) {
           context.addIssue({
             code: 'custom',
@@ -535,12 +574,12 @@ export const ProjectFileSchema = z
       overrides.add(key)
     })
   })
-  .transform((project) => ({ ...project, version: 6 as const }))
+  .transform((project) => ({ ...project, version: 7 as const }))
 export type ProjectFile = z.infer<typeof ProjectFileSchema>
 
 export function createEmptyProject(createdAt = new Date().toISOString()): ProjectFile {
   return ProjectFileSchema.parse({
-    version: 6,
+    version: 7,
     createdAt,
     audioSettings: { processingSampleRate: 48_000 },
     audioSources: [],

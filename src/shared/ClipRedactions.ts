@@ -7,11 +7,16 @@ export interface SourceInterval {
 
 /** Effective source coverage, without changing independently editable overlay identities. */
 export function clipRedactionRanges(clip: Clip): SourceInterval[] {
-  const ranges = (clip.redactions ?? [])
-    .map((r) => ({
+  return mergeSourceIntervals(
+    (clip.redactions ?? []).map((r) => ({
       start: Math.max(clip.sourceStart, r.sourceStart),
       end: Math.min(clip.sourceEnd, r.sourceEnd),
-    }))
+    })),
+  )
+}
+
+export function mergeSourceIntervals(intervals: readonly SourceInterval[]): SourceInterval[] {
+  const ranges = intervals
     .filter((r) => Number.isFinite(r.start) && Number.isFinite(r.end) && r.end > r.start)
     .sort((a, b) => a.start - b.start)
   const merged: SourceInterval[] = []
@@ -40,7 +45,17 @@ export function redactionCoverage(
   end: number,
 ): 'none' | 'partial' | 'full' {
   if (end <= start) return 'none'
-  const covered = clipRedactionRanges(clip).reduce(
+  return redactionRangeCoverage(clipRedactionRanges(clip), start, end)
+}
+
+/** Coverage against a merged source union, so overlaps cannot count twice. */
+export function redactionRangeCoverage(
+  ranges: readonly SourceInterval[],
+  start: number,
+  end: number,
+): 'none' | 'partial' | 'full' {
+  if (end <= start) return 'none'
+  const covered = ranges.reduce(
     (sum, range) => sum + Math.max(0, Math.min(end, range.end) - Math.max(start, range.start)),
     0,
   )
