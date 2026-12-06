@@ -85,6 +85,7 @@ const HEADER_WIDTH = 190 // px — header column width
 const RULER_HEIGHT = 28 // px — ruler row height
 const LANE_HEIGHT = 92 // px — ordinary clip lane height
 const MIX_LANE_HEIGHT = 108 // linked master has room for source presentation
+const VERTICAL_WHEEL_DRIFT_PX = 5
 
 function TimelinePlayhead({ pxPerSec }: { pxPerSec: number }) {
   const currentTime = usePlaybackStore((state) => state.currentTime)
@@ -470,8 +471,17 @@ export function WaveformView({
         e.preventDefault()
         return
       }
-      // Horizontal trackpad swipe — let native overflow-x:auto handle pan
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      const isPixelWheel = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL
+      const horizontal = Math.abs(e.deltaX)
+      const vertical = Math.abs(e.deltaY)
+      const isPinch = e.ctrlKey && vertical > 0
+      const isVerticalDrift = isPixelWheel && vertical <= VERTICAL_WHEEL_DRIFT_PX
+      if (!isPinch && horizontal > 0 && (horizontal > vertical || isVerticalDrift)) {
+        // For mixed trackpad input, apply only X so Y cannot scroll the surrounding track list.
+        if (isPixelWheel && vertical > 0) {
+          e.preventDefault()
+          el.scrollLeft += e.deltaX
+        }
         stopFollowing()
         return
       }
