@@ -1,0 +1,46 @@
+.feature-toolbar .snap-control {
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 7px;
+}
+
+.feature-toolbar .snap-control:has(> .snap-magnet[aria-pressed='true']) {
+  background: var(--color-accent-ghost);
+}
+
+.feature-toolbar .snap-control > button {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
+  border: 0;
+}
+
+.feature-toolbar .snap-control > button:hover {
+  background: var(--color-accent-dropdown-hover);
+}
+
+.feature-toolbar .snap-control > button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+  z-index: 1;
+}
+
+.feature-toolbar .snap-control > .snap-magnet {
+  width: 30px;
+  border-radius: 7px 0 0 7px;
+}
+
+.feature-toolbar .snap-control > .snap-targets-trigger {
+  width: 14px;
+  border-radius: 0 7px 7px 0;
+}
+
+.feature-toolbar .snap-control > :is([aria-pressed='true'], [aria-expanded='true']) {
+  color: var(--color-accent);
+}
+
+.feature-toolbar .snap-control > .snap-targets-trigger[aria-expanded='true'] {
+  background: var(--color-accent-ghost);
+}

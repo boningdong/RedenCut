@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './Icon'
+import { AudioChoiceMenuRow } from './AudioChoiceMenuRow'
 
 interface ContextMenuRow {
   id: string
@@ -12,7 +13,8 @@ interface ContextMenuRow {
 
 interface ContextMenuCommand extends ContextMenuRow {
   checked?: boolean
-  detail?: string
+  selected?: boolean
+  keepOpen?: boolean
   description?: string
   action(): void
 }
@@ -70,6 +72,9 @@ export function EditorContextMenu({
   items,
   label,
   consumeOutsidePrimaryClick = false,
+  outsideClickException,
+  width,
+  focusLast = false,
   onClose,
 }: {
   x: number
@@ -77,6 +82,9 @@ export function EditorContextMenu({
   items: ContextMenuItem[]
   label?: string
   consumeOutsidePrimaryClick?: boolean
+  outsideClickException?: HTMLElement
+  width?: number
+  focusLast?: boolean
   onClose(): void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -99,9 +107,10 @@ export function EditorContextMenu({
       left: Math.max(8, Math.min(x, window.innerWidth - rect.width - 8)),
       top: Math.max(8, Math.min(y, window.innerHeight - rect.height - 8)),
     })
-    const first = rootMenu.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')
-    ;(first ?? rootMenu.current)?.focus({ preventScroll: true })
-  }, [x, y])
+    const buttons = rootMenu.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+    const initial = buttons?.[focusLast ? buttons.length - 1 : 0]
+    ;(initial ?? rootMenu.current)?.focus({ preventScroll: true })
+  }, [x, y, focusLast])
   useLayoutEffect(() => {
     const child = childMenu.current
     if (!submenu || !child) return
@@ -115,16 +124,18 @@ export function EditorContextMenu({
     if (submenu.focus) child.querySelector('button')?.focus({ preventScroll: true })
   }, [submenu])
   useEffect(() => {
+    const inside = (event: Event) =>
+      ref.current?.contains(event.target as Node) ||
+      outsideClickException?.contains(event.target as Node)
     const dismissOutsidePrimaryPress = (event: PointerEvent) => {
-      const menu = ref.current
-      if (!menu || !isPrimaryPress(event) || event.composedPath().includes(menu)) return
+      if (!ref.current || !isPrimaryPress(event) || inside(event)) return
       event.preventDefault()
       event.stopPropagation()
       consumeDismissalClick(event.pointerId)
       dismiss()
     }
     const outside = (event: PointerEvent) => {
-      if (!ref.current?.contains(event.target as Node)) onClose()
+      if (!inside(event)) onClose()
     }
     const scroll = (event: Event) => {
       if (!ref.current?.contains(event.target as Node)) onClose()
@@ -140,30 +151,36 @@ export function EditorContextMenu({
       window.removeEventListener('resize', onClose)
       window.removeEventListener('scroll', scroll, true)
     }
-  }, [consumeOutsidePrimaryClick, dismiss, onClose])
-  const command = (item: ContextMenuCommand) => (
-    <button
-      type="button"
-      role="menuitem"
-      disabled={item.disabled}
-      aria-description={item.description}
-      className={item.checked !== undefined ? 'editor-context-menu-checked' : undefined}
-      data-has-icon={item.icon ? true : undefined}
-      onClick={() => {
-        dismiss()
-        item.action()
-      }}
-    >
-      {item.icon && <Icon name={item.icon} />}
-      {item.checked !== undefined && (
-        <span className="editor-context-menu-checkmark" aria-hidden="true">
-          {item.checked ? '✓' : ''}
-        </span>
-      )}
-      {item.icon ? <span className="editor-context-menu-label">{item.label}</span> : item.label}
-      {item.detail && <small aria-hidden="true">{item.detail}</small>}
-    </button>
-  )
+  }, [consumeOutsidePrimaryClick, dismiss, onClose, outsideClickException])
+  const command = (item: ContextMenuCommand) => {
+    const selected = item.checked ?? item.selected
+    return (
+      <button
+        type="button"
+        role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+        disabled={item.disabled}
+        aria-checked={item.checked}
+        aria-description={item.description}
+        data-has-icon={item.icon ? true : undefined}
+        onClick={(event) => {
+          if (item.keepOpen) event.currentTarget.focus({ preventScroll: true })
+          else dismiss()
+          item.action()
+        }}
+      >
+        {item.icon && selected !== undefined ? (
+          <AudioChoiceMenuRow icon={item.icon} label={item.label} selected={selected} />
+        ) : item.icon ? (
+          <>
+            <Icon name={item.icon} />
+            <span className="editor-context-menu-label">{item.label}</span>
+          </>
+        ) : (
+          item.label
+        )}
+      </button>
+    )
+  }
   return createPortal(
     <div
       ref={ref}
@@ -214,7 +231,7 @@ export function EditorContextMenu({
         aria-label={label}
         tabIndex={-1}
         className="editor-context-menu"
-        style={{ position: 'fixed', ...point }}
+        style={{ position: 'fixed', ...point, width, minWidth: width && 0 }}
       >
         {items.map((item) => (
           <div

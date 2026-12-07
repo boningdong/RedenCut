@@ -1021,9 +1021,6 @@ button.transport-time-basis:is(:hover, :focus-visible) {
   flex: none;
   color: var(--color-text-secondary);
 }
-.editor-context-menu button[data-has-icon] > .editor-context-menu-checkmark {
-  flex: 0 0 12px;
-}
 .editor-context-menu-label {
   flex: 1;
 }

@@ -221,11 +221,41 @@ describe('timeline editing state', () => {
   })
 
   it('resets interaction preferences on project replacement', () => {
-    state().setSnappingEnabled(false)
-    state().setInsertMode(true)
-    state().loadFromProject([], makeTracks())
+    for (const replaceProject of [() => state().loadFromProject([], makeTracks()), state().reset]) {
+      state().setSnappingEnabled(false)
+      state().toggleSnapTarget('playhead')
+      state().setInsertMode(true)
+      replaceProject()
+      expect(state()).toMatchObject({
+        snappingEnabled: true,
+        snapTargets: ['clipEdges', 'bookmarks', 'playhead'],
+        insertMode: false,
+      })
+    }
+  })
+
+  it('edits Snap choices independently of the master switch without timeline history', () => {
+    state().toggleSnapTarget('clipEdges')
+    state().toggleSnapTarget('bookmarks')
     expect(state().snappingEnabled).toBe(true)
-    expect(state().insertMode).toBe(false)
+    state().toggleSnapTarget('playhead')
+    expect(state().snappingEnabled).toBe(false)
+    expect(state().snapTargets).toEqual([])
+
+    state().toggleSnapTarget('bookmarks')
+    state().toggleSnapTarget('playhead')
+    expect(state().snappingEnabled).toBe(false)
+    state().setSnappingEnabled(true)
+    expect(state()).toMatchObject({ snappingEnabled: true, snapTargets: ['bookmarks', 'playhead'] })
+    state().setSnappingEnabled(false)
+    expect(state().snapTargets).toEqual(['bookmarks', 'playhead'])
+
+    state().toggleSnapTarget('bookmarks')
+    state().toggleSnapTarget('playhead')
+    state().setSnappingEnabled(true)
+    expect(state().snappingEnabled).toBe(true)
+    expect(state().snapTargets).toEqual(['clipEdges', 'bookmarks', 'playhead'])
+    expect(state().undoStack).toHaveLength(0)
   })
 
   it('advances project generation only when project state is replaced', () => {

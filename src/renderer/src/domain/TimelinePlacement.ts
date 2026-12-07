@@ -1,5 +1,6 @@
 import { linkedMasterForTrack } from './MixLinkEdits'
 import type { Clip, Track } from '@shared/ProjectTypes'
+import { SNAP_TARGETS, stationaryBookmarkTimes, type ClipMoveSnap } from './TimelineSnapTargets'
 
 export interface ClipPlacement {
   tracks: Track[]
@@ -20,11 +21,12 @@ interface Interval {
 const duration = (clip: Clip) => clip.sourceEnd - clip.sourceStart
 const end = (clip: Clip) => clip.outputStart + duration(clip)
 
-function nearestCandidate(value: number, minimum: number, forbidden: Interval[]): number {
-  const requested = Math.max(minimum, value)
-  const legal = (candidate: number) =>
-    candidate >= minimum &&
-    !forbidden.some((range) => candidate > range.start && candidate < range.end)
+function nearestCandidate(
+  requested: number,
+  minimum: number,
+  forbidden: Interval[],
+  legal: (candidate: number) => boolean,
+): number {
   if (legal(requested)) return requested
   const candidates = [
     minimum,
@@ -41,24 +43,38 @@ function nearestSnap(
   requested: number,
   selected: LocatedClip[],
   remaining: Track[],
-  threshold: number,
-): { outputStart: number; guideTime?: number } {
+  settings: ClipMoveSnap,
+  legal: (candidate: number) => boolean,
+) {
   let best: { outputStart: number; guideTime: number; distance: number } | undefined
-  const seams = remaining.flatMap((track) =>
-    track.clips.flatMap((clip) => [clip.outputStart, end(clip)]),
-  )
-  for (const item of selected) {
-    const offset = item.clip.outputStart - selected[0].clip.outputStart
-    const relativeEdges = [offset, offset + duration(item.clip)]
-    for (const seam of seams)
-      for (const relativeEdge of relativeEdges) {
-        const outputStart = seam - relativeEdge
-        const distance = Math.abs(outputStart - requested)
-        if (distance <= threshold && (!best || distance < best.distance))
-          best = { outputStart, guideTime: seam, distance }
-      }
+  const moving = selected.map(({ clip }) => clip)
+  for (const target of SNAP_TARGETS) {
+    if (!settings.targets.includes(target)) continue
+    const times =
+      target === 'clipEdges'
+        ? remaining.flatMap((track) => track.clips.flatMap((clip) => [clip.outputStart, end(clip)]))
+        : target === 'bookmarks'
+          ? stationaryBookmarkTimes(settings.timelineBookmarks, remaining, moving)
+          : settings.playhead === undefined
+            ? []
+            : [settings.playhead]
+    for (const clip of moving) {
+      const offset = clip.outputStart - moving[0].outputStart
+      const relativeEdges = [offset, offset + duration(clip)]
+      for (const time of times)
+        for (const relativeEdge of relativeEdges) {
+          const outputStart = time - relativeEdge
+          const distance = Math.abs(outputStart - requested)
+          if (
+            distance <= settings.threshold &&
+            (!best || distance < best.distance) &&
+            legal(outputStart)
+          )
+            best = { outputStart, guideTime: time, distance }
+        }
+    }
   }
-  return best ?? { outputStart: requested }
+  return best
 }
 
 function sortClips(clips: Clip[]): Clip[] {
@@ -71,7 +87,7 @@ export function planClipPlacement(
   anchorId: string,
   outputStart: number,
   targetTrackId: string,
-  options: { insert: boolean; snapThreshold?: number },
+  options: { insert: boolean; snap?: ClipMoveSnap },
 ): ClipPlacement | null {
   if (!Number.isFinite(outputStart) || ids.length === 0) return null
   const uniqueIds = [...new Set(ids)]
@@ -178,28 +194,29 @@ export function planClipPlacement(
     if (!inserted) return null
     remaining.splice(0, remaining.length, ...inserted)
   } else {
-    if (options.snapThreshold !== undefined && options.snapThreshold >= 0) {
-      const snapped = nearestSnap(
-        plannedStart,
-        [anchor, ...selected.filter((item) => item.clip.id !== anchorId)],
-        remaining,
-        options.snapThreshold,
-      )
-      plannedStart = Math.max(minimum, snapped.outputStart)
-      guideTime = snapped.guideTime
-    }
     const forbidden: Interval[] = []
     for (const { item, offset } of anchorRelative) {
       const destinationIndex = destinationIndices.get(item.clip.id)!
       for (const other of remaining[destinationIndex].clips)
         forbidden.push({
-          start: other.outputStart - offset - duration(item.clip),
+          start: other.outputStart - (offset + duration(item.clip)),
           end: end(other) - offset,
         })
     }
-    const resolved = nearestCandidate(plannedStart, minimum, forbidden)
-    if (resolved !== plannedStart) guideTime = undefined
-    plannedStart = resolved
+    const legal = (candidate: number) =>
+      candidate >= minimum &&
+      !forbidden.some((range) => candidate > range.start && candidate < range.end)
+    const snapped =
+      options.snap &&
+      nearestSnap(
+        plannedStart,
+        [anchor, ...selected.filter((item) => item.clip.id !== anchorId)],
+        remaining,
+        options.snap,
+        legal,
+      )
+    guideTime = snapped?.guideTime
+    plannedStart = snapped?.outputStart ?? nearestCandidate(plannedStart, minimum, forbidden, legal)
   }
 
   const nextTracks = [...remaining]

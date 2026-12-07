@@ -16,6 +16,7 @@ import { trackPresentationColor } from '../../themes/trackColors'
 import { useRangeSelection } from './UseRangeSelection'
 import { TimelineSelectionOverlay } from './TimelineSelectionOverlay'
 import { useTranslation } from '../../i18n/useTranslation'
+import { SnapControl } from './SnapControl'
 // ─────────────────────────────────────────────────────────────────────────────
 // WaveformView — multi-track
 //
@@ -218,7 +219,6 @@ export function WaveformView({
   const audioSources = useTimelineStore((s) => s.audioSources)
   const removeTrack = useTimelineStore((s) => s.removeTrack)
   const selectedClipIds = useTimelineStore((s) => s.selectedClipIds)
-  const snappingEnabled = useTimelineStore((s) => s.snappingEnabled)
   const insertMode = useTimelineStore((s) => s.insertMode)
   const selectedClipId = useTimelineStore((s) => s.selectedClipId)
   const timelineSelection = useTimelineStore((s) => s.timelineSelection)
@@ -740,15 +740,7 @@ export function WaveformView({
           <Icon name={allTargetsLocked ? 'lock' : 'lockOpen'} />
         </button>
         <span className="transport-separator" />
-        <button
-          className="clip-mode"
-          aria-label={t('waveform.snapping')}
-          title={t('waveform.snappingHint')}
-          aria-pressed={snappingEnabled}
-          onClick={() => useTimelineStore.getState().setSnappingEnabled(!snappingEnabled)}
-        >
-          <Icon name="magnet" />
-        </button>
+        <SnapControl key={projectGeneration} />
         <button
           className="clip-mode"
           aria-label={t('waveform.insertMode')}

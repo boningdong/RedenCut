@@ -88,12 +88,93 @@ describe('planClipPlacement', () => {
     })
     const snapped = planClipPlacement(tracks, ['moving'], 'moving', 7.5, 'a', {
       insert: false,
-      snapThreshold: 0.6,
+      snap: { threshold: 0.6, targets: ['clipEdges'], timelineBookmarks: [] },
     })
 
     expect(unsnapped?.tracks[0].clips.find((item) => item.id === 'moving')?.outputStart).toBe(7.5)
     expect(snapped?.tracks[0].clips.find((item) => item.id === 'moving')?.outputStart).toBe(8)
     expect(snapped?.guideTime).toBe(10)
+  })
+
+  it('prefers the closest legal alignment at the threshold, skipping a nearer overlap', () => {
+    const tracks = [track('a', [clip('moving', 'a', 0), clip('block', 'a', 10, 3)])]
+    const timelineBookmarks = [{ id: 'fixed', color: '#a88bd8', time: 12 }]
+    const snap = {
+      threshold: 0.75,
+      targets: ['bookmarks', 'playhead'] as const,
+      timelineBookmarks,
+      playhead: 13,
+    }
+    const move = (threshold: number) =>
+      planClipPlacement(tracks, ['moving'], 'moving', 12.25, 'a', {
+        insert: false,
+        snap: { ...snap, threshold },
+      })
+    expect(move(0.75)?.guideTime).toBe(13)
+    expect(move(0.749)?.guideTime).toBeUndefined()
+    expect(move(0.749)?.tracks[0].clips.find(({ id }) => id === 'moving')?.outputStart).toBe(13)
+  })
+
+  it('ranks by distance first, then by target kind independently of choice order', () => {
+    const tracks = [track('a', [clip('moving', 'a', 0)]), track('b', [clip('seam', 'b', 10)])]
+    const move = (requested: number, includeEdges: boolean) =>
+      planClipPlacement(tracks, ['moving'], 'moving', requested, 'a', {
+        insert: false,
+        snap: {
+          threshold: 1,
+          targets: includeEdges
+            ? ['playhead', 'bookmarks', 'clipEdges']
+            : ['playhead', 'bookmarks'],
+          timelineBookmarks: [{ id: 'fixed', color: '#a88bd8', time: 9 }],
+          playhead: 10,
+        },
+      })
+    // The trailing edge wins the same-kind tie between the two clip starts.
+    expect(move(8.5, true)?.guideTime).toBe(10)
+    expect(move(8.5, false)?.guideTime).toBe(9)
+    expect(move(8.75, true)?.guideTime).toBe(9)
+  })
+
+  it('snaps a non-anchor group member to an attached bookmark on a stationary clip', () => {
+    const marked = (item: Clip) => ({
+      ...item,
+      bookmarks: [{ id: `mark-${item.id}`, color: '#a88bd8', sourceTime: 0.5 }],
+    })
+    const tracks = [
+      track('a', [marked(clip('early', 'a', 1, 1)), clip('anchor', 'a', 3, 1)]),
+      track('b', [marked(clip('stationary', 'b', 5))]),
+    ]
+    const move = (requested: number) =>
+      planClipPlacement(tracks, ['early', 'anchor'], 'anchor', requested, 'a', {
+        insert: false,
+        snap: { threshold: 0.25, targets: ['bookmarks'], timelineBookmarks: [] },
+      })
+
+    expect(move(3.4)?.guideTime).toBeUndefined()
+    expect(move(6.4)?.guideTime).toBe(5.5)
+    expect(move(6.4)?.tracks[0].clips.map(({ outputStart }) => outputStart)).toEqual([4.5, 6.5])
+  })
+
+  it('does not use a stem bookmark carried by a moving Mix clip', () => {
+    const tracks = [
+      { ...track('mix', [clip('moving', 'mix', 0)]), mixLink: { stemTrackIds: ['stem'] } },
+      track('stem', [
+        {
+          ...clip('linked', 'stem', 0, 5),
+          bookmarks: [
+            { id: 'moving-marker', color: '#a88bd8', sourceTime: 1 },
+            { id: 'stationary-marker', color: '#a88bd8', sourceTime: 4 },
+          ],
+        },
+      ]),
+    ]
+    const move = (requested: number) =>
+      planClipPlacement(tracks, ['moving'], 'moving', requested, 'mix', {
+        insert: false,
+        snap: { threshold: 0.25, targets: ['bookmarks'], timelineBookmarks: [] },
+      })
+    expect(move(0.9)?.guideTime).toBeUndefined()
+    expect(move(4.1)?.guideTime).toBe(4)
   })
 
   it('snaps insertion by the group leading edge when the anchor starts later', () => {

@@ -104,12 +104,14 @@
 .track-control-popover button:hover {
   background: var(--color-bg-elevated);
 }
+.track-control-popover[role='menu'] {
+  width: 172px;
+  padding: 5px;
+  font-size: var(--text-sm);
+}
 .track-control-popover .track-effect-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   width: 100%;
-  min-height: 26px;
+  padding: 7px 10px;
 }
 
 .track-header .track-level-control[data-kind='gain']::after {

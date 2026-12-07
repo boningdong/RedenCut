@@ -13,6 +13,7 @@ import { linkedMasterForTrack } from '../../domain/MixLinkEdits'
 import { planClipPlacement } from '../../domain/TimelinePlacement'
 import { trimClip } from '../../domain/TimelineEdits'
 import { changesLockedClip } from '../../domain/ClipProtection'
+import { bookmarkPlayhead } from '../../actions/BookmarkActions'
 import { useEditorStore } from '../../stores/editor.store'
 import { reportClipEditBlock, useTimelineStore } from '../../stores/TimelineStore'
 
@@ -174,7 +175,17 @@ export function useClipInteraction({
               targetTrackId,
               {
                 insert: state.insertMode,
-                snapThreshold: state.snappingEnabled ? 5 / active.scale : undefined,
+                snap:
+                  state.snappingEnabled && !state.insertMode
+                    ? {
+                        threshold: 5 / active.scale,
+                        targets: state.snapTargets,
+                        timelineBookmarks: state.timelineBookmarks,
+                        playhead: state.snapTargets.includes('playhead')
+                          ? bookmarkPlayhead()
+                          : undefined,
+                      }
+                    : undefined,
               },
             )
           : null

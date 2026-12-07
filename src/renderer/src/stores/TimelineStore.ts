@@ -56,6 +56,10 @@ import {
   synchronizeMixEdits,
 } from '../domain/MixLinkEdits'
 import { planClipPlacement } from '../domain/TimelinePlacement'
+import {
+  SNAP_TARGETS as DEFAULT_SNAP_TARGETS,
+  type SnapTarget,
+} from '../domain/TimelineSnapTargets'
 import { protectTimelineSnapshot, timelineValuesEqual } from '../domain/TimelineSnapshot'
 import {
   changesLockedClip,
@@ -335,7 +339,9 @@ interface TimelineState {
   setSelectedClipIds(ids: string[], primaryId?: string): void
 
   snappingEnabled: boolean
+  snapTargets: readonly SnapTarget[]
   setSnappingEnabled(enabled: boolean): void
+  toggleSnapTarget(target: SnapTarget): void
   insertMode: boolean
   setInsertMode(enabled: boolean): void
 
@@ -382,6 +388,7 @@ const initialState = {
   timelineSelection: null as TimelineState['timelineSelection'],
   selectedTrackId: null as string | null,
   snappingEnabled: true,
+  snapTargets: DEFAULT_SNAP_TARGETS,
   insertMode: false,
 }
 
@@ -468,6 +475,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       selectedClipIds: [],
       timelineSelection: null,
       snappingEnabled: true,
+      snapTargets: DEFAULT_SNAP_TARGETS,
       insertMode: false,
     })
   },
@@ -489,6 +497,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       selectedClipIds: [],
       timelineSelection: null,
       snappingEnabled: true,
+      snapTargets: DEFAULT_SNAP_TARGETS,
       insertMode: false,
     })
   },
@@ -1332,7 +1341,19 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
   },
 
   setSnappingEnabled(enabled) {
-    set({ snappingEnabled: enabled })
+    set(({ snapTargets }) => ({
+      snappingEnabled: enabled,
+      snapTargets: enabled && !snapTargets.length ? DEFAULT_SNAP_TARGETS : snapTargets,
+    }))
+  },
+
+  toggleSnapTarget(target) {
+    set((state) => {
+      const snapTargets = state.snapTargets.includes(target)
+        ? state.snapTargets.filter((choice) => choice !== target)
+        : [...state.snapTargets, target]
+      return { snapTargets, snappingEnabled: state.snappingEnabled && snapTargets.length > 0 }
+    })
   },
 
   setInsertMode(enabled) {
