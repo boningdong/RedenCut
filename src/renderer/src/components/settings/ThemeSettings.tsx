@@ -51,11 +51,13 @@ export function ThemeSettings({ heading }: { heading: ReactNode }) {
   const details = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState(false)
   const [nativeHover, setNativeHover] = useState(false)
-  const [operation, setOperation] = useState<'open' | 'refresh' | 'install' | null>(null)
+  const [folderAction, setFolderAction] = useState<'open' | 'refresh' | null>(null)
+  const [pendingInstalls, setPendingInstalls] = useState(0)
   const [notice, setNotice] = useState<
     'openFailed' | 'refreshFailed' | 'installFailed' | 'tooMany' | 'refreshed' | null
   >(null)
-  const busy = useRef(false)
+  const pending = useRef(0)
+  const operation = pendingInstalls > 0 ? 'install' : folderAction
 
   useEffect(() => {
     const element = pane.current!
@@ -87,19 +89,23 @@ export function ThemeSettings({ heading }: { heading: ReactNode }) {
     kind: NonNullable<typeof operation>,
     run: () => Promise<AppPreferencesSnapshot | void>,
   ) {
-    if (busy.current) return
-    busy.current = true
-    setOperation(kind)
+    // A drop has already been admitted by the pane. Main serializes it with any pending scan.
+    if (kind !== 'install' && pending.current > 0) return
+    pending.current++
+    if (kind === 'install') setPendingInstalls((count) => count + 1)
+    else setFolderAction(kind)
     setNotice(null)
     try {
       const result = await run()
       if (result) apply(result)
-      if (kind === 'refresh' && !result?.themes?.scanFailed) setNotice('refreshed')
+      if (kind === 'refresh' && pending.current === 1 && !result?.themes?.scanFailed)
+        setNotice('refreshed')
     } catch {
       setNotice(`${kind}Failed`)
     } finally {
-      busy.current = false
-      setOperation(null)
+      pending.current--
+      if (kind === 'install') setPendingInstalls((count) => count - 1)
+      else setFolderAction(null)
     }
   }
 
@@ -206,7 +212,7 @@ export function ThemeSettings({ heading }: { heading: ReactNode }) {
         <div className="theme-actions">
           <button
             className="outline"
-            disabled={operation !== null}
+            aria-disabled={operation !== null}
             onClick={() => void perform('open', () => window.electronAPI.themeFiles.openFolder())}
           >
             <Icon name="folder" />
@@ -214,7 +220,7 @@ export function ThemeSettings({ heading }: { heading: ReactNode }) {
           </button>
           <button
             className="outline"
-            disabled={operation !== null}
+            aria-disabled={operation !== null}
             onClick={() => void perform('refresh', () => window.electronAPI.themeFiles.refresh())}
           >
             <Icon name="refresh" />

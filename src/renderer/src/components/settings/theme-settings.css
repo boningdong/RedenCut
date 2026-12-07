@@ -118,6 +118,7 @@
   flex-wrap: wrap;
   gap: 1px 4px;
   padding: 4px 3px 1px;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 .theme-active-label,
@@ -149,7 +150,7 @@
   border-radius: 6px;
   background: var(--raised);
 }
-.preferences-dialog .theme-actions button:hover:not(:disabled) {
+.preferences-dialog .theme-actions button:hover:not([aria-disabled='true']) {
   border-color: var(--accent);
 }
 .preferences-dialog .theme-actions svg {
