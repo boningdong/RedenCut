@@ -14,6 +14,7 @@ import { useTimelineStore } from '../../stores/TimelineStore'
 
 interface TrackHeaderProps {
   track: Track
+  color?: string
   /** Called when user clicks Remove — parent decides whether to confirm. */
   onRemove: (trackId: string) => void
   readOnly?: boolean
@@ -28,6 +29,7 @@ interface TrackHeaderProps {
 
 export function TrackHeader({
   track,
+  color = trackPresentationColor(track.color),
   onRemove,
   readOnly = false,
   onMixSources,
@@ -40,7 +42,6 @@ export function TrackHeader({
 }: TrackHeaderProps) {
   const { t } = useTranslation()
   const active = useTimelineStore((s) => s.selectedTrackId === track.id)
-  const color = trackPresentationColor(track.color)
   const updateTrack = useTimelineStore((s) => s.updateTrack)
   const setTrackGain = useTimelineStore((s) => s.setTrackGain)
   const setTrackVolume = useTimelineStore((s) => s.setTrackVolume)
@@ -107,7 +108,7 @@ export function TrackHeader({
       }
     >
       <div className="track-heading">
-        <span className="track-color" style={{ background: trackPresentationColor(track.color) }} />
+        <span className="track-color" style={{ background: color }} />
         {editing ? (
           <input
             autoFocus

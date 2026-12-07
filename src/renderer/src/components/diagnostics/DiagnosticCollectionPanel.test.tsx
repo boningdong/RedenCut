@@ -43,7 +43,13 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
     this.open = false
   })
-  Object.defineProperty(window, 'electronAPI', { configurable: true, value: { diagnostics: api } })
+  Object.defineProperty(window, 'electronAPI', {
+    configurable: true,
+    value: {
+      diagnostics: api,
+      themeFiles: { publishPane: vi.fn(), onNativeHover: vi.fn(() => vi.fn()) },
+    },
+  })
 })
 afterEach(() => {
   cleanup()

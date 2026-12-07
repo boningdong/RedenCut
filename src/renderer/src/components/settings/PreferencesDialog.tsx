@@ -17,6 +17,11 @@ export function PreferencesDialog({
     if (!dialog.open) dialog.showModal()
     return () => dialog.close()
   }, [])
+  const dismiss = () => {
+    // Native close restores the opener while the dialog is still attached.
+    ref.current?.close()
+    onClose()
+  }
   return (
     <dialog
       ref={ref}
@@ -24,7 +29,7 @@ export function PreferencesDialog({
       aria-label={label}
       onCancel={(event) => {
         event.preventDefault()
-        onClose()
+        dismiss()
       }}
       onKeyDown={(event) => {
         event.stopPropagation()
@@ -36,7 +41,7 @@ export function PreferencesDialog({
         )
           return
         event.preventDefault()
-        onClose()
+        dismiss()
       }}
     >
       {children}

@@ -59,6 +59,7 @@ import type {
   SessionPrecondition,
 } from '../shared/session.types'
 import { invokeSafe } from './invokeSafe'
+import { ThemeChannels } from '../shared/themes/ThemeTypes'
 
 const invoke = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args)
 
@@ -136,6 +137,17 @@ const api = {
       const handler = (_event: IpcRendererEvent, value: AppPreferencesSnapshot) => listener(value)
       ipcRenderer.on('app-preferences:changed', handler)
       return () => ipcRenderer.off('app-preferences:changed', handler)
+    },
+  },
+  themeFiles: {
+    refresh: () => invokeSafe<AppPreferencesSnapshot>(invoke, ThemeChannels.Refresh),
+    openFolder: () => invokeSafe<void>(invoke, ThemeChannels.OpenFolder),
+    install: (files) => invokeSafe<AppPreferencesSnapshot>(invoke, ThemeChannels.Install, files),
+    publishPane: (bounds) => ipcRenderer.send(ThemeChannels.Pane, bounds),
+    onNativeHover: (listener) => {
+      const handler = (_event: IpcRendererEvent, hovering: boolean) => listener(hovering)
+      ipcRenderer.on(ThemeChannels.Hover, handler)
+      return () => ipcRenderer.off(ThemeChannels.Hover, handler)
     },
   },
   preparedAudio: {

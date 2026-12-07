@@ -15,6 +15,7 @@ import { Icon } from '../ui/Icon'
 interface Props {
   clip: Clip
   track: Track
+  color?: string
   provider?: WaveformDataProvider
   displayProvider?: WaveformDataProvider
   waveformScale?: number
@@ -41,6 +42,7 @@ interface Props {
 export function ClipView({
   clip,
   track,
+  color = trackPresentationColor(track.color),
   provider,
   displayProvider,
   waveformScale,
@@ -113,7 +115,7 @@ export function ClipView({
           top: readOnly ? 6 : REDACTION_CLIP_INSET,
           bottom: readOnly ? 6 : REDACTION_CLIP_INSET,
           borderRadius: REDACTION_CLIP_RADIUS,
-          '--track-color': trackPresentationColor(track.color),
+          '--track-color': color,
           [REDACTION_PIXEL_SCALE]: `${pxPerSec}px`,
           opacity: dimmed ? 0.28 : undefined,
           cursor: readOnly || showLock ? 'default' : 'grab',
@@ -146,7 +148,7 @@ export function ClipView({
               widthPx={visible.widthPx}
               amplitudeScale={waveformScale}
               gain={waveformGain}
-              color={trackPresentationColor(track.color)}
+              color={color}
               muted={clip.muted}
             />
           ))}
@@ -160,7 +162,7 @@ export function ClipView({
         />
       )}
       {!readOnly && (
-        <span className="clip-label" style={{ color: trackPresentationColor(track.color) }}>
+        <span className="clip-label" style={{ color }}>
           {track.name}
         </span>
       )}

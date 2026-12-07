@@ -40,6 +40,7 @@ import type {
   SessionPrecondition,
 } from './session.types'
 import type { RenameSpeakerRequest } from './speakerLabel.types'
+import type { DroppedThemeFile, ThemePaneBounds } from './themes/ThemeTypes'
 
 export interface ProjectSwitchEvent extends SessionPrecondition {
   transitionId: string
@@ -144,6 +145,13 @@ export interface IElectronAPI {
     setOnboardingDisposition(value: OnboardingDisposition): Promise<AppPreferencesSnapshot>
     setLocale(preference: LocalePreference): Promise<AppPreferencesSnapshot>
     onChanged(listener: (value: AppPreferencesSnapshot) => void): () => void
+  }
+  themeFiles: {
+    refresh(): Promise<AppPreferencesSnapshot>
+    openFolder(): Promise<void>
+    install(files: DroppedThemeFile[]): Promise<AppPreferencesSnapshot>
+    publishPane(bounds: ThemePaneBounds): void
+    onNativeHover(listener: (hovering: boolean) => void): () => void
   }
   workspaceLayout: {
     get(): Promise<WorkspaceLayoutReadResult>

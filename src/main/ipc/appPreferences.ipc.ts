@@ -2,10 +2,10 @@ import { appLogger } from '../logging/AppLogger'
 import { BrowserWindow, ipcMain } from 'electron'
 import {
   LocalePreferenceSchema,
-  ThemeIdSchema,
   OnboardingDispositionSchema,
   FeaturePreferencesSchema,
 } from '../../shared/appPreferences.types'
+import { ThemeBaseSchema, ThemeIdSchema } from '../../shared/themes/ThemeTypes'
 import type { AppPreferencesStore } from '../preferences/AppPreferencesStore'
 import { toIpcResult } from './ipcResult'
 
@@ -28,7 +28,7 @@ export function registerAppPreferencesIpc(
     toIpcResult(() => store.setTheme(ThemeIdSchema.parse(input)), diagnosticSink),
   )
   ipcMain.handle('app-preferences:migrate-theme', (_event, input: unknown) =>
-    toIpcResult(() => store.migrateTheme(ThemeIdSchema.parse(input)), diagnosticSink),
+    toIpcResult(() => store.migrateTheme(ThemeBaseSchema.parse(input)), diagnosticSink),
   )
   ipcMain.handle('app-preferences:set-features', (_event, input: unknown) =>
     toIpcResult(

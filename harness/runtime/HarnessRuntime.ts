@@ -16,6 +16,7 @@ import { ElectronSession } from './ElectronSession'
 import { OperationGate } from './OperationGate'
 import { inspectOrphanRuns } from './orphanInspection'
 import { audioDropMailbox, submitHarnessAudioDrag, type HarnessAudioDrag } from './AudioDropMailbox'
+import { ThemeDrag, type HarnessThemeDrag } from './ThemeDrag'
 import type {
   ApplicationDiagnostics,
   GenerationIdentity,
@@ -32,6 +33,7 @@ export class HarnessRuntime {
   private session: ElectronSession | undefined
   private adapter: PlaywrightMcpAdapter | undefined
   private trace: TraceRecorder | undefined
+  private themeInput: ThemeDrag | undefined
   private hasSnapshot = false
   private shuttingDown = false
   private lifecycleOperation: Promise<RuntimeStatus> | undefined
@@ -252,6 +254,33 @@ export class HarnessRuntime {
     })
   }
 
+  async themeDrag(action: HarnessThemeDrag, identity: GenerationIdentity, signal?: AbortSignal) {
+    if (!this.options.themeDrop) throw new Error('THEME_DRAG_NOT_ENABLED')
+    this.assertReady(identity)
+    return this.gate.runUi(async () => {
+      this.assertReady(identity)
+      if (!this.hasSnapshot) throw new Error('SNAPSHOT_REQUIRED: capture browser_snapshot first')
+      if (signal?.aborted) throw new Error('CALL_CANCELLED')
+      const { generation } = identity
+      this.themeInput ??= new ThemeDrag(
+        await this.session!.application.firstWindow(),
+        join(this.options.repositoryRoot, 'e2e/fixtures/themes'),
+        join(this.artifacts!.generationDirectory(generation), 'theme-drag'),
+      )
+      this.artifacts!.record(generation, 'theme-drag-action', action)
+      const result = await deadline(
+        this.themeInput.dispatch(action),
+        this.uiTimeout,
+        'THEME_DRAG_TIMEOUT',
+      ).catch((error: unknown) => {
+        if (String(error).includes('THEME_DRAG_TIMEOUT')) this.fail(error)
+        throw error
+      })
+      this.artifacts!.record(generation, 'theme-drag-result', result)
+      return result
+    })
+  }
+
   listArtifacts(): ArtifactEntry[] {
     return this.artifacts?.list() ?? []
   }
@@ -415,11 +444,19 @@ export class HarnessRuntime {
     const trace = this.trace
     const adapter = this.adapter
     const session = this.session
+    const themeInput = this.themeInput
     this.trace = undefined
     this.adapter = undefined
+    this.themeInput = undefined
     this.hasSnapshot = false
     try {
       for (const close of [
+        () =>
+          deadline(
+            themeInput?.close() ?? Promise.resolve(),
+            this.shutdownTimeout,
+            'THEME_DRAG_CLOSE_TIMEOUT',
+          ),
         () => trace?.stop(this.shutdownTimeout),
         () =>
           deadline(

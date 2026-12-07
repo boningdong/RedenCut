@@ -8,6 +8,7 @@ import { calculateVisibleWaveformRange } from './waveformRange'
 export function LinkedClipWaveform({
   clip,
   track,
+  color = trackPresentationColor(track.color),
   tracks,
   provider,
   waveformScale,
@@ -16,6 +17,7 @@ export function LinkedClipWaveform({
 }: {
   clip: Clip
   track: Track
+  color?: string
   tracks: Track[]
   provider?: WaveformDataProvider
   waveformScale?: number
@@ -49,7 +51,6 @@ export function LinkedClipWaveform({
       ]),
     ]),
   ].sort((a, b) => a - b)
-  const color = trackPresentationColor(track.color)
   return (
     <>
       {bounds.slice(0, -1).map((start, index) => {

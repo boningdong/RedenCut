@@ -12,7 +12,7 @@ import { dragAudioFileIdentity, supportedAudioImportExtensions } from './DragAud
 import { probeAudio } from './probeAudio'
 
 export type AudioDropInput =
-  | { kind: 'enter'; path: string; point: AudioDropPoint }
+  | { kind: 'enter'; path: string; files?: readonly string[]; point: AudioDropPoint }
   | { kind: 'move' | 'release'; point: AudioDropPoint }
   | { kind: 'leave' | 'cancel' }
 

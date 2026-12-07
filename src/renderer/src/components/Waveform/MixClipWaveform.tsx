@@ -10,6 +10,7 @@ import { calculateVisibleWaveformRange } from './waveformRange'
 export function MixClipWaveform({
   clip,
   tracks,
+  trackColors,
   providers,
   pxPerSec,
   viewport,
@@ -26,6 +27,7 @@ export function MixClipWaveform({
   waveformUpdating?: boolean
   onEdit(start: number, end: number): void
   tracks: Track[]
+  trackColors?: ReadonlyMap<string, string>
   providers: ReadonlyMap<AudioSourceId, WaveformDataProvider>
   pxPerSec: number
   viewport: { scrollLeft: number; width: number }
@@ -60,7 +62,7 @@ export function MixClipWaveform({
           viewportWidthPx: viewport.width,
         })
         if (!visible) return null
-        const color = trackPresentationColor(track.color)
+        const color = trackColors?.get(track.id) ?? trackPresentationColor(track.color)
         return (
           <div
             key={index}
@@ -184,7 +186,9 @@ export function MixClipWaveform({
                   <span
                     key={member.id}
                     className="mix-participant"
-                    style={{ color: trackPresentationColor(member.color) }}
+                    style={{
+                      color: trackColors?.get(member.id) ?? trackPresentationColor(member.color),
+                    }}
                   >
                     <i />
                     {showNames && member.name}

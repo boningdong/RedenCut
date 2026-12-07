@@ -4,7 +4,8 @@ import App from './App'
 import { startLocalizedRenderer } from './i18n/startLocalizedRenderer'
 import './styles/globals.css'
 import { applyTheme } from './stores/theme.store'
-applyTheme('dark')
+import { BuiltInThemes } from '@shared/themes/ThemePalettes'
+applyTheme(BuiltInThemes[0])
 
 startLocalizedRenderer(() => {
   ReactDOM.createRoot(document.getElementById('root')!).render(

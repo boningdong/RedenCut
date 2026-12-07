@@ -842,6 +842,34 @@ button.transport-time-basis:is(:hover, :focus-visible) {
   --redaction-highlight-first: #dfd6e9df;
   --redaction-highlight-second: #c7b8d9df;
 }
+[data-theme-redaction] {
+  --redaction-normal-ink: var(--theme-redaction);
+  --redaction-normal-first: color-mix(
+    in srgb,
+    var(--theme-redaction) 19%,
+    var(--color-bg-primary) 76%
+  );
+  --redaction-normal-second: color-mix(
+    in srgb,
+    var(--theme-redaction) 37%,
+    var(--color-bg-primary) 58%
+  );
+  --redaction-highlight-ink: color-mix(
+    in srgb,
+    var(--theme-redaction) 80%,
+    var(--color-text-primary)
+  );
+  --redaction-highlight-first: color-mix(
+    in srgb,
+    var(--theme-redaction) 28%,
+    var(--color-bg-primary) 67%
+  );
+  --redaction-highlight-second: color-mix(
+    in srgb,
+    var(--theme-redaction) 50%,
+    var(--color-bg-primary) 45%
+  );
+}
 .clip-redaction {
   --redaction-ink: var(--redaction-normal-ink);
   --redaction-stripes: repeating-linear-gradient(

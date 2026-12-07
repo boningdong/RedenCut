@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "community-pencil-note",
+  "name": "Pencil Note",
+  "base": "light",
+  "colors": {
+    "accent": "#435D45",
+    "playhead": "#704B3D"
+  }
+}

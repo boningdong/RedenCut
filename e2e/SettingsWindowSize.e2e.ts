@@ -34,14 +34,27 @@ test.each(['en', 'zh-CN'] as const)(
         expect(mainBaseline!.x).toBe(menuBaseline!.x + menuBaseline!.width)
 
         const assertLayout = async () => {
+          const themePane = dialog.locator('.theme-pane')
+          const themeVisible = (await themePane.count()) === 1
+          const scrollRegion = themeVisible ? themePane.locator('.theme-previews') : scroll
           const bounds = await dialog.boundingBox()
           expect(bounds!.height).toBe(baseline!.height)
           expect(bounds!.y).toBe(baseline!.y)
           expect(bounds).toEqual(baseline)
           expect(await navigation.boundingBox()).toEqual(menuBaseline)
           expect((await main.boundingBox())!.x).toBe(mainBaseline!.x)
-          expect((await scroll.boundingBox())!.x).toBe(contentBaseline!.x)
-          for (const region of [dialog, main, scroll, navigation]) {
+          if (themeVisible) {
+            const actions = themePane.locator('.theme-actions')
+            const before = await actions.boundingBox()
+            await scrollRegion.evaluate((element) => (element.scrollTop = element.scrollHeight))
+            expect(await actions.boundingBox()).toEqual(before)
+            expect(before!.y + before!.height).toBeLessThan(bounds!.y + bounds!.height)
+            expect(await actions.locator('button:visible').count()).toBe(2)
+            await scrollRegion.evaluate((element) => (element.scrollTop = 0))
+          } else {
+            expect((await scroll.boundingBox())!.x).toBe(contentBaseline!.x)
+          }
+          for (const region of [dialog, main, scrollRegion, navigation]) {
             expect(
               await region.evaluate((element) => element.scrollWidth <= element.clientWidth),
             ).toBe(true)
@@ -70,9 +83,9 @@ test.each(['en', 'zh-CN'] as const)(
               }),
             ),
           ).toBe(true)
-          expect(await scroll.evaluate((element) => getComputedStyle(element).overflowY)).toBe(
-            'auto',
-          )
+          expect(
+            await scrollRegion.evaluate((element) => getComputedStyle(element).overflowY),
+          ).toBe('auto')
         }
 
         for (const language of ['en', 'zh-CN', 'en']) {

@@ -12,6 +12,7 @@ export function SourceOverridePopover({
   anchor,
   track,
   tracks,
+  trackColors,
   start,
   end,
   duration,
@@ -23,6 +24,7 @@ export function SourceOverridePopover({
   anchor: RefObject<HTMLElement | null>
   track: Track
   tracks: Track[]
+  trackColors?: ReadonlyMap<string, string>
   start: number
   end: number
   duration: number
@@ -132,7 +134,11 @@ export function SourceOverridePopover({
                   setFailure(null)
                 }}
               />
-              <i style={{ background: trackPresentationColor(item.color) }} />
+              <i
+                style={{
+                  background: trackColors?.get(item.id) ?? trackPresentationColor(item.color),
+                }}
+              />
               <span>{item.name}</span>
               <small>{t('waveform.mixIndependent')}</small>
             </label>

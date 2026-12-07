@@ -272,6 +272,13 @@ function installApi(initial: RendererSession) {
       setLocale: vi.fn<IElectronAPI['appPreferences']['setLocale']>(),
       onChanged: vi.fn<IElectronAPI['appPreferences']['onChanged']>(() => vi.fn()),
     },
+    themeFiles: {
+      refresh: vi.fn(),
+      openFolder: vi.fn(),
+      install: vi.fn(),
+      publishPane: vi.fn(),
+      onNativeHover: vi.fn(() => vi.fn()),
+    },
     workspaceLayout: {
       get: vi.fn<IElectronAPI['workspaceLayout']['get']>(async () => ({
         layout: DEFAULT_WORKSPACE_LAYOUT,

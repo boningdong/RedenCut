@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "community-radio-night",
+  "name": "Radio Night",
+  "base": "dark",
+  "colors": {
+    "workspace": "#131C22",
+    "panel": "#1A2A31",
+    "raised": "#243840",
+    "main-text": "#ECF7F5",
+    "secondary-text": "#ADC7C3",
+    "border": "#47626A",
+    "accent": "#85D7C6",
+    "waveform": "#A5CEE7",
+    "playhead": "#FFD99B",
+    "redaction": "#DC9C57"
+  },
+  "trackColors": [
+    "#EB9E81",
+    "#79D7C4",
+    "#82B7F0",
+    "#DFB779",
+    "#BDACF0",
+    "#9ECE91",
+    "#E7A3C3",
+    "#86C6D8"
+  ]
+}
