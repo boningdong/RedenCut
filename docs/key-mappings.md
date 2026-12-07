@@ -85,7 +85,7 @@ Canonical transcript selections use their own occurrence-aware editing and acous
 
 Clip Mute, Track Mute and Solo control audibility only; muted speech dims and leaves simultaneous-speech presentation without a redaction strike-through.
 Preview Mode is enabled by default; its toggle renders the edited output, removing eligible redacted sections and overlapping their enabled crossfade regions.
-The waveform, clip positions, transcript seeks and editing shortcuts retain editing-time coordinates; the transport counter and total duration show the current playback mode’s output time.
+The waveform, clip positions, transcript seeks and editing shortcuts retain editing-time coordinates; the transport counter and total duration can show either Edit Time or the current playback mode’s output time.
 Export uses the same edited render plan regardless of Preview; retained overlapping audio, ordinary track mute, and natural gaps follow the same eligibility rules.
 An enabled crossfade with equal 30 ms adjacent source regions shortens output by an additional 30 ms while keeping clip positions unchanged.
 `clip.redactions` stores independent source-relative overlays; `clip.muted` and `track.muted` are ordinary mute controls.
@@ -112,7 +112,10 @@ Keyboard input inside the floating editor stays local, so Space, arrows and Dele
 
 ## Transport Counter
 
+- The counter and total show one time basis at a time. Preview on selects Playback Time, and Preview off selects Edit Time. With Preview off, the two bases can show the same values.
+- Click anywhere on the stacked E/P button, or focus it and press Enter or Space, to switch the display without changing Preview, playback, or the playhead. The filled letter marks the active basis.
 - With playable audio, click the current time or focus it and press Enter or Space to edit it in place. The current value is selected and the total remains read-only.
+- The field starts with the current playback position and identifies Playback Time when the counter is showing Edit Time.
 - Enter seconds (`490` or `490s`), minutes and seconds (`8:10` or `62:30`), or hours, minutes and seconds (`1:02:30`), with up to three fractional digits on seconds. A leading `+` or `-` offsets the playback position at Return. Surrounding whitespace is ignored.
 - Return seeks on the transport’s current playback clock and keeps the current play/pause state, except for normal playback ending at the duration. In Preview Mode, this is the edited output clock. The Audio timeline reveals an offscreen playhead at its editing-ruler position without changing zoom or Follow Playback.
 - Invalid or out-of-range entries keep the field open and leave playback alone. Zero and the exact duration are valid. Escape discards the draft and restores counter focus, as does a successful Return; Tab or clicking away discards the draft and lets focus move normally. Editing keys stay in the field.

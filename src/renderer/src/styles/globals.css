@@ -464,6 +464,11 @@ summary:focus-visible,
   font: 16px var(--font-mono);
   letter-spacing: 0.5px;
 }
+.transport-time-readout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .transport-time small {
   font-size: 9px;
   color: var(--color-text-muted);
@@ -514,6 +519,53 @@ input.transport-counter-control {
   border-color: var(--color-danger, #d65a5a);
   color: var(--color-text-primary);
 }
+button.transport-time-basis {
+  position: relative;
+  display: grid;
+  flex: none;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg-secondary);
+  cursor: pointer;
+}
+button.transport-time-basis:is(:hover, :focus-visible) {
+  border-color: var(--color-accent-button-border);
+  background: var(--color-accent-dropdown-hover);
+}
+.transport-time-light {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 14px;
+  border-radius: 2px;
+  color: var(--color-text-muted);
+  font: 600 9px/1 var(--font-mono);
+  letter-spacing: normal;
+}
+.transport-time-light[data-active='true'] {
+  background: var(--color-accent-muted);
+  color: var(--color-accent-light);
+}
+.transport-time-basis-tooltip {
+  display: none;
+  position: absolute;
+  inset-block-end: calc(100% + 5px);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  padding: 5px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bg-secondary);
+  color: var(--color-text-primary);
+  font: var(--text-xs) var(--font-sans);
+  letter-spacing: normal;
+  pointer-events: none;
+}
+.transport-time-basis:is(:hover, :focus-visible) .transport-time-basis-tooltip {
+  display: block;
+}
 .transport-bar .transport-play {
   border-radius: 50%;
   width: 43px;
@@ -523,13 +575,14 @@ input.transport-counter-control {
 }
 @media (max-width: 1050px) {
   .transport-bar {
+    grid-template-columns: minmax(70px, 1fr) auto minmax(max-content, 1fr);
     gap: 8px;
   }
   .transport-time {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
     font-size: 13px;
+  }
+  .transport-time-readout {
+    gap: 4px;
   }
 }
 .button {

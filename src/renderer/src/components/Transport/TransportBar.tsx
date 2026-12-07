@@ -49,6 +49,8 @@ export function TransportBar({
   const hasAudio = useTimelineStore((s) => s.tracks.some((track) => track.clips.length > 0))
   const isPreparing = usePlaybackStore((s) => s.isPreparing)
   const isPlaying = usePlaybackStore((s) => s.isPlaying)
+  const editTime = usePlaybackStore((s) => s.currentTime)
+  const editDuration = usePlaybackStore((s) => s.duration)
   const outputTime = usePlaybackStore((s) => s.outputCurrentTime)
   const outputDuration = usePlaybackStore((s) => s.outputDuration)
   const projectGeneration = useTimelineStore((s) => s.projectGeneration)
@@ -56,6 +58,8 @@ export function TransportBar({
 
   const previewMode = useEditorStore((s) => s.previewMode)
   const togglePreviewMode = useEditorStore((s) => s.togglePreviewMode)
+  const timeBasis = useEditorStore((s) => s.timeBasis)
+  const toggleTimeBasis = useEditorStore((s) => s.toggleTimeBasis)
 
   const handleSkipToStart = useCallback(() => {
     getAudioPlayerInstance()?.seekTo(0)
@@ -145,9 +149,11 @@ export function TransportBar({
         )}
         <PlaybackCounter
           key={`${projectGeneration}:${canEditCounter}`}
-          position={formatTime(outputTime)}
-          duration={formatTime(outputDuration)}
-          canEdit={canEditCounter}
+          editClock={{ position: formatTime(editTime), duration: formatTime(editDuration) }}
+          playbackClock={{ position: formatTime(outputTime), duration: formatTime(outputDuration) }}
+          timeBasis={timeBasis}
+          onToggleBasis={toggleTimeBasis}
+          canSeek={canEditCounter}
         />
         <div className="transport-options">
           <Button

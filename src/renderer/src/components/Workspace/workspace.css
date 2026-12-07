@@ -320,14 +320,18 @@
 .workspace-panel-transport .workspace-panel-content {
   background: transparent;
 }
-.workspace-panel-transport:has(.transport-counter-message) {
+.workspace-panel-transport:has(
+  :is(.transport-counter-message, .transport-time-basis:is(:hover, :focus-visible))
+) {
   z-index: 1;
 }
-.workspace-panel-transport:has(.transport-counter-message),
-.workspace-panel-transport .workspace-panel-content:has(.transport-counter-message) {
+:is(.workspace-panel-transport, .workspace-panel-transport .workspace-panel-content):has(
+  :is(.transport-counter-message, .transport-time-basis:is(:hover, :focus-visible))
+) {
   overflow: visible;
 }
-.workspace-regions[data-transport-position='top'] .transport-counter-message {
+.workspace-regions[data-transport-position='top']
+  :is(.transport-counter-message, .transport-time-basis-tooltip) {
   inset-block-start: calc(100% + 5px);
   inset-block-end: auto;
 }

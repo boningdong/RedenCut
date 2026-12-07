@@ -11,6 +11,7 @@ import { PlaybackTimelineAdapter } from '../../audio/PlaybackTimelineAdapter'
 import { setAudioPlayerInstance, type RenderAudioPlayer } from '@shared/PlayerTypes'
 
 beforeEach(() => {
+  useEditorStore.getState().reset()
   useTimelineStore.getState().reset()
   usePlaybackStore.getState().reset()
 })
@@ -219,7 +220,6 @@ it('refreshes edited output duration after a paused settings change at timeline 
 })
 
 it('starts in Preview Mode and lets listeners toggle it off and back on', () => {
-  useEditorStore.getState().reset()
   render(<TransportBar />)
   const preview = screen.getByRole('button', { name: 'Preview Mode' })
   expect(preview.getAttribute('aria-pressed')).toBe('true')
@@ -227,6 +227,83 @@ it('starts in Preview Mode and lets listeners toggle it off and back on', () => 
   expect(preview.getAttribute('aria-pressed')).toBe('false')
   fireEvent.click(preview)
   expect(preview.getAttribute('aria-pressed')).toBe('true')
+})
+
+it('switches both clock values without seeking and follows every Preview transition', () => {
+  usePlaybackStore.getState().setDuration(13.5, 10.5)
+  usePlaybackStore.getState().setCurrentTime(9, 6)
+  const seekTo = vi.fn()
+  const seekToOutputTime = vi.fn()
+  const playPause = vi.fn()
+  setAudioPlayerInstance({ seekTo, seekToOutputTime, playPause } as unknown as RenderAudioPlayer)
+  const view = render(<TransportBar />)
+  const selector = () => screen.getByRole('button', { name: /active\. Show/i })
+  const counter = () => screen.getByRole('button', { name: /jump to time/i })
+  const preview = screen.getByRole('button', { name: 'Preview Mode' })
+  const expectClock = (basis: string, position: string, total: string) => {
+    expect(selector().getAttribute('aria-label')).toMatch(new RegExp(`^${basis} active`))
+    expect(counter().textContent).toBe(position)
+    expect(view.container.querySelector('.transport-time small')?.textContent).toBe(`/ ${total}`)
+  }
+
+  expectClock('Playback Time', '00:06.00', '00:10.50')
+  fireEvent.click(screen.getByText('P', { exact: true }))
+  expectClock('Edit Time', '00:09.00', '00:13.50')
+  fireEvent.click(screen.getByText('E', { exact: true }))
+  expectClock('Playback Time', '00:06.00', '00:10.50')
+  expect(preview.getAttribute('aria-pressed')).toBe('true')
+  expect(seekTo).not.toHaveBeenCalled()
+  expect(seekToOutputTime).not.toHaveBeenCalled()
+  expect(playPause).not.toHaveBeenCalled()
+  expect(usePlaybackStore.getState().timelineRevealRequest).toBeNull()
+  expect(useEditorStore.getState().isDirty).toBe(false)
+
+  fireEvent.click(preview)
+  act(() => {
+    usePlaybackStore.getState().setDuration(13.5)
+    usePlaybackStore.getState().setCurrentTime(9)
+  })
+  expectClock('Edit Time', '00:09.00', '00:13.50')
+  fireEvent.click(selector())
+  expectClock('Playback Time', '00:09.00', '00:13.50')
+  expect(preview.getAttribute('aria-pressed')).toBe('false')
+  fireEvent.click(preview)
+  expect(selector().getAttribute('aria-label')).toBe('Playback Time active. Show Edit Time')
+  fireEvent.click(selector())
+  fireEvent.click(preview)
+  expect(selector().getAttribute('aria-label')).toBe('Edit Time active. Show Playback Time')
+  fireEvent.click(preview)
+  expect(selector().getAttribute('aria-label')).toBe('Playback Time active. Show Edit Time')
+})
+
+it('seeds a playback draft and uses playback bounds while showing Edit Time', () => {
+  usePlaybackStore.getState().setDuration(13.5, 10.5)
+  usePlaybackStore.getState().setCurrentTime(9, 6)
+  const seekToOutputTime = vi.fn(() => 10)
+  setAudioPlayerInstance({
+    getOutputDuration: () => 10.5,
+    getOutputCurrentTime: () => 6,
+    seekToOutputTime,
+  } as unknown as RenderAudioPlayer)
+  render(<TransportBar />)
+  fireEvent.click(screen.getByRole('button', { name: 'Playback Time active. Show Edit Time' }))
+  const counter = () => screen.getByRole('button', { name: /jump to time \(playback time\)/i })
+  expect(counter().textContent).toBe('00:09.00')
+  fireEvent.click(counter())
+  const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Jump to playback time' })
+  expect(field.value).toBe('00:06.00')
+  expect(field.selectionStart).toBe(0)
+  expect(field.selectionEnd).toBe(field.value.length)
+  expect(screen.getByRole('status').textContent).toContain('Jump to Playback Time')
+  fireEvent.change(field, { target: { value: '12' } })
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(screen.getByRole('status').textContent).toContain('outside playback range')
+  expect(seekToOutputTime).not.toHaveBeenCalled()
+  fireEvent.change(field, { target: { value: '7' } })
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(seekToOutputTime).toHaveBeenCalledExactlyOnceWith(7)
+  expect(usePlaybackStore.getState().timelineRevealRequest).toEqual({ time: 10 })
+  expect(document.activeElement).toBe(counter())
 })
 
 it('announces preparation until ready and clears it when the project resets', () => {

@@ -8,17 +8,21 @@ export interface EditorSelection {
   end: number
 }
 
+export type TimeBasis = 'edit' | 'playback'
+
 interface EditorState {
   session: RendererSession | null
   isDirty: boolean
   localEditRevision: number
   selection: EditorSelection | null
   previewMode: boolean
+  timeBasis: TimeBasis
   loadSession: (session: RendererSession, preserveDirty?: boolean) => void
   markEdited: () => void
   acknowledgeSave: (session: RendererSession, capturedLocalEditRevision: number) => boolean
   setSelection: (selection: EditorSelection | null) => void
   togglePreviewMode: () => void
+  toggleTimeBasis: () => void
   reset: () => void
 }
 
@@ -28,6 +32,7 @@ const initialState = {
   localEditRevision: 0,
   selection: null as EditorSelection | null,
   previewMode: true,
+  timeBasis: 'playback' as TimeBasis,
 }
 
 export const useEditorStore = create<EditorState>()((set, get) => ({
@@ -60,6 +65,12 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   },
 
   setSelection: (selection) => set({ selection }),
-  togglePreviewMode: () => set((state) => ({ previewMode: !state.previewMode })),
+  togglePreviewMode: () =>
+    set(({ previewMode }) => ({
+      previewMode: !previewMode,
+      timeBasis: previewMode ? 'edit' : 'playback',
+    })),
+  toggleTimeBasis: () =>
+    set(({ timeBasis }) => ({ timeBasis: timeBasis === 'edit' ? 'playback' : 'edit' })),
   reset: () => set({ ...initialState }),
 }))
