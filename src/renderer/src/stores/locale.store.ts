@@ -3,12 +3,14 @@ import { useThemeStore } from './theme.store'
 import type { AppPreferencesSnapshot } from '@shared/appPreferences.types'
 import type { LocalePreference } from '@shared/i18n/locale.types'
 import type { IElectronAPI } from '@shared/ipc.types'
+import { BuiltInThemes } from '@shared/themes/ThemePalettes'
 
 interface LocaleState extends AppPreferencesSnapshot {
   hydrated: boolean
   pending: boolean
   error: { reason: 'load-preferences' | 'save-preferences' } | null
   hydrate: () => Promise<void>
+  applySnapshot: (snapshot: AppPreferencesSnapshot) => void
   setLocale: (preference: LocalePreference) => Promise<void>
   setTheme: (theme: AppPreferencesSnapshot['themeId']) => Promise<void>
   setFeaturePreferences: (features: {
@@ -31,8 +33,19 @@ export function createLocaleStore(getApi: () => IElectronAPI['appPreferences']) 
   return create<LocaleState>()((set, get) => {
     const apply = (snapshot: AppPreferencesSnapshot) => {
       if (snapshot.revision < get().revision) return
-      set({ ...snapshot, error: null })
-      useThemeStore.getState().setTheme(snapshot.themeId)
+      set({
+        ...snapshot,
+        themeBase: snapshot.themeBase,
+        themeFilename: snapshot.themeFilename,
+        themes: snapshot.themes,
+        error: null,
+      })
+      const theme =
+        BuiltInThemes.find((entry) => entry.id === snapshot.themeId) ??
+        snapshot.themes?.custom.find((entry) => entry.id === snapshot.themeId) ??
+        BuiltInThemes.find((entry) => entry.id === snapshot.themeBase) ??
+        BuiltInThemes[0]
+      useThemeStore.getState().setTheme(theme)
     }
     const save = (operation: () => Promise<AppPreferencesSnapshot>) => {
       const generation = lifecycle
@@ -68,6 +81,7 @@ export function createLocaleStore(getApi: () => IElectronAPI['appPreferences']) 
       hydrated: false,
       pending: false,
       error: null,
+      applySnapshot: apply,
       hydrate: () => {
         if (hydration) return hydration
         const generation = lifecycle

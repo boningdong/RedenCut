@@ -202,3 +202,38 @@ it('retains a legacy theme and surfaces a failed migration for retry', async () 
   localStorage.removeItem('theme')
   f.store.getState().dispose()
 })
+
+it('reapplies a same-base custom palette and clears its overrides when switching to an original', () => {
+  const { store } = fixture()
+  const apply = store.getState().applySnapshot
+  const root = document.documentElement
+  const custom = {
+    id: 'custom',
+    name: 'Custom',
+    base: 'dark',
+    source: 'custom',
+    colors: { waveform: '#124356', 'main-text': '#FFFFFF' },
+  } as const
+  const catalog = { custom: [custom], issues: [], warnings: [], scanFailed: false }
+  apply({ ...english, themeId: 'custom', themeBase: 'dark', revision: 1, themes: catalog })
+  const first = root.dataset.themePalette
+  apply({
+    ...english,
+    themeId: 'custom',
+    themeBase: 'dark',
+    revision: 2,
+    themes: {
+      ...catalog,
+      custom: [{ ...custom, colors: { ...custom.colors, waveform: '#784596' } }],
+    },
+  })
+  expect(root.dataset.theme).toBe('dark')
+  expect(root.dataset.themePalette).not.toBe(first)
+  expect(root.style.getPropertyValue('--waveform-color')).toBe('#784596')
+
+  apply({ ...english, themeId: 'light', revision: 3, themes: catalog })
+  expect(store.getState().themeBase).toBeUndefined()
+  expect(root.dataset.theme).toBe('light')
+  expect(root.style.getPropertyValue('--theme-preference-text')).toBe('')
+  expect(root.style.getPropertyValue('--waveform-color')).toBe('#7155b2')
+})

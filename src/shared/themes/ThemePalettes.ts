@@ -1,0 +1,177 @@
+import dark from './dark.json'
+import light from './light.json'
+import {
+  ThemeColorRoles,
+  type ThemeColorRole,
+  type ThemeColors,
+  type ThemeBase,
+  type ThemeDescriptor,
+} from './ThemeTypes'
+
+const baseTokens = { dark, light }
+const roleTokens = {
+  workspace: 'color-bg-primary',
+  panel: 'color-bg-secondary',
+  raised: 'color-bg-elevated',
+  'main-text': 'color-text-primary',
+  'secondary-text': 'color-text-secondary',
+  border: 'color-border',
+  accent: 'color-accent',
+  waveform: 'waveform-color',
+  playhead: 'color-playhead',
+} as const satisfies Record<ThemeColorRole, keyof typeof dark>
+
+function preset(id: string, name: string, base: ThemeBase, values = ''): ThemeDescriptor {
+  const colors: ThemeColors = {}
+  if (values) {
+    const hexValues = values.split(' ')
+    ThemeColorRoles.forEach((role, index) => {
+      colors[role] = `#${hexValues[index]}`
+    })
+  }
+  return { id, name, base, colors, source: 'built-in' }
+}
+
+export const BuiltInThemes = [
+  preset('dark', 'Dark', 'dark'),
+  preset(
+    'carbon',
+    'Carbon',
+    'dark',
+    '181818 212121 2D2D2D F1F1F1 BDBDBD 555555 FFB681 D1D1D1 A4DCEF',
+  ),
+  preset(
+    'fjord',
+    'Fjord',
+    'dark',
+    '101B24 172733 223746 E8F3F7 A8C1CD 3C5666 79D7C4 82B7F0 FFE19A',
+  ),
+  preset(
+    'plum-room',
+    'Plum Room',
+    'dark',
+    '201722 2D2133 3B2C44 FAEDF7 D0B8CC 634E68 D9B2F2 F39C87 BFF3D1',
+  ),
+  preset(
+    'evergreen',
+    'Evergreen',
+    'dark',
+    '14201A 1E2E25 2C3D31 F0F7ED BACFBA 4E6956 A2D5A5 85CBAD F7CB86',
+  ),
+  preset(
+    'ink-and-gold',
+    'Ink & Gold',
+    'dark',
+    '182027 232A32 303A45 F7F3E6 C9C5B7 56616C E9C581 D2D9E4 A6E3CC',
+  ),
+  preset('light', 'Light', 'light'),
+  preset(
+    'newsprint',
+    'Newsprint',
+    'light',
+    'F1EBDD FAF6ED E7DECB 29251F 605648 B5A791 8A3D24 356D65 283D59',
+  ),
+  preset(
+    'sea-salt',
+    'Sea Salt',
+    'light',
+    'E6F0EF F5FAF9 D8E8E5 233534 4B6663 9AB4B0 275C56 316D82 783D39',
+  ),
+  preset(
+    'lilac-paper',
+    'Lilac Paper',
+    'light',
+    'EEE9F5 F9F5FD E6DCF1 31253D 66536F B5A5C5 65448A 714B99 244E63',
+  ),
+  preset(
+    'glacier',
+    'Glacier',
+    'light',
+    'E5EDF5 F5F9FD DBE6F2 233245 4B6178 99ACC2 355E8E 375B81 893E58',
+  ),
+  preset(
+    'soft-graphite',
+    'Soft Graphite',
+    'light',
+    'E9E9EC F7F7F8 DEDEE4 2B2B32 555762 A6A7B3 515C8A 59627B 783F49',
+  ),
+]
+
+const accentAlpha = {
+  'color-accent-muted': [0.15, 0.12],
+  'color-accent-clip-border': [0.25, 0.35],
+  'color-accent-clip-bg': [0.08, 0.1],
+  'color-accent-ghost': [0.2, 0.2],
+  'color-accent-split': [0.85, 0.9],
+  'color-accent-track-btn': [0.3, 0.2],
+  'color-accent-button-bg': [0.12, 0.12],
+  'color-accent-button-border': [0.45, 0.45],
+  'color-accent-dropdown-hover': [0.1, 0.08],
+} as const
+
+export function resolveThemeTokens(theme: ThemeDescriptor) {
+  const tokens = { ...baseTokens[theme.base] }
+  const { colors } = theme
+  for (const role of ThemeColorRoles) {
+    const value = colors[role]
+    if (value) tokens[roleTokens[role]] = value
+  }
+  if (colors.border)
+    tokens['color-border-subtle'] = mix(colors.border, tokens['color-bg-secondary'], 0.53)
+  if (colors['secondary-text'])
+    tokens['color-text-muted'] = mix(colors['secondary-text'], tokens['color-bg-primary'], 0.9)
+  if (colors.accent) {
+    const index = theme.base === 'dark' ? 0 : 1
+    for (const key of Object.keys(accentAlpha) as (keyof typeof accentAlpha)[]) {
+      tokens[key] = `rgba(${rgb(colors.accent).join(', ')}, ${accentAlpha[key][index]})`
+    }
+    tokens['color-accent-light'] = mix(
+      colors.accent,
+      theme.base === 'dark' ? '#ffffff' : '#000000',
+      0.82,
+    )
+    tokens['color-accent-fill'] = colors.accent
+    tokens['color-text-on-accent'] = luminance(rgb(colors.accent)) > 0.179 ? '#000000' : '#ffffff'
+  }
+  return tokens
+}
+
+export function previewThemeColors(theme: ThemeDescriptor): Record<ThemeColorRole, string> {
+  const tokens = resolveThemeTokens(theme)
+  return Object.fromEntries(
+    ThemeColorRoles.map((role) => [role, tokens[roleTokens[role]]]),
+  ) as Record<ThemeColorRole, string>
+}
+
+function rgb(hex: string): number[] {
+  return [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16))
+}
+
+function mix(color: string, background: string, weight: number): string {
+  const under = rgb(background)
+  const channels = rgb(color).map((value, index) =>
+    Math.round(value * weight + under[index] * (1 - weight)),
+  )
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
+}
+
+function luminance(channels: number[]): number {
+  const [r, g, b] = channels.map((channel) => {
+    const value = channel / 255
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+export function contrastRatio(foreground: string, background: string): number {
+  const under = rgb(background)
+  const color = foreground.startsWith('#')
+    ? rgb(foreground)
+    : foreground.slice(5, -1).split(',').map(Number)
+  const alpha = color[3] ?? 1
+  const front = luminance(
+    under.map((channel, index) => color[index] * alpha + channel * (1 - alpha)),
+  )
+  const back = luminance(under)
+  return (Math.max(front, back) + 0.05) / (Math.min(front, back) + 0.05)
+}

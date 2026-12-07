@@ -198,7 +198,10 @@ export const RedactionOverview = memo(function RedactionOverview({
     else paint()
     motion?.addEventListener('change', animateHighlight)
     const theme = new MutationObserver(paint)
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    theme.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme-palette'],
+    })
     let resolution: MediaQueryList | undefined
     const watchResolution = () => {
       resolution?.removeEventListener('change', watchResolution)

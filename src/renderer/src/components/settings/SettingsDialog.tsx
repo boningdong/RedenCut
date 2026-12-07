@@ -25,6 +25,14 @@ export function SettingsDialog({
   const { t } = useTranslation()
   const [tab, setTab] = useState<SettingsTab>(initialTab)
   useEffect(() => setTab(initialTab), [initialTab, navigationId])
+  const heading = (
+    <div className="modal-heading">
+      <h2>{t(`settings.${tab}`)}</h2>
+      <button className="icon" onClick={onClose} aria-label={t('common.close')}>
+        <Icon name="close" />
+      </button>
+    </div>
+  )
   return (
     <PreferencesDialog className="settings" label={t('settings.title')} onClose={onClose}>
       <div className="settings-layout">
@@ -49,26 +57,23 @@ export function SettingsDialog({
           <div className="spacer" />
           <small className="muted">RedenCut</small>
         </nav>
-        <section className="settings-main">
-          <div className="modal-heading">
-            <h2>{t(`settings.${tab}`)}</h2>
-            <button className="icon" onClick={onClose} aria-label={t('common.close')}>
-              <Icon name="close" />
-            </button>
-          </div>
-          <div className={`settings-scroll${tab === 'diagnostics' ? ' diagnostics-scroll' : ''}`}>
-            <LocaleNotice />
-            {tab === 'general' ? (
-              <GeneralSettings />
-            ) : tab === 'theme' ? (
-              <ThemeSettings />
-            ) : tab === 'diagnostics' ? (
-              <DiagnosticsSettings request={diagnosticsRequest} autoCollect={autoCollect} />
-            ) : (
-              <SpeechResourcesSettings />
-            )}
-          </div>
-        </section>
+        {tab === 'theme' ? (
+          <ThemeSettings heading={heading} />
+        ) : (
+          <section className="settings-main">
+            {heading}
+            <div className={`settings-scroll${tab === 'diagnostics' ? ' diagnostics-scroll' : ''}`}>
+              <LocaleNotice />
+              {tab === 'general' ? (
+                <GeneralSettings />
+              ) : tab === 'diagnostics' ? (
+                <DiagnosticsSettings request={diagnosticsRequest} autoCollect={autoCollect} />
+              ) : (
+                <SpeechResourcesSettings />
+              )}
+            </div>
+          </section>
+        )}
       </div>
     </PreferencesDialog>
   )

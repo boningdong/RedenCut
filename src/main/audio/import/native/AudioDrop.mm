@@ -6,7 +6,7 @@
 @property(nonatomic) napi_env environment;
 @property(nonatomic) napi_ref callback;
 @property(nonatomic) NSInteger sequence;
-@property(nonatomic, copy) NSString *path;
+@property(nonatomic, copy) NSArray<NSString *> *paths;
 - (void)detach;
 @end
 
@@ -17,19 +17,25 @@
 - (NSView *)hitTest:(NSPoint)point { return nil; }
 - (BOOL)wantsPeriodicDraggingUpdates { return YES; }
 
-- (NSString *)filePath:(id<NSDraggingInfo>)sender {
+- (NSArray<NSString *> *)filePaths:(id<NSDraggingInfo>)sender {
   if (!(sender.draggingSourceOperationMask & NSDragOperationCopy)) return nil;
   NSPasteboard *pasteboard = sender.draggingPasteboard;
-  if (pasteboard.pasteboardItems.count != 1) return nil;
+  NSUInteger count = pasteboard.pasteboardItems.count;
+  if (!count || count > 32) return nil;
   NSArray *urls = [pasteboard readObjectsForClasses:@[NSURL.class]
       options:@{ NSPasteboardURLReadingFileURLsOnlyKey: @YES }];
-  if (urls.count != 1) return nil;
-  NSURL *url = urls.firstObject;
-  if (!url.isFileURL || (url.host.length && ![url.host isEqualToString:@"localhost"])) return nil;
-  return url.filePathURL.path;
+  if (urls.count != count) return nil;
+  NSMutableArray<NSString *> *paths = [NSMutableArray arrayWithCapacity:count];
+  for (NSURL *url in urls) {
+    if (!url.isFileURL || (url.host.length && ![url.host isEqualToString:@"localhost"])) return nil;
+    NSString *path = url.filePathURL.path;
+    if (!path) return nil;
+    [paths addObject:path];
+  }
+  return paths;
 }
 
-- (BOOL)emit:(const char *)phase sender:(id<NSDraggingInfo>)sender path:(NSString *)path {
+- (BOOL)emit:(const char *)phase sender:(id<NSDraggingInfo>)sender paths:(NSArray<NSString *> *)paths {
   napi_env env = self.environment;
   if (!self.callback || !env) return NO;
   NSPoint point = sender ? [self convertPoint:sender.draggingLocation fromView:nil] : NSZeroPoint;
@@ -41,8 +47,16 @@
   napi_create_string_utf8(env, phase, NAPI_AUTO_LENGTH, args);
   napi_create_double(env, point.x, args + 1);
   napi_create_double(env, point.y, args + 2);
-  if (path) napi_create_string_utf8(env, path.UTF8String, NAPI_AUTO_LENGTH, args + 3);
-  else napi_get_undefined(env, args + 3);
+  if (paths) {
+    napi_create_array_with_length(env, paths.count, args + 3);
+    for (NSUInteger index = 0; index < paths.count; index++) {
+      napi_value path;
+      napi_create_string_utf8(env, paths[index].UTF8String, NAPI_AUTO_LENGTH, &path);
+      napi_set_element(env, args[3], index, path);
+    }
+  } else {
+    napi_get_undefined(env, args + 3);
+  }
   bool allowed = false;
   if (napi_call_function(env, receiver, callback, 4, args, &result) == napi_ok)
     napi_get_value_bool(env, result, &allowed);
@@ -51,44 +65,44 @@
 }
 
 - (BOOL)owns:(id<NSDraggingInfo>)sender {
-  return self.path && self.sequence == sender.draggingSequenceNumber;
+  return self.paths && self.sequence == sender.draggingSequenceNumber;
 }
 
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
   [self clearGesture];
-  self.path = [self filePath:sender];
-  if (self.path) {
+  self.paths = [self filePaths:sender];
+  if (self.paths) {
     self.sequence = sender.draggingSequenceNumber;
-    [self emit:"enter" sender:sender path:self.path];
+    if ([self emit:"enter" sender:sender paths:self.paths]) return NSDragOperationCopy;
   }
   return NSDragOperationNone;
 }
 
 - (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)sender {
-  return [self owns:sender] && [self emit:"move" sender:sender path:nil]
+  return [self owns:sender] && [self emit:"move" sender:sender paths:nil]
       ? NSDragOperationCopy : NSDragOperationNone;
 }
 
 - (BOOL)prepareForDragOperation:(id<NSDraggingInfo>)sender {
-  return [self owns:sender] && [self emit:"check" sender:sender path:nil];
+  return [self owns:sender] && [self emit:"check" sender:sender paths:nil];
 }
 
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
   if (![self owns:sender]) return NO;
-  if (![[self filePath:sender] isEqualToString:self.path]) {
+  if (![[self filePaths:sender] isEqualToArray:self.paths]) {
     [self clearGesture];
     return NO;
   }
   // Clear the AppKit gesture before terminal callbacks so a subsequent exit
   // cannot revoke the single-use released selection that main just issued.
-  self.path = nil;
-  return [self emit:"release" sender:sender path:nil];
+  self.paths = nil;
+  return [self emit:"release" sender:sender paths:nil];
 }
 
 - (void)clearGesture {
-  if (!self.path) return;
-  self.path = nil;
-  [self emit:"leave" sender:nil path:nil];
+  if (!self.paths) return;
+  self.paths = nil;
+  [self emit:"leave" sender:nil paths:nil];
 }
 
 - (void)draggingExited:(id<NSDraggingInfo>)sender {
@@ -100,7 +114,7 @@
 }
 
 - (void)detach {
-  self.path = nil;
+  self.paths = nil;
   [self unregisterDraggedTypes];
   [self removeFromSuperview];
   if (self.callback) napi_delete_reference(self.environment, self.callback);

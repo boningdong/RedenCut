@@ -7,7 +7,7 @@ import type { AudioDropSource } from './AudioDropSessions'
 interface AudioDropAddon {
   attach(
     view: Buffer,
-    callback: (phase: string, x: number, y: number, path?: string) => boolean,
+    callback: (phase: string, x: number, y: number, paths?: string[]) => boolean,
   ): () => void
 }
 
@@ -22,14 +22,16 @@ export function macAudioDropSource(): AudioDropSource | undefined {
       try {
         const root = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), '.runtime')
         const addon = loadAddon(join(root, 'native', 'AudioDrop.node')) as AudioDropAddon
-        detach = addon.attach(window.getNativeWindowHandle(), (phase, x, y, path) => {
+        detach = addon.attach(window.getNativeWindowHandle(), (phase, x, y, paths) => {
           try {
             if (window.isDestroyed() || contents.isDestroyed()) return false
             const zoom = contents.getZoomFactor()
             const point = { x: x / zoom, y: y / zoom }
             switch (phase) {
               case 'enter':
-                return !!path && dispatch({ kind: 'enter', point, path })
+                return (
+                  !!paths?.[0] && dispatch({ kind: 'enter', point, path: paths[0], files: paths })
+                )
               case 'move':
               case 'release':
                 return dispatch({ kind: phase, point })

@@ -21,6 +21,9 @@ import { AppRuntimeLocator, configureAppRuntime } from './runtime/AppRuntimeLoca
 import { createTranslator } from '../shared/i18n/createTranslator'
 import { AppPreferencesStore } from './preferences/AppPreferencesStore'
 import { registerAppPreferencesIpc } from './ipc/appPreferences.ipc'
+import { registerThemeIpc } from './ipc/ThemeIpc'
+import { ThemeCatalog } from './preferences/ThemeCatalog'
+import { NativeThemeDrops } from './preferences/NativeThemeDrops'
 import { WorkspaceLayoutStore } from './preferences/WorkspaceLayoutStore'
 import { registerWorkspaceLayoutIpc } from './ipc/workspaceLayout.ipc'
 import { app, BrowserWindow, protocol, ipcMain, dialog } from 'electron'
@@ -115,12 +118,20 @@ export function startRedenCut(
         },
         { messages: appLogger.writer, root: join(app.getPath('userData'), 'diagnostic-snapshots') },
       )
+      const themes = new ThemeCatalog(join(app.getPath('userData'), 'themes'))
       const appPreferences = new AppPreferencesStore(
         join(app.getPath('userData'), 'app-preferences.json'),
         () => app.getPreferredSystemLanguages(),
+        themes,
+        appLogger.reportError,
       )
       await appPreferences.read().catch(appLogger.reportError)
       registerAppPreferencesIpc(appPreferences)
+      const nativeThemeDrops = new NativeThemeDrops(
+        (paths) => appPreferences.installNativeThemes(paths),
+        appLogger.reportError,
+      )
+      registerThemeIpc(appPreferences, themes, nativeThemeDrops, appLogger.reportError)
       const runtime = new AppRuntimeLocator({
         packaged: app.isPackaged,
         resourcesPath: process.resourcesPath,
@@ -281,7 +292,7 @@ export function startRedenCut(
       let closeAllowed = false
       const createEditorWindow = () => {
         const editor = createWindow()
-        if (audioDropSource) audioDrops?.connect(editor, audioDropSource)
+        if (audioDropSource) audioDrops?.connect(editor, nativeThemeDrops.wrap(audioDropSource))
         return editor
       }
       let window = createEditorWindow()

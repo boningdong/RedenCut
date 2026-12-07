@@ -71,6 +71,7 @@
 ## Settings and Resource Preparation
 
 - Main owns theme IDs, speech feature preferences and onboarding disposition in app-preferences.json, alongside locale preferences.
+- Main scans and installs the [v1 community theme format](themes/README.md) in `userData/themes`; theme identity and fallback base are preferences, and the installed catalog is derived from files. Preload exposes bounded file content and pane coordinates; AppKit source paths stay in main. Apply resolved tokens in the renderer while keeping the base color mode and project presentation metadata independent.
 - Settings and onboarding share the same renderer speech-resource components and main ResourceManager snapshots.
 - ModelRegistry resolves the shared capability/model-ID/revision layout using `--models-path`, `REDENCUT_MODELS_PATH`, then the application default; packaged diarization resolves from Resources and packaged user models ignore development overrides. No implicit legacy-cache discovery occurs.
 - ModelDownloader prepares immutable manifest revisions in staging with integrity checks and explicit cancellation/resumption; readiness follows load validation.

@@ -1,16 +1,16 @@
 .preferences-dialog {
   color-scheme: dark;
-  --bg: #151516;
-  --panel: #1c1c1f;
-  --raised: #252528;
-  --border: #38383e;
-  --subtle: #2b2b30;
-  --text: #ededef;
-  --secondary: #aaaab3;
-  --muted: #96969f;
-  --accent: #a393ee;
-  --fill: #7460bd;
-  --wash: #a393ee14;
+  --bg: var(--theme-preference-bg, #151516);
+  --panel: var(--theme-preference-panel, #1c1c1f);
+  --raised: var(--theme-preference-raised, #252528);
+  --border: var(--theme-preference-border, #38383e);
+  --subtle: var(--theme-preference-subtle, #2b2b30);
+  --text: var(--theme-preference-text, #ededef);
+  --secondary: var(--theme-preference-secondary, #aaaab3);
+  --muted: var(--theme-preference-muted, #96969f);
+  --accent: var(--theme-preference-accent, #a393ee);
+  --fill: var(--theme-preference-fill, #7460bd);
+  --wash: var(--theme-preference-wash, #a393ee14);
   --green: #70b7a6;
   --danger: #ee929b;
   --shadow: 0 28px 90px #0006;
@@ -19,17 +19,17 @@
 }
 html[data-theme='light'] .preferences-dialog {
   color-scheme: light;
-  --bg: #f3f2f5;
-  --panel: #faf9fc;
-  --raised: #eae7ef;
-  --border: #d2cddc;
-  --subtle: #e5e1eb;
-  --text: #222027;
-  --secondary: #666171;
-  --muted: #746e80;
-  --accent: #7155b2;
-  --fill: #7155b2;
-  --wash: #7155b20d;
+  --bg: var(--theme-preference-bg, #f3f2f5);
+  --panel: var(--theme-preference-panel, #faf9fc);
+  --raised: var(--theme-preference-raised, #eae7ef);
+  --border: var(--theme-preference-border, #d2cddc);
+  --subtle: var(--theme-preference-subtle, #e5e1eb);
+  --text: var(--theme-preference-text, #222027);
+  --secondary: var(--theme-preference-secondary, #666171);
+  --muted: var(--theme-preference-muted, #746e80);
+  --accent: var(--theme-preference-accent, #7155b2);
+  --fill: var(--theme-preference-fill, #7155b2);
+  --wash: var(--theme-preference-wash, #7155b20d);
   --green: #36816b;
   --danger: #b64654;
   --shadow: 0 28px 90px #21172e22;
@@ -87,7 +87,7 @@ html[data-theme='light'] .preferences-dialog {
 }
 .preferences-dialog button.primary {
   background: var(--fill);
-  color: white;
+  color: var(--theme-preference-on-accent, white);
   border-color: var(--fill);
 }
 .preferences-dialog button.primary:hover {
@@ -257,75 +257,6 @@ html[data-theme='light'] .preferences-dialog {
   padding: 8px 30px 8px 10px;
   background: var(--raised);
   color: var(--text);
-}
-.preferences-dialog .theme-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin-top: 14px;
-}
-.preferences-dialog .theme-card {
-  padding: 5px;
-  display: block;
-  text-align: left;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-}
-.preferences-dialog .theme-card[aria-pressed='true'] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-.preferences-dialog .mini {
-  height: 90px;
-  border-radius: 5px;
-  padding: 9px;
-  background: #151516;
-  color: #a393ee;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.preferences-dialog .mini.light {
-  background: #f3f2f5;
-  color: #7155b2;
-}
-.preferences-dialog .mini-top {
-  height: 8px;
-  border-bottom: 1px solid #8884;
-}
-.preferences-dialog .mini-text {
-  height: 27px;
-  background: currentColor;
-  opacity: 0.13;
-  border-radius: 2px;
-}
-.preferences-dialog .mini-wave {
-  height: 20px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  background: #a393ee15;
-}
-.preferences-dialog .mini-wave i {
-  width: 3px;
-  background: currentColor;
-  height: 12px;
-}
-.preferences-dialog .mini-wave i:nth-child(3n) {
-  height: 5px;
-}
-.preferences-dialog .mini-wave i:nth-child(4n) {
-  height: 17px;
-}
-.preferences-dialog .theme-label {
-  padding: 7px 5px 3px;
-  display: flex;
-  justify-content: space-between;
-  color: var(--text);
-}
-.preferences-dialog .theme-label span:last-child {
-  color: var(--accent);
 }
 .preferences-dialog .footnote {
   font-size: 11px;
@@ -949,10 +880,6 @@ html[data-theme='light'] .preferences-dialog {
   color: var(--danger);
   font-size: 12px;
   margin: 12px 0;
-}
-
-.preferences-dialog .segmented .theme-label {
-  padding: 0;
 }
 
 /* Stable modal shell: content scrolls without changing window height. */

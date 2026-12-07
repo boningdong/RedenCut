@@ -6,11 +6,17 @@ import { HarnessRuntime } from './runtime/HarnessRuntime'
 
 const repositoryRoot = resolve(__dirname, '..')
 const audioDrop = process.argv.includes('--audio-drop')
-if (audioDrop && (process.platform !== 'linux' || !process.env.REDENCUT_GIT_DIRECTORY))
-  throw new Error('The audio drag test entry is available only in the Docker harness.')
+const themeDrop = process.argv.includes('--theme-drop')
+if (
+  (audioDrop || themeDrop) &&
+  (process.platform !== 'linux' || !process.env.REDENCUT_GIT_DIRECTORY)
+)
+  throw new Error('The file drag tools are available only in the Docker harness.')
+if (audioDrop && themeDrop) throw new Error('Choose one file drag mode.')
 const runtime = new HarnessRuntime({
   repositoryRoot,
   outputRoot: join(repositoryRoot, '.harness-runs'),
+  themeDrop,
   ...(audioDrop
     ? {
         audioDrop: true,
@@ -18,7 +24,7 @@ const runtime = new HarnessRuntime({
       }
     : {}),
 })
-const server = createMcpFacade(new RuntimeToolBackend(runtime, audioDrop))
+const server = createMcpFacade(new RuntimeToolBackend(runtime, audioDrop, themeDrop))
 let closing: Promise<void> | undefined
 
 function shutdown(exitCode = 0): Promise<void> {

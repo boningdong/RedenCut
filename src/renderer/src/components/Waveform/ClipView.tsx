@@ -11,6 +11,7 @@ import { REDACTION_PIXEL_SCALE } from './RedactionGeometry'
 import { REDACTION_CLIP_INSET, REDACTION_CLIP_RADIUS } from './RedactionOverviewGeometry'
 import { ClipFadeOverlay } from './ClipFadeOverlay'
 import { Icon } from '../ui/Icon'
+import { useThemeStore } from '../../stores/theme.store'
 
 interface Props {
   clip: Clip
@@ -65,6 +66,7 @@ export function ClipView({
   onFadeMenu,
 }: Props) {
   const { t } = useTranslation()
+  const themedWaveform = useThemeStore((state) => state.theme.colors.waveform)
   const showBadge = !readOnly && hasEnabledClipFade(clip.fades)
   const showGroup = !readOnly && clip.group
   const showLock = !readOnly && clip.locked
@@ -146,7 +148,7 @@ export function ClipView({
               widthPx={visible.widthPx}
               amplitudeScale={waveformScale}
               gain={waveformGain}
-              color={trackPresentationColor(track.color)}
+              color={themedWaveform ?? trackPresentationColor(track.color)}
               muted={clip.muted}
             />
           ))}

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "id": "community-draft-fjord",
+  "name": "Community Draft Fjord",
+  "base": "dark",
+  "colors": {
+    "workspace": "#101B24",
+    "panel": "#172733",
+    "raised": "#223746",
+    "main-text": "#E8F3F7",
+    "secondary-text": "#A8C1CD",
+    "border": "#3C5666",
+    "accent": "#79D7C4",
+    "waveform": "#82B7F0",
+    "playhead": "#FFE19A"
+  }
+}

@@ -1,6 +1,6 @@
 import { useTranslation } from '../../i18n/useTranslation'
 import { LanguageSelector } from '../LanguageSelector'
-import { ThemeSettings } from '../settings/ThemeSettings'
+import { CompactThemeSettings } from '../settings/ThemeSettings'
 import { Icon } from '../ui/Icon'
 export function WelcomeStep({
   onContinue,
@@ -46,7 +46,7 @@ export function WelcomeStep({
           </div>
           <div className="compact-field">
             <label>{t('settings.theme')}</label>
-            <ThemeSettings compact />
+            <CompactThemeSettings />
           </div>
         </div>
         <div className="welcome-footer">

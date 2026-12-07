@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "community-drop-sandstone",
+  "name": "Community Drop Sandstone",
+  "base": "light",
+  "colors": {
+    "accent": "#814A2D",
+    "waveform": "#375E47",
+    "playhead": "#4A3760"
+  }
+}
