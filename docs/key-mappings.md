@@ -45,8 +45,8 @@ Moving a selection preserves its time spacing and relative track positions; dele
 Drag a clip onto another lane to preview the exact placement in a bordered frame; release commits one undoable edit, and Escape cancels.
 The Snap magnet toggles alignment during ordinary clip moves, and its chevron opens the Snap targets menu.
 Choose any combination of Clip edges, Bookmarks and Playhead; the menu stays open until dismissed.
-Snap starts on with only Clip edges enabled and resets with the editing session.
-Turning Snap off retains the choices; clearing the last choice turns Snap off, and turning it on with no choices restores Clip edges.
+Snap starts on with Clip edges, Bookmarks and Playhead enabled and resets with the editing session.
+Turning Snap off retains the choices; clearing the last choice turns Snap off, and turning it on with no choices restores all three targets.
 An alignment guide previews the nearest legal target within five screen pixels of either edge of a moving clip.
 At equal distances, clip edges take priority over fixed or stationary clip bookmarks, then the editing playhead, including in Preview Mode.
 Bookmarks on moving clips are excluded.

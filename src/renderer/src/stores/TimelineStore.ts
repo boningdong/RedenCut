@@ -56,7 +56,10 @@ import {
   synchronizeMixEdits,
 } from '../domain/MixLinkEdits'
 import { planClipPlacement } from '../domain/TimelinePlacement'
-import { DEFAULT_SNAP_TARGETS, type SnapTarget } from '../domain/TimelineSnapTargets'
+import {
+  SNAP_TARGETS as DEFAULT_SNAP_TARGETS,
+  type SnapTarget,
+} from '../domain/TimelineSnapTargets'
 import { protectTimelineSnapshot, timelineValuesEqual } from '../domain/TimelineSnapshot'
 import {
   changesLockedClip,

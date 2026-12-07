@@ -4,7 +4,6 @@ import { positionBookmarks } from './TimelineBookmarks'
 // Order also breaks ties between different kinds of targets.
 export const SNAP_TARGETS = ['clipEdges', 'bookmarks', 'playhead'] as const
 export type SnapTarget = (typeof SNAP_TARGETS)[number]
-export const DEFAULT_SNAP_TARGETS: readonly SnapTarget[] = ['clipEdges']
 
 export interface ClipMoveSnap {
   threshold: number
