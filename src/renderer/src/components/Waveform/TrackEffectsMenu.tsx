@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from '../../i18n/useTranslation'
+import { AudioChoiceMenuRow } from '../ui/AudioChoiceMenuRow'
 import { Icon } from '../ui/Icon'
 import { TrackControlPopover } from './TrackControlPopover'
 
@@ -47,8 +48,11 @@ export function TrackEffectsMenu({
             aria-checked={normalized}
             onClick={onToggleNormalize}
           >
-            <span>{t('waveform.normalize')}</span>
-            {normalized && <Icon name="check" size={14} />}
+            <AudioChoiceMenuRow
+              icon="activity"
+              label={t('waveform.normalize')}
+              selected={normalized}
+            />
           </button>
         </TrackControlPopover>
       )}

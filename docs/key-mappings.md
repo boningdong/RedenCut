@@ -43,7 +43,14 @@ Shift-click toggles clips in the selection; dragging from blank lane space marqu
 Moving a selection preserves its time spacing and relative track positions; deleting clips leaves gaps.
 
 Drag a clip onto another lane to preview the exact placement in a bordered frame; release commits one undoable edit, and Escape cancels.
-The Snap button toggles clip-edge alignment; the Insert button places the selection at a seam and shifts following clips on affected destination tracks only.
+The Snap magnet toggles alignment during ordinary clip moves, and its chevron opens the Snap targets menu.
+Choose any combination of Clip edges, Bookmarks and Playhead; the menu stays open until dismissed.
+Snap starts on with only Clip edges enabled and resets with the editing session.
+Turning Snap off retains the choices; clearing the last choice turns Snap off, and turning it on with no choices restores Clip edges.
+An alignment guide previews the nearest legal target within five screen pixels of either edge of a moving clip.
+At equal distances, clip edges take priority over fixed or stationary clip bookmarks, then the editing playhead, including in Preview Mode.
+Bookmarks on moving clips are excluded.
+The Insert button places the selection at a seam and shifts following clips on affected destination tracks only, independently of Snap targets.
 An invalid destination does not commit.
 Drag clip edges to trim or reveal source audio without changing the source file or deleting hidden redactions.
 Focused trim handles use Left/Right for 10 ms adjustments and Shift+Left/Right for 100 ms adjustments.
@@ -230,7 +237,7 @@ Timeline bookmarks keep fixed editing times. Clip bookmarks follow clip movement
 
 ## Clip Effects
 
-The Audio toolbar places **Clip effects** (`fx`) between clip actions and Magnet, and targets exactly one selected editable clip. The clip context submenu targets the clicked clip. A clip with an enabled effect also has an `fx` badge that opens its configured effects. Checkmarks show which effects are enabled.
+The Audio toolbar places **Clip effects** (`fx`) between clip actions and the lock control, and targets exactly one selected editable clip. The clip context submenu targets the clicked clip. A clip with an enabled effect also has an `fx` badge that opens its configured effects. Leading icons identify the effects and trailing checkmarks show which are enabled.
 
 Choose **Fade in** or **Fade out** to open settings just above the clip. The Enabled switch controls whether duration and curve are editable. Draft changes update the waveform; Apply commits one undoable edit. Cancel, Escape, or a click outside discards the draft, and input inside settings stays local. Disabling a configured fade preserves its duration and curve. Playback and export use the saved settings.
 
@@ -243,7 +250,7 @@ Volume and Gain use transparent A2 surfaces, setting indicators and hover/focus 
 Click a level region to open its anchored editor; a completed slider gesture commits one undo item, while Escape or an outside click discards an uncommitted slider gesture. Gain also accepts a numeric dB entry: Enter or blur commits a valid value once, invalid or out-of-range input reverts, and Escape cancels the numeric draft.
 Gain is a post-effect adjustment in dB; Volume retains the output percentage control.
 The speech-leveling effect is labeled Auto Level in English and 人声均衡 in Simplified Chinese.
-Effects shows an icon and dropdown arrow; any enabled effect highlights the trigger and Auto Level exposes a persistent checked menu item.
+Effects shows an icon and dropdown arrow; any enabled effect highlights the trigger, and the Auto Level menu row toggles the effect and shows its state with a trailing checkmark.
 Auto Level balances speech levels on the composed track, including replacement audio; disabling it preserves settings and source recordings.
 It follows the track's own active-level reference rather than raising the entire program to a fixed LUFS target; manual Gain remains a separate post-effect adjustment.
 During preparation, the waveform status distinguishes audio processing from waveform generation and shows measured progress when available; the previous waveform remains visible until the new result is ready.

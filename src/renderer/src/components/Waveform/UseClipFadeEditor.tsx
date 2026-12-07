@@ -21,7 +21,7 @@ export function useClipFadeEditor(
   tracks: Track[],
   generation: number,
 ) {
-  const { t, locale } = useTranslation()
+  const { t } = useTranslation()
   const [menu, setMenu] = useState<(Entry & { y: number; configuredOnly: boolean }) | null>(null)
   const [edit, setEdit] = useState<
     (Entry & { direction: ClipFadeDirection; draft: ClipFade }) | null
@@ -62,29 +62,19 @@ export function useClipFadeEditor(
     closeMenu()
     setEdit({ ...entry, direction, draft: entry.clip.fades?.[direction] ?? DEFAULT_CLIP_FADE })
   }
-  const formatDuration = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
-  const menuItems = (entry: Entry, { configuredOnly = false, showIcons = false } = {}) =>
+  const menuItems = (entry: Entry, configuredOnly = false) =>
     CLIP_FADE_DIRECTIONS.filter(
       (direction) => !configuredOnly || entry.clip.fades?.[direction],
     ).map((direction) => {
       const fade = entry.clip.fades?.[direction]
-      const icon: IconName | undefined = showIcons
-        ? direction === 'in'
-          ? 'fadeIn'
-          : 'fadeOut'
-        : undefined
+      const icon: IconName = direction === 'in' ? 'fadeIn' : 'fadeOut'
       return {
         id: `fade-${direction}`,
         label: t(direction === 'in' ? 'clipFades.fadeIn' : 'clipFades.fadeOut'),
         icon,
-        checked: Boolean(fade?.enabled),
+        selected: Boolean(fade?.enabled),
         disabled: entry.clip.locked,
         description: t(fade?.enabled ? 'clipFades.enabled' : 'clipFades.off'),
-        detail: fade?.enabled
-          ? t('clipFades.seconds', { value: formatDuration.format(fade.durationSeconds) })
-          : fade
-            ? t('clipFades.off')
-            : undefined,
         action: () => openEdit(entry, direction),
       }
     })
@@ -113,7 +103,7 @@ export function useClipFadeEditor(
       id: 'clip-effects',
       label: t('clipFades.effects'),
       icon: 'effects' as const,
-      submenu: menuItems({ clip, trackId, x, opener, generation }, { showIcons: true }),
+      submenu: menuItems({ clip, trackId, x, opener, generation }),
     }),
     toolbarMenuOpen: Boolean(menuTrack && !menu?.configuredOnly),
     badgeMenuOpen: menuTrack && menu?.configuredOnly ? menu.clip.id : undefined,
@@ -127,8 +117,9 @@ export function useClipFadeEditor(
           <EditorContextMenu
             x={menu.x}
             y={menu.y}
+            width={172}
             label={t('clipFades.effects')}
-            items={menuItems(menu, { configuredOnly: menu.configuredOnly })}
+            items={menuItems(menu, menu.configuredOnly)}
             onClose={closeMenu}
           />
         )}

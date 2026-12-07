@@ -26,6 +26,8 @@ const paths = {
   play: 'm7 4 14 8-14 8z',
 
   magnet: 'M5 3v10a7 7 0 0 0 14 0V3h-4v10a3 3 0 0 1-6 0V3zM5 7h4m6 0h4',
+  clipEdges: 'M3 5v14m18-14v14M7 8h10v8H7z',
+  playhead: 'M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM12 2v5m0 10v5M2 12h5m10 0h5M12 12h.01',
   lock: 'M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z',
   lockOpen: 'M7 11V7a5 5 0 0 1 9.75-1.5M5 11h14v10H5z',
   groupClips: 'M3 8V4h18v4M3 16v4h18v-4M5 9h6v6H5zM13 9h6v6h-6z',
