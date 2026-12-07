@@ -3,10 +3,91 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { DroppedThemeFile } from '@shared/themes/ThemeTypes'
 import { ThemeSettings } from './ThemeSettings'
+import { useThemeResultStore } from '../../stores/ThemeResultStore'
 
 afterEach(() => {
   cleanup()
+  useThemeResultStore.getState().dismiss()
+  useThemeResultStore.setState({ folderAction: null, pendingInstalls: 0 })
+  vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+function renderOpenFolder(openFolder: () => Promise<void>) {
+  const refresh = vi.fn()
+  vi.stubGlobal('electronAPI', {
+    themeFiles: { publishPane: vi.fn(), onNativeHover: () => () => {}, openFolder, refresh },
+  })
+  const { container } = render(<ThemeSettings heading={<h2>Theme</h2>} />)
+  const button = screen.getByRole('button', { name: 'Open Themes Folder' })
+  button.focus()
+  return { button, refresh, container }
+}
+
+it('opens the folder silently while retaining the busy guard and the current result deadline', async () => {
+  vi.useFakeTimers()
+  let resolveOpen!: () => void
+  const openFolder = vi.fn(() => new Promise<void>((resolve) => (resolveOpen = resolve)))
+  const { button, refresh, container } = renderOpenFolder(openFolder)
+
+  act(() => useThemeResultStore.getState().fail('refreshFailed'))
+  const previousResult = screen.getByRole('status')
+  await act(async () => {
+    vi.advanceTimersByTime(9_000)
+  })
+  fireEvent.click(button)
+  expect(container.querySelector('.theme-progress')).toBeNull()
+  expect(screen.getByRole('status')).toBe(previousResult)
+  expect(button.getAttribute('aria-disabled')).toBe('true')
+  expect(document.activeElement).toBe(button)
+  fireEvent.click(button)
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  expect(openFolder).toHaveBeenCalledOnce()
+  expect(refresh).not.toHaveBeenCalled()
+
+  await act(async () => resolveOpen())
+  expect(button.getAttribute('aria-disabled')).toBe('false')
+  expect(document.activeElement).toBe(button)
+  expect(screen.getByRole('status')).toBe(previousResult)
+  await act(async () => {
+    vi.advanceTimersByTime(999)
+  })
+  expect(screen.getByRole('status')).toBe(previousResult)
+  await act(async () => {
+    vi.advanceTimersByTime(1)
+  })
+  expect(screen.queryByRole('status')).toBeNull()
+
+  openFolder.mockResolvedValueOnce(undefined)
+  await act(async () => {
+    fireEvent.click(button)
+  })
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+it('reports a failed folder open for ten seconds starting at rejection', async () => {
+  vi.useFakeTimers()
+  let rejectOpen!: (error: Error) => void
+  const { button } = renderOpenFolder(() => new Promise<void>((_, reject) => (rejectOpen = reject)))
+  fireEvent.click(button)
+  await act(async () => {
+    vi.advanceTimersByTime(10_001)
+  })
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(button.getAttribute('aria-disabled')).toBe('true')
+  await act(async () => rejectOpen(new Error('Could not open folder')))
+  expect(button.getAttribute('aria-disabled')).toBe('false')
+  expect(document.activeElement).toBe(button)
+  expect(screen.getByRole('status').textContent).toBe('Could not open the themes folder.')
+  expect(screen.getByRole('button', { name: 'Dismiss result' })).toBeTruthy()
+  await act(async () => {
+    vi.advanceTimersByTime(9_999)
+  })
+  expect(screen.getByRole('status').textContent).toBe('Could not open the themes folder.')
+  await act(async () => {
+    vi.advanceTimersByTime(1)
+  })
+  expect(screen.queryByRole('status')).toBeNull()
 })
 
 it('admits a file drop during Refresh and guards the temporarily unavailable footer actions', async () => {

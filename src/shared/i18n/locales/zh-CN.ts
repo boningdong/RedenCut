@@ -221,7 +221,6 @@ export const simplifiedChineseResources = {
       catalogNotice: '请检查主题文件',
       trackSlot: '轨道配色第 {{slot}} 项',
       refreshed: '主题文件已刷新。',
-      opening: '正在打开主题文件夹…',
       refreshing: '正在刷新主题文件…',
       installing: '正在安装主题文件…',
       installed: '已安装 {{count}} 个主题文件。',

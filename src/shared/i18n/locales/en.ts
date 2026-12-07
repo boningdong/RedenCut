@@ -236,7 +236,6 @@ export const englishResources = {
       catalogNotice: 'Check your theme files',
       trackSlot: 'track palette slot {{slot}}',
       refreshed: 'Theme files refreshed.',
-      opening: 'Opening the themes folder…',
       refreshing: 'Refreshing theme files…',
       installing: 'Installing theme files…',
       installed: 'Theme files installed: {{count}}.',

@@ -17,7 +17,7 @@ import { useThemeResultStore, type ThemeOperation } from '../../stores/ThemeResu
 import './theme-settings.css'
 
 const bases = ['dark', 'light'] as const
-const progressLabels = { open: 'opening', refresh: 'refreshing', install: 'installing' } as const
+const progressLabels = { refresh: 'refreshing', install: 'installing' } as const
 
 export function CompactThemeSettings() {
   const { t } = useTranslation()
@@ -121,7 +121,7 @@ export function ThemeSettings({ heading }: { heading: ReactNode }) {
   }
 
   const cards = [...BuiltInThemes, ...(catalog?.custom ?? [])]
-  const progress = operation && progressLabels[operation]
+  const progress = operation && operation !== 'open' && progressLabels[operation]
 
   return (
     <section
