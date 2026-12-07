@@ -3,7 +3,6 @@ import {
   ThemeDropMaxFiles,
   ThemeFileMaxBytes,
   type DroppedThemeFile,
-  type ThemeBase,
 } from '@shared/themes/ThemeTypes'
 import { BuiltInThemes } from '@shared/themes/ThemePalettes'
 import type { AppPreferencesSnapshot } from '@shared/appPreferences.types'
@@ -13,10 +12,12 @@ import { useThemeStore } from '../../stores/theme.store'
 import { Icon } from '../ui/Icon'
 import { LocaleNotice } from '../LocaleNotice'
 import { ThemeCard, useThemeName } from './ThemeCard'
-import { ThemeFileMessages } from './ThemeFileMessages'
+import { ThemeResultStrip } from './ThemeResultStrip'
+import { useThemeResultStore, type ThemeOperation } from '../../stores/ThemeResultStore'
 import './theme-settings.css'
 
 const bases = ['dark', 'light'] as const
+const progressLabels = { open: 'opening', refresh: 'refreshing', install: 'installing' } as const
 
 export function CompactThemeSettings() {
   const { t } = useTranslation()
@@ -47,17 +48,15 @@ export function ThemeSettings({ heading }: { heading: ReactNode }) {
   const apply = useLocaleStore((state) => state.applySnapshot)
   const select = useLocaleStore((state) => state.setTheme)
   const pane = useRef<HTMLElement>(null)
-  const previews = useRef<HTMLDivElement>(null)
-  const details = useRef<HTMLDivElement>(null)
+  const refreshButton = useRef<HTMLButtonElement>(null)
   const [dragging, setDragging] = useState(false)
   const [nativeHover, setNativeHover] = useState(false)
-  const [folderAction, setFolderAction] = useState<'open' | 'refresh' | null>(null)
-  const [pendingInstalls, setPendingInstalls] = useState(0)
-  const [notice, setNotice] = useState<
-    'openFailed' | 'refreshFailed' | 'installFailed' | 'tooMany' | 'refreshed' | null
-  >(null)
-  const pending = useRef(0)
-  const operation = pendingInstalls > 0 ? 'install' : folderAction
+  const operation = useThemeResultStore((state) =>
+    state.pendingInstalls > 0 ? 'install' : state.folderAction,
+  )
+  const begin = useThemeResultStore((state) => state.begin)
+  const end = useThemeResultStore((state) => state.end)
+  const fail = useThemeResultStore((state) => state.fail)
 
   useEffect(() => {
     const element = pane.current!
@@ -85,27 +84,15 @@ export function ThemeSettings({ heading }: { heading: ReactNode }) {
     }
   }, [])
 
-  async function perform(
-    kind: NonNullable<typeof operation>,
-    run: () => Promise<AppPreferencesSnapshot | void>,
-  ) {
-    // A drop has already been admitted by the pane. Main serializes it with any pending scan.
-    if (kind !== 'install' && pending.current > 0) return
-    pending.current++
-    if (kind === 'install') setPendingInstalls((count) => count + 1)
-    else setFolderAction(kind)
-    setNotice(null)
+  async function perform(kind: ThemeOperation, run: () => Promise<AppPreferencesSnapshot | void>) {
+    if (!begin(kind)) return
     try {
       const result = await run()
       if (result) apply(result)
-      if (kind === 'refresh' && pending.current === 1 && !result?.themes?.scanFailed)
-        setNotice('refreshed')
     } catch {
-      setNotice(`${kind}Failed`)
+      fail(`${kind}Failed`)
     } finally {
-      pending.current--
-      if (kind === 'install') setPendingInstalls((count) => count - 1)
-      else setFolderAction(null)
+      end(kind)
     }
   }
 
@@ -124,7 +111,7 @@ export function ThemeSettings({ heading }: { heading: ReactNode }) {
     setDragging(false)
     if (nativeHover || !files.length) return
     if (files.length > ThemeDropMaxFiles) {
-      setNotice('tooMany')
+      fail('tooMany')
       return
     }
     void perform('install', async () => {
@@ -134,29 +121,7 @@ export function ThemeSettings({ heading }: { heading: ReactNode }) {
   }
 
   const cards = [...BuiltInThemes, ...(catalog?.custom ?? [])]
-  const hasDetails = !!(
-    catalog?.issues.length ||
-    catalog?.warnings.length ||
-    catalog?.install?.issues.length
-  )
-  const fallback = catalog?.fallback
-  const activeBase = (base: ThemeBase) => t(`settings.${base}`)
-  const feedback = [
-    notice && t(`settings.themeFiles.${notice}`),
-    operation &&
-      operation !== 'open' &&
-      t(`settings.themeFiles.${operation === 'install' ? 'installing' : 'refreshing'}`),
-    catalog?.scanFailed && t('settings.themeFiles.refreshFailed'),
-    fallback &&
-      t(`settings.themeFiles.${fallback.reason}`, {
-        id: fallback.id,
-        base: activeBase(fallback.base),
-      }),
-    fallback?.saveFailed && t('errors.savePreferences'),
-    catalog?.install && t('settings.themeFiles.installed', { count: catalog.install.count }),
-  ]
-    .filter(Boolean)
-    .join(' ')
+  const progress = operation && progressLabels[operation]
 
   return (
     <section
@@ -176,15 +141,7 @@ export function ThemeSettings({ heading }: { heading: ReactNode }) {
         <p className="secondary">{t('settings.themeHelp')}</p>
         <LocaleNotice />
       </header>
-      <div
-        className="theme-previews"
-        ref={previews}
-        tabIndex={0}
-        aria-label={t('settings.themeFiles.previews')}
-      >
-        <div ref={details} tabIndex={-1}>
-          <ThemeFileMessages catalog={catalog} />
-        </div>
+      <div className="theme-previews" tabIndex={0} aria-label={t('settings.themeFiles.previews')}>
         {bases.map((base) => (
           <section
             key={base}
@@ -211,7 +168,7 @@ export function ThemeSettings({ heading }: { heading: ReactNode }) {
       <footer className="theme-footer">
         <div className="theme-actions">
           <button
-            className="outline"
+            className="recheck-action"
             aria-disabled={operation !== null}
             onClick={() => void perform('open', () => window.electronAPI.themeFiles.openFolder())}
           >
@@ -219,7 +176,8 @@ export function ThemeSettings({ heading }: { heading: ReactNode }) {
             {t('settings.themeFiles.openFolder')}
           </button>
           <button
-            className="outline"
+            ref={refreshButton}
+            className="recheck-action"
             aria-disabled={operation !== null}
             onClick={() => void perform('refresh', () => window.electronAPI.themeFiles.refresh())}
           >
@@ -235,17 +193,12 @@ export function ThemeSettings({ heading }: { heading: ReactNode }) {
           </span>
         </p>
         <div className="theme-feedback">
-          <span role="status">{feedback}</span>
-          {hasDetails && (
-            <button
-              onClick={() => {
-                previews.current?.scrollTo({ top: 0 })
-                details.current?.focus({ preventScroll: true })
-              }}
-            >
-              {t('settings.themeFiles.details')}
-            </button>
+          {progress && (
+            <p className="theme-progress" role="status">
+              {t(`settings.themeFiles.${progress}`)}
+            </p>
           )}
+          <ThemeResultStrip refreshButton={refreshButton} />
         </div>
       </footer>
       {(dragging || nativeHover) && (

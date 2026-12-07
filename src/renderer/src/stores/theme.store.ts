@@ -20,13 +20,16 @@ const preferenceColors = {
 let appliedPalette: string | undefined
 let paletteRevision = 0
 export function applyTheme(theme: ThemeDescriptor): void {
-  const palette = JSON.stringify([theme.id, theme.base, theme.colors])
+  const palette = JSON.stringify([theme.id, theme.base, theme.colors, theme.trackColors])
   if (palette === appliedPalette) return
   const root = document.documentElement
   const tokens = resolveThemeTokens(theme)
   root.dataset.theme = theme.base
   root.style.colorScheme = theme.base
   for (const [key, value] of Object.entries(tokens)) root.style.setProperty(`--${key}`, value)
+  root.toggleAttribute('data-theme-redaction', !!theme.colors.redaction)
+  if (theme.colors.redaction) root.style.setProperty('--theme-redaction', theme.colors.redaction)
+  else root.style.removeProperty('--theme-redaction')
   for (const [role, aliases] of Object.entries(preferenceColors)) {
     for (const [alias, token] of Object.entries(aliases)) {
       const name = `--theme-preference-${alias}`

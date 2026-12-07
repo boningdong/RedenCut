@@ -19,6 +19,7 @@ import {
   ThemeIdSchema,
   type DroppedThemeFile,
   type ThemeCatalogSnapshot,
+  type ThemeFileResult,
 } from '../../shared/themes/ThemeTypes'
 import type { ThemeCatalog } from './ThemeCatalog'
 
@@ -35,6 +36,7 @@ export class AppPreferencesStore {
   private writes: Promise<void> = Promise.resolve()
   private hydration: Promise<void> | null = null
   private themeMetadataNeedsSave = false
+  private themeResultId = 0
   private snapshot: AppPreferencesSnapshot = {
     whisperModelId: 'transcription-default',
     themeId: 'dark',
@@ -85,23 +87,53 @@ export class AppPreferencesStore {
   }
 
   refreshThemes(): Promise<AppPreferencesSnapshot> {
-    return this.updateCatalog((catalog) => catalog.scan())
+    return this.updateCatalog('refresh', (catalog) => catalog.scan())
   }
 
   installThemes(files: readonly DroppedThemeFile[]): Promise<AppPreferencesSnapshot> {
-    return this.updateCatalog((catalog) => catalog.installFiles(files))
+    return this.updateCatalog('install', (catalog) => catalog.installFiles(files))
   }
 
   installNativeThemes(paths: readonly string[]): Promise<AppPreferencesSnapshot> {
-    return this.updateCatalog((catalog) => catalog.installNativePaths(paths))
+    return this.updateCatalog('install', (catalog) => catalog.installNativePaths(paths))
   }
 
-  private updateCatalog(operation: (catalog: ThemeCatalog) => Promise<ThemeCatalogSnapshot>) {
+  private updateCatalog(
+    kind: 'refresh' | 'install',
+    operation: (catalog: ThemeCatalog) => Promise<ThemeCatalogSnapshot>,
+  ) {
     return this.enqueue(async () => {
       if (!this.themes) return this.getSnapshot()
       const next = await this.reconcileCatalog(await operation(this.themes))
+      next.themeFileResult = this.themeResult(kind, next)
       return this.publish({ ...next, revision: this.snapshot.revision + 1 })
     })
+  }
+
+  private themeResult(
+    kind: ThemeFileResult['kind'],
+    next: AppPreferencesSnapshot,
+  ): ThemeFileResult | undefined {
+    const themes = next.themes!
+    const fallback =
+      kind !== 'install' || themes.fallback !== this.snapshot.themes?.fallback
+        ? themes.fallback
+        : undefined
+    const issues = themes.install?.issues ?? themes.issues
+    const warnings = themes.install?.warnings ?? themes.warnings
+    if (kind === 'startup' && !issues.length && !warnings.length && !themes.scanFailed && !fallback)
+      return undefined
+    return {
+      id: ++this.themeResultId,
+      kind,
+      issues,
+      warnings,
+      scanFailed: themes.scanFailed,
+      ...(themes.install
+        ? { installed: themes.install.count, skipped: themes.install.issues.length }
+        : {}),
+      fallback,
+    }
   }
 
   private selectTheme(id: ThemeId, migration: boolean): Promise<AppPreferencesSnapshot> {
@@ -300,7 +332,11 @@ export class AppPreferencesStore {
       revision: 0,
       warning,
     }
-    if (this.themes) this.snapshot = await this.reconcileCatalog(await this.themes.scan())
+    if (this.themes) {
+      const next = await this.reconcileCatalog(await this.themes.scan())
+      next.themeFileResult = this.themeResult('startup', next)
+      this.snapshot = next
+    }
   }
 
   private async persist(snapshot: AppPreferencesSnapshot): Promise<void> {

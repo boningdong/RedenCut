@@ -144,19 +144,6 @@
   align-items: center;
   gap: 12px;
 }
-.preferences-dialog .theme-actions button {
-  gap: 6px;
-  padding: 4px 9px;
-  border-radius: 6px;
-  background: var(--raised);
-}
-.preferences-dialog .theme-actions button:hover:not([aria-disabled='true']) {
-  border-color: var(--accent);
-}
-.preferences-dialog .theme-actions svg {
-  width: 15px;
-  height: 15px;
-}
 .theme-footer .theme-install-hint {
   display: flex;
   gap: 9px;
@@ -181,22 +168,59 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.theme-feedback span:not(:empty) {
-  display: inline-block;
+.theme-feedback .theme-progress {
   margin-top: 6px;
 }
-.preferences-dialog .theme-feedback button {
-  padding: 2px 4px;
-  color: var(--text);
-  text-decoration: underline;
+.theme-result-shell[data-animating] {
+  overflow: clip;
 }
-.theme-messages {
-  margin: 0 0 12px;
-  padding: 6px 6px 6px 24px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 12px;
-  overflow-wrap: anywhere;
+.theme-result-body {
+  display: flow-root;
+}
+.theme-result {
+  --result-color: var(--green);
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--result-color);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--result-color) 8%, var(--panel));
+}
+.theme-result[data-warning='true'] {
+  --result-color: var(--color-warning);
+}
+.preferences-dialog .theme-result > svg {
+  width: 17px;
+  height: 17px;
+  color: var(--result-color);
+}
+.preferences-dialog .theme-result-dismiss {
+  padding: 1px 3px;
+  border: 0;
+  border-radius: 4px;
+}
+.preferences-dialog .theme-result-dismiss svg {
+  width: 14px;
+  height: 14px;
+}
+.theme-result strong {
+  color: var(--text);
+}
+.preferences-dialog .theme-result-toggle {
+  margin-top: 3px;
+  padding: 1px 3px;
+  color: var(--accent);
+  text-decoration: underline;
+  white-space: normal;
+}
+.theme-result-details {
+  margin: 4px 0 0;
+  padding: 1px 4px 1px 19px;
+  max-height: min(108px, 16dvh);
+  overflow-y: auto;
 }
 .theme-drop-overlay {
   position: absolute;

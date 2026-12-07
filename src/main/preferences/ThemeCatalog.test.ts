@@ -102,6 +102,43 @@ test('scans files independently, rejects duplicate IDs and keeps low-contrast th
   expect(result.issues).toHaveLength(8)
 })
 
+test('accepts the v1 extensions, warns about their rendered roles, and rejects malformed arrays', async () => {
+  const trackColors = Array.from({ length: 8 }, () => '#1C1C1F')
+  await write('palette.theme.json', {
+    ...theme('palette', 'dark', { redaction: '#151516', waveform: '#FFFFFF' }),
+    trackColors,
+  })
+  await write('short.theme.json', { ...theme('short'), trackColors: trackColors.slice(1) })
+  await write('invalid-slot.theme.json', {
+    ...theme('invalid-slot'),
+    trackColors: ['blue', ...trackColors.slice(1)],
+  })
+  await write(
+    'invalid-redaction.theme.json',
+    theme('invalid-redaction', 'light', { redaction: '#FFFF' }),
+  )
+  const result = await catalog.scan()
+  expect(result.custom).toMatchObject([
+    { id: 'palette', colors: { redaction: '#151516' }, trackColors },
+  ])
+  expect(result.issues).toEqual(
+    expect.arrayContaining([
+      { filename: 'short.theme.json', reason: 'trackColors' },
+      { filename: 'invalid-slot.theme.json', reason: 'hex', detail: 'trackColors[1]' },
+      { filename: 'invalid-redaction.theme.json', reason: 'hex', detail: 'redaction' },
+    ]),
+  )
+  expect(result.warnings).toContainEqual(
+    expect.objectContaining({ foreground: 'redaction', background: 'workspace', ratio: 1 }),
+  )
+  expect(
+    result.warnings
+      .filter((warning) => warning.foreground === 'track')
+      .map(({ trackSlot }) => trackSlot),
+  ).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+  expect(result.warnings.some((warning) => warning.foreground === 'waveform')).toBe(false)
+})
+
 test('installs a mixed batch without overwriting an existing ID, destination, or source', async () => {
   const folder = vi.fn(async () => '')
   await catalog.openFolder(folder)
@@ -117,6 +154,7 @@ test('installs a mixed batch without overwriting an existing ID, destination, or
   ])
   expect(result.install).toEqual({
     count: 1,
+    warnings: [],
     issues: [
       { filename: 'broken.theme.json', reason: 'json' },
       { filename: 'duplicate.theme.json', reason: 'duplicate', detail: 'installed' },

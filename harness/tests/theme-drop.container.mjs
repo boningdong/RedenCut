@@ -33,7 +33,7 @@ test(
       let identity = { runId: started.runId, generation: started.generation }
       context.diagnostic(`Docker evidence: .harness-runs/container/${identity.runId}`)
       const snapshot = async () =>
-        JSON.stringify((await checked('browser_snapshot', identity)).content)
+        (await checked('browser_snapshot', identity)).content.map(({ text }) => text).join('\n')
       const click = (target) => checked('browser_click', { ...identity, target })
       const action = (action) => checked('redencut_theme_drag', { ...identity, action })
       const screenshot = () => checked('browser_take_screenshot', { ...identity, type: 'png' })
@@ -52,7 +52,7 @@ test(
       await click('button:text-is("Set up later")')
       await click('button[aria-label="Settings"]')
       await click('button[data-value="theme"]')
-      assert.match(await snapshot(), /button.*Dark.*pressed/)
+      assert.match(await snapshot(), /button "Dark"[^\n]*\[pressed\]/)
 
       await action(begin)
       assert.match(await snapshot(), /Drop theme files to install/)
@@ -74,9 +74,23 @@ test(
       }
       assert.match(installed, /Community Drop Sandstone/)
       assert.match(installed, /theme-drop-invalid\.theme\.json: Unsupported theme version/)
-      assert.match(installed, /button.*Dark.*pressed/)
+      assert.match(installed, /Installed: 1 · Skipped: 1/)
+      assert.match(installed, /button "Dark"[^\n]*\[pressed\]/)
       assert.doesNotMatch(installed, /Drop theme files to install/)
-      await click('button:text-is("Theme file details")')
+      await screenshot()
+      await action(begin)
+      await action({ kind: 'release', point: heading })
+      let rejected = await snapshot()
+      for (let attempt = 0; attempt < 20 && !rejected.includes('Could not install'); attempt++) {
+        await delay(50)
+        rejected = await snapshot()
+      }
+      assert.match(rejected, /Could not install the dropped theme files/)
+      assert.doesNotMatch(rejected, /Theme files installed: 0/)
+      await click('button:text-is("Show file details")')
+      const expanded = await snapshot()
+      assert.match(expanded, /Unsupported theme version/)
+      assert.match(expanded, /Duplicate theme ID/)
       await screenshot()
       const file = await readFile(
         resolve(
@@ -113,7 +127,20 @@ test(
       await click('button[data-value="theme"]')
       const resumed = await snapshot()
       assert.match(resumed, /Community Drop Sandstone/)
-      assert.match(resumed, /button.*Dark.*pressed/)
+      assert.match(resumed, /button "Dark"[^\n]*\[pressed\]/)
+      await action(canceled)
+      await action({ kind: 'release', point: heading })
+      let success = await snapshot()
+      for (
+        let attempt = 0;
+        attempt < 20 && !success.includes('Theme files installed: 1');
+        attempt++
+      ) {
+        await delay(50)
+        success = await snapshot()
+      }
+      assert.match(success, /Theme files installed: 1/)
+      assert.match(success, /button "Dark"[^\n]*\[pressed\]/)
       await checked('redencut_stop', identity)
     } catch (error) {
       context.diagnostic(transport.stderr)

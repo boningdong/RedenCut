@@ -1,12 +1,7 @@
 import dark from './dark.json'
 import light from './light.json'
-import {
-  ThemeColorRoles,
-  type ThemeColorRole,
-  type ThemeColors,
-  type ThemeBase,
-  type ThemeDescriptor,
-} from './ThemeTypes'
+import { TRACK_COLORS } from '../trackColors'
+import { type ThemeColors, type ThemeBase, type ThemeDescriptor } from './ThemeTypes'
 
 const baseTokens = { dark, light }
 const roleTokens = {
@@ -19,17 +14,34 @@ const roleTokens = {
   accent: 'color-accent',
   waveform: 'waveform-color',
   playhead: 'color-playhead',
-} as const satisfies Record<ThemeColorRole, keyof typeof dark>
+} as const satisfies Record<string, keyof typeof dark>
+type PreviewRole = keyof typeof roleTokens
+const previewRoles = Object.keys(roleTokens) as PreviewRole[]
 
-function preset(id: string, name: string, base: ThemeBase, values = ''): ThemeDescriptor {
+function preset(
+  id: string,
+  name: string,
+  base: ThemeBase,
+  values = '',
+  trackColors?: string,
+  redaction?: string,
+): ThemeDescriptor {
   const colors: ThemeColors = {}
   if (values) {
     const hexValues = values.split(' ')
-    ThemeColorRoles.forEach((role, index) => {
+    previewRoles.forEach((role, index) => {
       colors[role] = `#${hexValues[index]}`
     })
   }
-  return { id, name, base, colors, source: 'built-in' }
+  if (redaction) colors.redaction = redaction
+  return {
+    id,
+    name,
+    base,
+    colors,
+    source: 'built-in',
+    ...(trackColors ? { trackColors: trackColors.split(' ').map((value) => `#${value}`) } : {}),
+  }
 }
 
 export const BuiltInThemes = [
@@ -45,6 +57,8 @@ export const BuiltInThemes = [
     'Fjord',
     'dark',
     '101B24 172733 223746 E8F3F7 A8C1CD 3C5666 79D7C4 82B7F0 FFE19A',
+    'EB9E81 79D7C4 82B7F0 DFB779 BDACF0 9ECE91 E7A3C3 86C6D8',
+    '#DC9C57',
   ),
   preset(
     'plum-room',
@@ -70,6 +84,8 @@ export const BuiltInThemes = [
     'Newsprint',
     'light',
     'F1EBDD FAF6ED E7DECB 29251F 605648 B5A791 8A3D24 356D65 283D59',
+    '8A3D24 356D65 465F8C 7A631F 795485 546832 9A4660 3B697F',
+    '#8B4137',
   ),
   preset(
     'sea-salt',
@@ -112,7 +128,7 @@ const accentAlpha = {
 export function resolveThemeTokens(theme: ThemeDescriptor) {
   const tokens = { ...baseTokens[theme.base] }
   const { colors } = theme
-  for (const role of ThemeColorRoles) {
+  for (const role of previewRoles) {
     const value = colors[role]
     if (value) tokens[roleTokens[role]] = value
   }
@@ -136,11 +152,12 @@ export function resolveThemeTokens(theme: ThemeDescriptor) {
   return tokens
 }
 
-export function previewThemeColors(theme: ThemeDescriptor): Record<ThemeColorRole, string> {
+export function previewThemeColors(theme: ThemeDescriptor): Record<PreviewRole, string> {
   const tokens = resolveThemeTokens(theme)
-  return Object.fromEntries(
-    ThemeColorRoles.map((role) => [role, tokens[roleTokens[role]]]),
-  ) as Record<ThemeColorRole, string>
+  const colors = Object.fromEntries(
+    previewRoles.map((role) => [role, tokens[roleTokens[role]]]),
+  ) as Record<PreviewRole, string>
+  return { ...colors, waveform: theme.trackColors?.[0] ?? TRACK_COLORS[0] }
 }
 
 function rgb(hex: string): number[] {

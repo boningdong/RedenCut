@@ -12,7 +12,8 @@ import { useTimelineContextMenu } from './UseTimelineContextMenu'
 import { useClipFadeEditor } from './UseClipFadeEditor'
 import './ClipFades.css'
 import { TimelineRuler } from './TimelineRuler'
-import { trackPresentationColor } from '../../themes/trackColors'
+import { resolveTrackThemeColors } from '../../themes/TrackThemeColors'
+import { useThemeStore } from '../../stores/theme.store'
 import { useRangeSelection } from './UseRangeSelection'
 import { TimelineSelectionOverlay } from './TimelineSelectionOverlay'
 import { useTranslation } from '../../i18n/useTranslation'
@@ -157,6 +158,11 @@ export function WaveformView({
   }, [mixFeedback])
   const [actionFailed, setActionFailed] = useState(false)
   const tracks = useTimelineStore((s) => s.tracks)
+  const themeTrackColors = useThemeStore((state) => state.theme.trackColors)
+  const trackColors = useMemo(
+    () => resolveTrackThemeColors(tracks, themeTrackColors),
+    [tracks, themeTrackColors],
+  )
   const waveformDisplays = useTrackWaveformDisplays(tracks, providersBySource)
   const waveformScales = useWaveformDisplayStore((s) => s.scales)
   const waveformGainPreviews = useWaveformDisplayStore((s) => s.gainPreviews)
@@ -811,6 +817,7 @@ export function WaveformView({
                 >
                   <TrackHeader
                     track={track}
+                    color={trackColors.get(track.id)}
                     onRemove={handleRemoveTrack}
                     onFitWaveform={() => {
                       void fitWaveform(track.id).catch(() => setActionFailed(true))
@@ -987,6 +994,7 @@ export function WaveformView({
                             key={clip.id}
                             clip={clip}
                             track={track}
+                            color={trackColors.get(track.id)}
                             readOnly={childIds.has(track.id)}
                             displayProvider={waveformDisplays.get(track.id)?.provider}
                             waveformScale={waveformScales[track.id]}
@@ -1000,6 +1008,7 @@ export function WaveformView({
                                 <LinkedClipWaveform
                                   clip={clip}
                                   track={track}
+                                  color={trackColors.get(track.id)}
                                   tracks={tracks}
                                   provider={providersBySource.get(clip.audioSourceId)}
                                   waveformScale={waveformScales[track.id]}
@@ -1009,6 +1018,7 @@ export function WaveformView({
                               ) : clip.sourceOverrides?.length ? (
                                 <MixClipWaveform
                                   clip={clip}
+                                  trackColors={trackColors}
                                   onEdit={(start, end) => {
                                     focusTimeline()
                                     setSelectedTrackId(track.id)
@@ -1070,6 +1080,7 @@ export function WaveformView({
                       {interaction.preview && (
                         <ClipDragPreview
                           original={track}
+                          color={trackColors.get(track.id)}
                           track={
                             interaction.preview.tracks.find((item) => item.id === track.id) ?? track
                           }
@@ -1082,7 +1093,7 @@ export function WaveformView({
                         <TimelineSelectionOverlay
                           selection={selection}
                           pxPerSec={pxPerSec}
-                          trackColor={trackPresentationColor(track.color)}
+                          trackColor={trackColors.get(track.id)}
                         />
                       )}
                       {replacementTrack?.id === track.id && selection && editingReplacement && (
@@ -1285,6 +1296,7 @@ export function WaveformView({
         <MixLinkDialog
           key={mixDialogTrack.id}
           track={mixDialogTrack}
+          trackColors={trackColors}
           tracks={tracks}
           onApply={(ids) => {
             const result = runMixDialogEdit((onBlocked) =>
@@ -1301,6 +1313,7 @@ export function WaveformView({
           key={replacementTrack.id}
           anchor={replacementAnchor}
           track={replacementTrack}
+          trackColors={trackColors}
           tracks={tracks}
           start={selection.start}
           end={selection.end}

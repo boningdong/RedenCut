@@ -5,7 +5,6 @@
   "base": "light",
   "colors": {
     "accent": "#435D45",
-    "waveform": "#536643",
     "playhead": "#704B3D"
   }
 }

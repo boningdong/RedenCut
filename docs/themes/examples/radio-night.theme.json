@@ -12,6 +12,17 @@
     "border": "#47626A",
     "accent": "#85D7C6",
     "waveform": "#A5CEE7",
-    "playhead": "#FFD99B"
-  }
+    "playhead": "#FFD99B",
+    "redaction": "#DC9C57"
+  },
+  "trackColors": [
+    "#EB9E81",
+    "#79D7C4",
+    "#82B7F0",
+    "#DFB779",
+    "#BDACF0",
+    "#9ECE91",
+    "#E7A3C3",
+    "#86C6D8"
+  ]
 }

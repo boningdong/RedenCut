@@ -5,6 +5,7 @@ import {
   ThemeIdSchema,
   type ThemeBase,
   type ThemeCatalogSnapshot,
+  type ThemeFileResult,
 } from './themes/ThemeTypes'
 
 export const LocalePreferenceSchema = z.enum(['system', 'en', 'zh-CN'])
@@ -43,6 +44,7 @@ export interface AppPreferencesSnapshot {
   themeBase?: ThemeBase
   themeFilename?: string
   themes?: ThemeCatalogSnapshot
+  themeFileResult?: ThemeFileResult
   themePreferenceSet: boolean
   textEditingEnabled: boolean
   speakerRecognitionEnabled: boolean

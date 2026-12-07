@@ -8,11 +8,13 @@ import type { MixEditResult } from './MixEditResult'
 export function MixLinkDialog({
   track,
   tracks,
+  trackColors,
   onApply,
   onClose,
 }: {
   track: Track
   tracks: Track[]
+  trackColors?: ReadonlyMap<string, string>
   onApply(ids: string[]): MixEditResult
   onClose(): void
 }) {
@@ -85,7 +87,11 @@ export function MixLinkDialog({
         <strong>{t(track.mixLink ? 'waveform.mixManage' : 'waveform.mixCreate')}</strong>
         <p>{t('waveform.mixLinkDescription')}</p>
         <div className="mix-master-card">
-          <i style={{ background: trackPresentationColor(track.color) }} />
+          <i
+            style={{
+              background: trackColors?.get(track.id) ?? trackPresentationColor(track.color),
+            }}
+          />
           <strong>{track.name}</strong>
           <span className="mix-role">{t('waveform.mixMaster')}</span>
         </div>
@@ -107,7 +113,11 @@ export function MixLinkDialog({
                   )
                 }}
               />
-              <i style={{ background: trackPresentationColor(item.color) }} />
+              <i
+                style={{
+                  background: trackColors?.get(item.id) ?? trackPresentationColor(item.color),
+                }}
+              />
               <span>{item.name}</span>
               <small>
                 {t(draft.includes(item.id) ? 'waveform.mixLinkedChild' : 'waveform.mixOrdinary')}

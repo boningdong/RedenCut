@@ -11,7 +11,6 @@ import {
   ThemeFileSuffix,
   type DroppedThemeFile,
   type ThemeCatalogSnapshot,
-  type ThemeColorRole,
   type ThemeContrastWarning,
   type ThemeDescriptor,
   type ThemeIssue,
@@ -31,10 +30,9 @@ const contrastPairs = [
       (foreground) => [foreground, background, foreground === 'accent' ? 3 : 4.5] as const,
     ),
   ),
-  ['waveform', 'panel', 3],
   ['playhead', 'panel', 3],
   ['playhead', 'workspace', 3],
-] as const satisfies ReadonlyArray<readonly [ThemeColorRole, ThemeColorRole, number]>
+] as const
 
 export class ThemeCatalog {
   private entries = new Map<string, string>()
@@ -100,12 +98,12 @@ export class ThemeCatalog {
       else issues.push(parsed)
     }
     const accepted = uniqueThemes(candidates, new Set([...builtInIds, ...this.seenIds]), issues)
-    let count = 0
+    const installedNames = new Set<string>()
     for (const entry of accepted) {
       try {
         if (before.scanFailed) throw new Error('Catalog unavailable')
         await this.publish(entry)
-        count++
+        installedNames.add(`${entry.theme.id}${ThemeFileSuffix}`)
       } catch (error) {
         issues.push({
           filename: entry.filename,
@@ -113,8 +111,9 @@ export class ThemeCatalog {
         })
       }
     }
-    const current = count ? await this.scan() : before
-    return { ...current, install: { count, issues } }
+    const current = installedNames.size ? await this.scan() : before
+    const warnings = current.warnings.filter(({ filename }) => installedNames.has(filename))
+    return { ...current, install: { count: installedNames.size, issues, warnings } }
   }
 
   async installNativePaths(paths: readonly string[]): Promise<ThemeCatalogSnapshot> {
@@ -214,6 +213,12 @@ function parseCandidate({
   const result = ThemeFileSchema.safeParse(input)
   if (!result.success) {
     for (const issue of result.error.issues) {
+      if (issue.path[0] === 'trackColors') {
+        const index = issue.path[1]
+        return typeof index === 'number'
+          ? { filename, reason: 'hex', detail: `trackColors[${index + 1}]` }
+          : { filename, reason: 'trackColors' }
+      }
       const role = issue.path[1]
       if (issue.path[0] !== 'colors') continue
       if (issue.code === 'unrecognized_keys')
@@ -223,8 +228,12 @@ function parseCandidate({
     }
     return { filename, reason: 'format' }
   }
-  const { id, name, base, colors } = result.data
-  return { filename, bytes, theme: { id, name: name.trim(), base, colors, source: 'custom' } }
+  const { id, name, base, colors, trackColors } = result.data
+  return {
+    filename,
+    bytes,
+    theme: { id, name: name.trim(), base, colors, trackColors, source: 'custom' },
+  }
 }
 
 function uniqueThemes(
@@ -243,8 +252,20 @@ function uniqueThemes(
 
 function contrastWarnings({ filename, theme }: ParsedTheme): ThemeContrastWarning[] {
   const colors = previewThemeColors(theme)
-  return contrastPairs.flatMap(([foreground, background, minimum]) => {
-    const ratio = contrastRatio(colors[foreground], colors[background])
-    return ratio < minimum ? [{ filename, foreground, background, ratio }] : []
-  })
+  const warnings: ThemeContrastWarning[] = []
+  function check(
+    foreground: ThemeContrastWarning['foreground'],
+    color: string,
+    background: 'workspace' | 'panel' | 'raised',
+    minimum: number,
+    trackSlot?: number,
+  ) {
+    const ratio = contrastRatio(color, colors[background])
+    if (ratio < minimum) warnings.push({ filename, foreground, background, ratio, trackSlot })
+  }
+  for (const [foreground, background, minimum] of contrastPairs)
+    check(foreground, colors[foreground], background, minimum)
+  if (theme.colors.redaction) check('redaction', theme.colors.redaction, 'workspace', 3)
+  theme.trackColors?.forEach((color, index) => check('track', color, 'panel', 3, index + 1))
+  return warnings
 }

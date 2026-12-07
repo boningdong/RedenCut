@@ -12,6 +12,7 @@ export const ThemeColorRoles = [
   'accent',
   'waveform',
   'playhead',
+  'redaction',
 ] as const
 export type ThemeColorRole = (typeof ThemeColorRoles)[number]
 export type ThemeBase = z.infer<typeof ThemeBaseSchema>
@@ -29,6 +30,7 @@ export const ThemeFileSchema = z.strictObject({
       z.ZodOptional<typeof hex>
     >,
   ),
+  trackColors: z.array(hex).length(8).optional(),
 })
 
 export const ThemeFileSuffix = '.theme.json'
@@ -40,6 +42,7 @@ export interface ThemeDescriptor {
   name: string
   base: ThemeBase
   colors: ThemeColors
+  trackColors?: readonly string[]
   source: 'built-in' | 'custom'
 }
 
@@ -52,6 +55,7 @@ type ThemeIssueReason =
   | 'format'
   | 'role'
   | 'hex'
+  | 'trackColors'
   | 'duplicate'
   | 'destination'
   | 'write'
@@ -64,7 +68,8 @@ export interface ThemeIssue {
 
 export interface ThemeContrastWarning {
   filename: string
-  foreground: ThemeColorRole
+  foreground: ThemeColorRole | 'track'
+  trackSlot?: number
   background: ThemeColorRole
   ratio: number
 }
@@ -74,8 +79,19 @@ export interface ThemeCatalogSnapshot {
   issues: ThemeIssue[]
   warnings: ThemeContrastWarning[]
   scanFailed: boolean
-  install?: { issues: ThemeIssue[]; count: number }
+  install?: { issues: ThemeIssue[]; count: number; warnings: ThemeContrastWarning[] }
   fallback?: { id: string; base: ThemeBase; reason: 'missing' | 'invalid'; saveFailed: boolean }
+}
+
+export interface ThemeFileResult {
+  id: number
+  kind: 'startup' | 'refresh' | 'install'
+  issues: ThemeIssue[]
+  warnings: ThemeContrastWarning[]
+  scanFailed: boolean
+  installed?: number
+  skipped?: number
+  fallback?: ThemeCatalogSnapshot['fallback']
 }
 
 export const ThemeChannels = {

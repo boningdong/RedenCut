@@ -4,11 +4,13 @@ import { trackPresentationColor } from '../../themes/trackColors'
 
 export function ClipDragPreview({
   track,
+  color = trackPresentationColor(track.color),
   original,
   preview,
   pxPerSec,
 }: {
   track: Track
+  color?: string
   original: Track
   preview: ClipPreview
   pxPerSec: number
@@ -32,7 +34,7 @@ export function ClipDragPreview({
             style={{
               left: clip.outputStart * pxPerSec,
               width: (clip.sourceEnd - clip.sourceStart) * pxPerSec,
-              color: trackPresentationColor(track.color),
+              color,
             }}
           >
             <span>{track.name}</span>

@@ -72,6 +72,7 @@
 
 - Main owns theme IDs, speech feature preferences and onboarding disposition in app-preferences.json, alongside locale preferences.
 - Main scans and installs the [v1 community theme format](themes/README.md) in `userData/themes`; theme identity and fallback base are preferences, and the installed catalog is derived from files. Preload exposes bounded file content and pane coordinates; AppKit source paths stay in main. Apply resolved tokens in the renderer while keeping the base color mode and project presentation metadata independent.
+- Resolve the timeline track palette in the renderer using track order and existing project color metadata; standard waveform, clip and header colors agree without persisting theme values. Theme redaction variables affect appearance only. Theme file operation results have their own identity and display lifetime, independent of catalog and preference revisions.
 - Settings and onboarding share the same renderer speech-resource components and main ResourceManager snapshots.
 - ModelRegistry resolves the shared capability/model-ID/revision layout using `--models-path`, `REDENCUT_MODELS_PATH`, then the application default; packaged diarization resolves from Resources and packaged user models ignore development overrides. No implicit legacy-cache discovery occurs.
 - ModelDownloader prepares immutable manifest revisions in staging with integrity checks and explicit cancellation/resumption; readiness follows load validation.

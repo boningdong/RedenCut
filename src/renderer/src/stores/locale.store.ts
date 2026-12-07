@@ -4,6 +4,7 @@ import type { AppPreferencesSnapshot } from '@shared/appPreferences.types'
 import type { LocalePreference } from '@shared/i18n/locale.types'
 import type { IElectronAPI } from '@shared/ipc.types'
 import { BuiltInThemes } from '@shared/themes/ThemePalettes'
+import { useThemeResultStore } from './ThemeResultStore'
 
 interface LocaleState extends AppPreferencesSnapshot {
   hydrated: boolean
@@ -46,6 +47,7 @@ export function createLocaleStore(getApi: () => IElectronAPI['appPreferences']) 
         BuiltInThemes.find((entry) => entry.id === snapshot.themeBase) ??
         BuiltInThemes[0]
       useThemeStore.getState().setTheme(theme)
+      if (snapshot.themeFileResult) useThemeResultStore.getState().receive(snapshot.themeFileResult)
     }
     const save = (operation: () => Promise<AppPreferencesSnapshot>) => {
       const generation = lifecycle
