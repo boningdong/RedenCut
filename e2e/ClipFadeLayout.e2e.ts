@@ -17,6 +17,9 @@ test('floating navigation takes covered hits and exposed clip controls remain us
   const lastClip = () => ui.page.locator('.waveform-clip').last()
   const badge = () => button('Track 3 clip effects')
   const fadeIn = () => ui.page.getByRole('menuitem', { name: 'Fade in', exact: true })
+  const fadeOut = () => ui.page.getByRole('menuitem', { name: 'Fade out', exact: true })
+  const trailingCheck = (row: Locator) =>
+    row.locator('.audio-choice-menu-check[aria-hidden="true"] > svg')
   const boundsOf = async (control: ReturnType<typeof button>) => {
     const bounds = await control.boundingBox()
     if (!bounds) throw new Error(`CONTROL_NOT_VISIBLE: ${control}`)
@@ -162,7 +165,11 @@ test('floating navigation takes covered hits and exposed clip controls remain us
     const exposedBadge = await boundsOf(badge())
     await centerClick(badge())
     await expect.poll(() => fadeIn().isVisible()).toBe(true)
-    expect(await fadeIn().textContent()).toContain('✓')
+    expect(await fadeIn().getAttribute('aria-description')).toBe('Enabled')
+    const check = trailingCheck(fadeIn())
+    await expect.poll(() => check.isVisible()).toBe(true)
+    const label = await boundsOf(fadeIn().getByText('Fade in', { exact: true }))
+    expect((await boundsOf(check)).x).toBeGreaterThan(label.x + label.width)
     await ui.screenshot(`exposed-fx-${layout}`)
     await key('Escape')
     observations[layout] = {
@@ -222,6 +229,9 @@ test('floating navigation takes covered hits and exposed clip controls remain us
     }
     await click('.waveform-clip canvas >> nth=2')
     await click('button[aria-label="Clip effects"]')
+    await expect.poll(() => fadeOut().isVisible()).toBe(true)
+    expect(await fadeOut().getAttribute('aria-description')).toBe('Off')
+    expect(await trailingCheck(fadeOut()).count()).toBe(0)
     await click('role=menuitem[name="Fade in"]')
     await click('.clip-fade-popover input[type="checkbox"]')
     await click('.clip-fade-popover button:text-is("Apply")')
