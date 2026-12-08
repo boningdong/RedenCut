@@ -68,7 +68,12 @@ test('theme slots repaint real track waveforms and independent redaction without
       ...track,
       id: `theme-track-${index}`,
       name: `Track ${index + 1}`,
-      color: index === 9 ? '#CC6622' : TRACK_COLORS[index % TRACK_COLORS.length],
+      color:
+        index === 9
+          ? '#CC6622'
+          : index === 0
+            ? '#6366f1'
+            : TRACK_COLORS[index % TRACK_COLORS.length],
       clips: [
         {
           ...clip,
@@ -106,20 +111,32 @@ test('theme slots repaint real track waveforms and independent redaction without
           getComputedStyle(element).getPropertyValue('--track-color').trim().toLowerCase(),
         ),
       ).toBe(color.toLowerCase())
+      expect(
+        await node.locator('.clip-label').evaluate((element) => getComputedStyle(element).color),
+      ).toBe(
+        `rgb(${[1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16)).join(', ')})`,
+      )
       await expect
         .poll(() => canvasContains(node.locator('canvas[data-waveform-ready="true"]'), color))
         .toBe(true)
     }
-    const assertOriginal = async () => {
+    const assertCommunityDefaults = async () => {
       await assertLane(0, TRACK_COLORS[0])
       await assertLane(1, TRACK_COLORS[1])
       await assertLane(8, TRACK_COLORS[0])
       await assertLane(9, '#CC6622')
     }
-    await assertOriginal()
     const redaction = ui.page.locator('.clip-redaction').first()
-    const pattern = await redaction.evaluate((element) => getComputedStyle(element).backgroundImage)
-    expect(pattern).toContain('repeating-linear-gradient')
+    const overview = ui.page.locator('.redaction-overview-canvas').first()
+    const readPattern = () =>
+      redaction.evaluate((element) => getComputedStyle(element).backgroundImage)
+    const assertBuiltInDark = async () => {
+      await assertLane(0, '#D78BAE')
+      await assertLane(1, '#7DBDB1')
+      await assertLane(8, '#D78BAE')
+      await assertLane(9, '#CC6622')
+      await expect.poll(() => canvasContains(overview, '#BEAAD9')).toBe(true)
+    }
     const select = async (name: string) => {
       await openTheme(ui)
       await ui.call('browser_click', { target: '.theme-actions button:last-child' })
@@ -129,9 +146,16 @@ test('theme slots repaint real track waveforms and independent redaction without
         .toBe('true')
       await ui.call('browser_press_key', { key: 'Escape' })
     }
+    await select('Dark')
+    await assertBuiltInDark()
+    const darkPattern = await readPattern()
+    expect(darkPattern).toContain('repeating-linear-gradient')
     await stageTheme(ui, 'legacy-waveform', { colors: { waveform: '#FFFFFF' } })
     await select('legacy-waveform')
-    await assertOriginal()
+    await assertCommunityDefaults()
+    const basePattern = await readPattern()
+    expect(basePattern).toContain('repeating-linear-gradient')
+    expect(basePattern).not.toBe(darkPattern)
     await ui.screenshot('legacy-waveform-track-hues')
     await stageTheme(ui, 'track-only', { trackColors: palette })
     await select('track-only')
@@ -140,9 +164,7 @@ test('theme slots repaint real track waveforms and independent redaction without
     await assertLane(8, palette[0])
     await assertLane(9, '#CC6622')
     await ui.screenshot('themed-track-palette')
-    expect(await redaction.evaluate((element) => getComputedStyle(element).backgroundImage)).toBe(
-      pattern,
-    )
+    expect(await readPattern()).toBe(basePattern)
     const editedPalette = ['#F7D8A6', ...palette.slice(1)]
     await stageTheme(ui, 'track-only', { trackColors: editedPalette })
     await openTheme(ui)
@@ -160,24 +182,19 @@ test('theme slots repaint real track waveforms and independent redaction without
     await assertLane(8, editedPalette[0])
     await stageTheme(ui, 'redaction-only', { colors: { redaction: '#DC9C57' } })
     await select('redaction-only')
-    await assertOriginal()
-    const themedPattern = await redaction.evaluate(
-      (element) => getComputedStyle(element).backgroundImage,
-    )
+    await assertCommunityDefaults()
+    const themedPattern = await readPattern()
     expect(themedPattern).toContain('repeating-linear-gradient')
-    expect(themedPattern).not.toBe(pattern)
-    await expect
-      .poll(() => canvasContains(ui.page.locator('.redaction-overview-canvas').first(), '#DC9C57'))
-      .toBe(true)
+    expect(themedPattern).not.toBe(basePattern)
+    await expect.poll(() => canvasContains(overview, '#DC9C57')).toBe(true)
     await ui.screenshot('independent-redaction')
     await select('Newsprint')
     await assertLane(0, '#8A3D24')
     await assertLane(1, '#356D65')
     await ui.screenshot('newsprint-track-palette')
     await select('Dark')
-    expect(await redaction.evaluate((element) => getComputedStyle(element).backgroundImage)).toBe(
-      pattern,
-    )
+    await assertBuiltInDark()
+    expect(await readPattern()).toBe(darkPattern)
     expect(await ui.page.locator('[data-redencut-dirty]').getAttribute('data-redencut-dirty')).toBe(
       'false',
     )

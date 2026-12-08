@@ -22,94 +22,123 @@ function preset(
   id: string,
   name: string,
   base: ThemeBase,
-  values = '',
-  trackColors?: string,
-  redaction?: string,
+  values: string,
+  trackColors: string,
+  redaction: string,
 ): ThemeDescriptor {
-  const colors: ThemeColors = {}
+  const colors: ThemeColors = { redaction }
   if (values) {
     const hexValues = values.split(' ')
     previewRoles.forEach((role, index) => {
       colors[role] = `#${hexValues[index]}`
     })
   }
-  if (redaction) colors.redaction = redaction
   return {
     id,
     name,
     base,
     colors,
     source: 'built-in',
-    ...(trackColors ? { trackColors: trackColors.split(' ').map((value) => `#${value}`) } : {}),
+    trackColors: trackColors.split(' ').map((value) => `#${value}`),
   }
 }
 
 export const BuiltInThemes = [
-  preset('dark', 'Dark', 'dark'),
+  preset(
+    'dark',
+    'Dark',
+    'dark',
+    '',
+    'D78BAE 7DBDB1 CFB477 AB9BE8 8EB1D0 D0997C A4B87D C5A3CA',
+    '#BEAAD9',
+  ),
   preset(
     'carbon',
     'Carbon',
     'dark',
     '181818 212121 2D2D2D F1F1F1 BDBDBD 555555 FFB681 D1D1D1 A4DCEF',
+    'E991BD 82C3B7 D0B7A0 B6A9DE 8EB4D6 DC9D9C 9DC18C CBA7D3',
+    '#B8C7DC',
   ),
   preset(
     'fjord',
     'Fjord',
     'dark',
     '101B24 172733 223746 E8F3F7 A8C1CD 3C5666 79D7C4 82B7F0 FFE19A',
-    'EB9E81 79D7C4 82B7F0 DFB779 BDACF0 9ECE91 E7A3C3 86C6D8',
-    '#DC9C57',
+    'EA96B1 75D5C5 82B7F0 CEB89F BDACF0 94CBAD CF9AD2 86C6D8',
+    '#B5BAD7',
   ),
   preset(
     'plum-room',
     'Plum Room',
     'dark',
     '201722 2D2133 3B2C44 FAEDF7 D0B8CC 634E68 D9B2F2 F39C87 BFF3D1',
+    'E78AC3 87C7BA D4B47E BAA0F0 92AEDC D39987 A9BA85 D6ABD9',
+    '#C5AECD',
   ),
   preset(
     'evergreen',
     'Evergreen',
     'dark',
     '14201A 1E2E25 2C3D31 F0F7ED BACFBA 4E6956 A2D5A5 85CBAD F7CB86',
+    'DE9BA7 8DCCA2 D7BD83 ACA3D5 8CB8CD D3A18A ADBF78 C1A7C5',
+    '#B4B9DA',
   ),
   preset(
     'ink-and-gold',
     'Ink & Gold',
     'dark',
     '182027 232A32 303A45 F7F3E6 C9C5B7 56616C E9C581 D2D9E4 A6E3CC',
+    'DCA197 78BFC3 E4C17D ADA1DB 8BB0DB D6A67C ADBE8A C5A4CC',
+    '#BAC0DD',
   ),
-  preset('light', 'Light', 'light'),
+  preset(
+    'light',
+    'Light',
+    'light',
+    '',
+    'B92F78 08746C 925700 6E46BC 1D64A7 AA4836 357221 8B4394',
+    '#6451A6',
+  ),
   preset(
     'newsprint',
     'Newsprint',
     'light',
     'F1EBDD FAF6ED E7DECB 29251F 605648 B5A791 8A3D24 356D65 283D59',
-    '8A3D24 356D65 465F8C 7A631F 795485 546832 9A4660 3B697F',
-    '#8B4137',
+    '8A3D24 356D65 3C61A0 875600 834796 3B6A34 A93A61 1D6684',
+    '#555399',
   ),
   preset(
     'sea-salt',
     'Sea Salt',
     'light',
     'E6F0EF F5FAF9 D8E8E5 233534 4B6663 9AB4B0 275C56 316D82 783D39',
+    'B42F62 007254 855900 6049A9 07678D A83F39 32712C 86458B',
+    '#3B61A2',
   ),
   preset(
     'lilac-paper',
     'Lilac Paper',
     'light',
     'EEE9F5 F9F5FD E6DCF1 31253D 66536F B5A5C5 65448A 714B99 244E63',
+    'AD2689 126C54 8B5400 743EC1 345BB0 AA3F50 406A23 913994',
+    '#7851A0',
   ),
   preset(
     'glacier',
     'Glacier',
     'light',
     'E5EDF5 F5F9FD DBE6F2 233245 4B6178 99ACC2 355E8E 375B81 893E58',
+    'AE2B69 006C81 895600 5749BB 115EB8 AA3E41 2B6D36 7F439E',
+    '#375CA9',
   ),
   preset(
     'soft-graphite',
     'Soft Graphite',
     'light',
     'E9E9EC F7F7F8 DEDEE4 2B2B32 555762 A6A7B3 515C8A 59627B 783F49',
+    '9F337B 166A63 825400 623EB0 235F9C A23F47 39682F 7E3D8F',
+    '#5C5195',
   ),
 ]
 
