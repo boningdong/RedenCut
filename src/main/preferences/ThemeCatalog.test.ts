@@ -68,6 +68,33 @@ test('publishes the runtime schema and preserves original tokens and all downloa
   expect(contrastRatio('rgba(255,255,255,0.5)', '#000000')).toBeCloseTo(5.28)
 })
 
+test('gives every built-in theme a distinct, legible track palette and redaction ink', () => {
+  const hex = /^#[\da-f]{6}$/i
+  const palettes = new Set<string>()
+  for (const theme of BuiltInThemes) {
+    const { trackColors = [], colors } = theme
+    expect(colors.redaction, theme.id).toMatch(hex)
+    expect(trackColors, theme.id).toHaveLength(8)
+    palettes.add(trackColors.join(' ').toLowerCase())
+    const workspace = resolveThemeTokens(theme)['color-bg-primary']
+    trackColors.forEach((ink, index) => {
+      const slot = `${theme.id} track slot ${index + 1}`
+      expect(ink, slot).toMatch(hex)
+      // Match the normal .waveform-clip background in globals.css.
+      const fill = [1, 3, 5]
+        .map((start) => {
+          const trackChannel = Number.parseInt(ink.slice(start, start + 2), 16)
+          const workspaceChannel = Number.parseInt(workspace.slice(start, start + 2), 16)
+          const mixedChannel = Math.round(trackChannel * 0.07 + workspaceChannel * 0.93)
+          return mixedChannel.toString(16).padStart(2, '0')
+        })
+        .join('')
+      expect(contrastRatio(ink, `#${fill}`), slot).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+  expect(palettes.size).toBe(12)
+})
+
 test('scans files independently, rejects duplicate IDs and keeps low-contrast themes selectable', async () => {
   await write('one.theme.json', theme('low-contrast', 'light', { 'main-text': '#FAF9FC' }))
   await write('reserved.theme.json', theme('plum-room'))

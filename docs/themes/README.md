@@ -30,7 +30,7 @@ Related states such as muted text and accent tints follow their configured role.
 
 ## Update and troubleshoot
 
-Edit an installed file in the Themes Folder and click **Refresh**. If its ID stays the same, an active theme stays selected and its new colors apply. If its file is missing or invalid, RedenCut switches to the original Dark or Light base and explains why. Fixing or reinstalling a theme makes it available again; select the card to reapply it.
+Edit an installed file in the Themes Folder and click **Refresh**. If its ID stays the same, an active theme stays selected and its new colors apply. If its file is missing or invalid, RedenCut switches to the built-in Dark or Light preset that matches its base and explains why. Fixing or reinstalling a theme makes it available again; select the card to reapply it.
 
 Only top-level regular files ending in `.theme.json` and up to 32 KiB are loaded. Unknown color roles, bad hex values and unsupported versions are shown by file without blocking other valid themes. Drops copy valid files into the folder as `<id>.theme.json` and never overwrite an installed file. Low contrast warnings identify the foreground and background; a warned theme is still selectable.
 
