@@ -93,7 +93,7 @@ async function main() {
     const appPath = join(repository, configuration.directories.output, 'mac-arm64/RedenCut.app')
     await verifyMacDocumentType(appPath)
     const packagedAudioDrop = join(appPath, 'Contents/Resources/native/AudioDrop.node')
-    execFileSync('xcrun', ['lipo', '-verify_arch', 'arm64', packagedAudioDrop])
+    execFileSync('xcrun', ['lipo', packagedAudioDrop, '-verify_arch', 'arm64'])
     execFileSync('codesign', ['--verify', '--strict', packagedAudioDrop])
     execFileSync(
       join(appPath, 'Contents/MacOS/RedenCut'),
