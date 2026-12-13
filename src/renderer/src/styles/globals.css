@@ -1126,9 +1126,30 @@ button.transport-time-basis:is(:hover, :focus-visible) {
 .audio-timeline-viewport::-webkit-scrollbar {
   display: none;
 }
+.audio-scroll-body,
+.audio-horizontal-scrollbar {
+  --rail: 8px;
+  --thumb-gap: 1px;
+}
+.audio-scroll-body::-webkit-scrollbar,
+.audio-horizontal-scrollbar::-webkit-scrollbar {
+  width: var(--rail);
+  height: var(--rail);
+}
+.audio-scroll-body::-webkit-scrollbar-thumb,
+.audio-horizontal-scrollbar::-webkit-scrollbar-thumb {
+  border: var(--thumb-gap) solid transparent;
+  background-clip: padding-box;
+  border-radius: var(--rail);
+}
+.audio-pan-rail {
+  flex: none;
+  background: var(--color-bg-primary);
+  height: 8px;
+}
 .audio-horizontal-scrollbar {
   flex-shrink: 0;
-  height: 8px;
+  height: var(--rail);
   overflow-x: scroll;
   overflow-y: hidden;
   background: var(--color-bg-primary);
