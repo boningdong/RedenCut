@@ -34,18 +34,22 @@ export function ProjectUpdate({ blocked }: { blocked: boolean }) {
     function escape(event: KeyboardEvent) {
       if (
         event.key !== 'Escape' ||
+        event.isComposing ||
         event.defaultPrevented ||
-        document.querySelector('dialog[open], [role="menu"]')
+        document.querySelector('dialog[open], [role="dialog"], [role="menu"]')
       )
         return
+      event.preventDefault()
+      event.stopPropagation()
       if (panel.current?.contains(document.activeElement)) button.current?.focus()
       void api?.action('dismiss', version)
     }
     document.addEventListener('pointerdown', outside)
-    document.addEventListener('keydown', escape)
+    // Window capture cancels active gestures first; editor shortcuts run in document bubble.
+    document.addEventListener('keydown', escape, true)
     return () => {
       document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('keydown', escape)
+      document.removeEventListener('keydown', escape, true)
     }
   }, [api, notice, version])
   if (!state || !api) return null
