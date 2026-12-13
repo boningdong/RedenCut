@@ -1196,3 +1196,11 @@ body:has([role='menu']) .project-header {
   font: inherit;
   color: var(--color-text-muted);
 }
+
+.playback-failure {
+  padding: 4px 12px;
+  border-top: 1px solid var(--color-border);
+}
+:has(> .workspace-regions[data-transport-position='top']) ~ .playback-failure {
+  order: -1;
+}

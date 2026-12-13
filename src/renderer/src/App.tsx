@@ -196,7 +196,10 @@ export default function App() {
               player.onTimeUpdate((time) =>
                 usePlaybackStore.getState().setCurrentTime(time, player.getOutputCurrentTime()),
               ),
-              player.onPlayStateChange(usePlaybackStore.getState().setPlaying),
+              player.onPlayStateChange((playing) => {
+                usePlaybackStore.getState().setPlaying(playing)
+                if (playing && playerRef.current === player) setPlaybackError(null)
+              }),
               player.onPreparationStateChange(usePlaybackStore.getState().setPreparing),
               player.onDurationChange((duration) => {
                 usePlaybackStore.getState().setDuration(duration, player.getOutputDuration())
@@ -1201,11 +1204,13 @@ export default function App() {
         )}
       />
       {playbackError && (
-        <TaskFailure
-          message={playbackError}
-          onDismiss={() => setPlaybackError(null)}
-          onDiagnostics={openDiagnostics}
-        />
+        <div className="playback-failure">
+          <TaskFailure
+            message={playbackError}
+            onDismiss={() => setPlaybackError(null)}
+            onDiagnostics={openDiagnostics}
+          />
+        </div>
       )}
       {confirmation}
       <MissingMediaDialog />
