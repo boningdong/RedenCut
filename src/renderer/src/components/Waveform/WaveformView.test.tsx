@@ -421,20 +421,47 @@ describe('WaveformView managed providers', () => {
     })
   })
 
+  function applyLink() {
+    fireEvent.click(screen.getAllByLabelText('Linked recordings')[0])
+    fireEvent.click(screen.getByLabelText('Microphone'))
+    fireEvent.click(
+      screen.getByLabelText('These recordings are already aligned. Preserve their current timing.'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Link to Mix' }))
+  }
+
+  it('keeps a repeated Mix hint for two seconds after the latest successful link', async () => {
+    const { timeline } = setupMixTracks()
+    render(<WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />)
+    vi.useFakeTimers()
+    try {
+      const hint = 'Links updated · Undo available'
+      applyLink()
+      expect(screen.getByText(hint)).toBeTruthy()
+      await act(async () => {
+        vi.advanceTimersByTime(1500)
+        await timeline().undo()
+      })
+      expect(timeline().tracks[0].mixLink).toBeUndefined()
+      applyLink()
+      expect(timeline().tracks[0].mixLink?.stemTrackIds).toEqual(['child'])
+      await act(async () => {
+        vi.advanceTimersByTime(1999)
+      })
+      expect(screen.getByText(hint)).toBeTruthy()
+      await act(async () => {
+        vi.advanceTimersByTime(1)
+      })
+      expect(screen.queryByText(hint)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('explains why enrolling a protected recording fails and allows the same link after unlock', () => {
     const { timeline } = setupMixTracks()
     timeline().setClipsLocked(['child-clip'], true)
     render(<WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />)
-    const applyLink = () => {
-      fireEvent.click(screen.getAllByLabelText('Linked recordings')[0])
-      fireEvent.click(screen.getByLabelText('Microphone'))
-      fireEvent.click(
-        screen.getByLabelText(
-          'These recordings are already aligned. Preserve their current timing.',
-        ),
-      )
-      fireEvent.click(screen.getByRole('button', { name: 'Link to Mix' }))
-    }
     applyLink()
     expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
       'Ungroup and unlock the clips on this track before linking it to a Mix.',

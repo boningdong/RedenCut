@@ -155,10 +155,13 @@ export function WaveformView({
   const { t } = useTranslation()
   const clipboardAvailable = useTimelineClipboardStore((state) => state.contents !== null)
   const [effectsRequest, requestEffects] = useState<{ trackId: string }>()
-  const [mixFeedback, setMixFeedback] = useState('')
+  const [mixFeedback, setMixFeedback] = useState<{ text: string }>()
+  const showMixFeedback = (text: string) => setMixFeedback({ text })
   useEffect(() => {
     if (!mixFeedback) return
-    const timer = window.setTimeout(() => setMixFeedback(''), HINT_DURATION_MS)
+    const timer = window.setTimeout(() => {
+      setMixFeedback((current) => (current === mixFeedback ? undefined : current))
+    }, HINT_DURATION_MS)
     return () => window.clearTimeout(timer)
   }, [mixFeedback])
   const [actionFailed, setActionFailed] = useState(false)
@@ -1166,7 +1169,7 @@ export function WaveformView({
                             else if (
                               useTimelineStore.getState().clipEditBlock === timeline.clipEditBlock
                             )
-                              setMixFeedback(t('waveform.mixCoverageFailed'))
+                              showMixFeedback(t('waveform.mixCoverageFailed'))
                             return ok
                           }}
                         />
@@ -1326,7 +1329,7 @@ export function WaveformView({
             const result = runMixDialogEdit((onBlocked) =>
               useTimelineStore.getState().setMixLink(mixDialogTrack.id, ids, onBlocked),
             )
-            if (result === true) setMixFeedback(t('waveform.mixLinksSaved'))
+            if (result === true) showMixFeedback(t('waveform.mixLinksSaved'))
             return result
           }}
           onClose={() => setMixDialogId(null)}
@@ -1361,7 +1364,7 @@ export function WaveformView({
             if (result === true) {
               setEditingReplacement({ start, end, trackId: replacementTrack.id })
               useEditorStore.getState().setSelection({ ...selection, start, end })
-              setMixFeedback(
+              showMixFeedback(
                 t('waveform.mixReplaced', {
                   names: ids.map((id) => tracks.find((track) => track.id === id)?.name).join(' + '),
                 }),
@@ -1377,7 +1380,7 @@ export function WaveformView({
             )
             if (result === true) {
               setEditingReplacement(undefined)
-              setMixFeedback(t('waveform.mixRestored'))
+              showMixFeedback(t('waveform.mixRestored'))
             }
             return result
           }}
@@ -1430,7 +1433,7 @@ export function WaveformView({
             </span>
             {mixFeedback && (
               <span className="mix-feedback" role="status">
-                {mixFeedback}
+                {mixFeedback.text}
               </span>
             )}
             <span className="audio-footer-hint">
