@@ -944,11 +944,9 @@ export default function App() {
         revision: currentSession.revision,
       }
       transcriptJob.current = job
-      useSpeechBatchStore.getState().begin()
       try {
         const draft = snapshotDraft()
         if (!draft) return
-        speechDraft.current = draft
         const resetsLabels =
           (tasks.text === 'replace' || tasks.speakers === 'replace') &&
           (hasSpeakerRerunImpact(currentSession.speakerIdentities, sourceIds) ||
@@ -967,10 +965,13 @@ export default function App() {
         if (
           resetsLabels &&
           (!confirmSpeakerLabelReset ||
+            !transcriptJobMatches(transcriptJob.current, job) ||
             !sessionMatchesTranscriptJob(useEditorStore.getState().session, job) ||
             draft.tracks !== useTimelineStore.getState().tracks)
         )
           return
+        speechDraft.current = draft
+        useSpeechBatchStore.getState().begin(tasks.text === 'skip' ? 'speakers' : 'text')
         const unavailable = await window.electronAPI.speechAnalysis.checkAvailability(tasks)
         if (
           transcriptJobMatches(cancelledTranscriptJob.current, job) ||

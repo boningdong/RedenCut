@@ -674,6 +674,8 @@ describe('App transcription job identity', () => {
       }
       fireEvent.click(screen.getByRole('button', { name: trigger }))
       expect(screen.getByRole('dialog', { name: 'Reset speaker information?' })).toBeTruthy()
+      expect(screen.queryByRole('progressbar')).toBeNull()
+      expect(useSpeechBatchStore.getState().isGenerating).toBe(false)
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -681,6 +683,7 @@ describe('App transcription job identity', () => {
       expect(requests).toHaveLength(0)
       act(() => useLocaleStore.setState({ resolvedLocale: 'zh-CN' }))
       fireEvent.click(screen.getByRole('button', { name: trigger }))
+      expect(screen.queryByRole('progressbar')).toBeNull()
       const confirm = screen.getByRole('button', { name: label })
       expect(confirm.classList.contains('button-danger')).toBe(true)
       fireEvent.click(confirm)

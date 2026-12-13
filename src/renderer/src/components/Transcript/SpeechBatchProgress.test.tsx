@@ -106,3 +106,10 @@ it('routes failure export to the app-owned Diagnostics page instead of opening a
   expect(open).toHaveBeenCalledWith(['failure-id'])
   expect(document.querySelector('dialog')).toBeNull()
 })
+
+it('names the speaker-only job before the first progress event', () => {
+  useSpeechBatchStore.getState().begin('speakers')
+  render(<SpeechBatchProgress isGenerating status={null} textReady />)
+  expect(screen.getByRole('progressbar', { name: 'Identifying speakers' })).toBeTruthy()
+  expect(screen.queryByText('Generating transcript…')).toBeNull()
+})

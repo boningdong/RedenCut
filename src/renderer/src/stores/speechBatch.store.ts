@@ -10,7 +10,8 @@ interface SpeechBatchState {
   generatingStatus: SpeechProgress | null
   progress: SpeechBatchProgress | null
   summary: SpeechBatchSummary | null
-  begin: () => void
+  initialPhase: SpeechBatchProgress['phase']
+  begin: (phase?: SpeechBatchProgress['phase']) => void
   update: (status: SpeechProgress, progress?: SpeechBatchProgress) => void
   finish: (summary?: SpeechBatchSummary) => void
   finishCancelled: () => void
@@ -18,6 +19,7 @@ interface SpeechBatchState {
   reset: () => void
 }
 const initial = {
+  initialPhase: 'text' as const,
   failure: null,
   cancelled: false,
   isGenerating: false,
@@ -28,7 +30,7 @@ const initial = {
 export const useSpeechBatchStore = create<SpeechBatchState>()((set) => ({
   ...initial,
   fail: (failure) => set({ failure }),
-  begin: () => set({ ...initial, isGenerating: true }),
+  begin: (initialPhase = 'text') => set({ ...initial, initialPhase, isGenerating: true }),
   update: (generatingStatus, progress) =>
     set((state) => ({ generatingStatus, progress: progress ?? state.progress })),
   finish: (summary) =>

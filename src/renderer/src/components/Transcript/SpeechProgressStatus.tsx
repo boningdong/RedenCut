@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { SpeechProgress, TranscriptionProgress } from '@shared/publicMessages'
 import type { SpeechBatchProgress } from '@shared/speechBatch.types'
 import { useTranslation } from '../../i18n/useTranslation'
+import { useSpeechBatchStore } from '../../stores/speechBatch.store'
 import { meterAttributes } from '../ui/TaskFeedback'
 import { progressMessage } from '../../i18n/messages'
 import { TranscriptProgressDetails } from './TranscriptProgressDetails'
@@ -39,11 +40,12 @@ function TimedSpeechProgressStatus({
   const percent = status?.percent
   const overrun =
     mainStartedAt !== undefined && estimate !== undefined && now - mainStartedAt > estimate
+  const initialPhase = useSpeechBatchStore((state) => state.initialPhase)
   const phase = progress
     ? t(progress.phase === 'text' ? 'transcript.batchText' : 'transcript.batchSpeakers')
     : status
       ? progressMessage(t, status)
-      : t('transcript.generating')
+      : t(initialPhase === 'speakers' ? 'transcript.batchSpeakers' : 'transcript.generating')
   return (
     <div className="transcript-progress">
       <div className="transcript-progress-row">
