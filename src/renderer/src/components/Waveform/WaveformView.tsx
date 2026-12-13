@@ -1,3 +1,4 @@
+import { HINT_DURATION_MS } from '../../FeedbackDuration'
 import { WaveformPreparationStatus } from './WaveformPreparationStatus'
 import { TimelineScrollbar } from './TimelineScrollbar'
 import { TimelinePlaybackControls } from './TimelinePlaybackControls'
@@ -156,7 +157,7 @@ export function WaveformView({
   const [mixFeedback, setMixFeedback] = useState('')
   useEffect(() => {
     if (!mixFeedback) return
-    const timer = window.setTimeout(() => setMixFeedback(''), 3000)
+    const timer = window.setTimeout(() => setMixFeedback(''), HINT_DURATION_MS)
     return () => window.clearTimeout(timer)
   }, [mixFeedback])
   const [actionFailed, setActionFailed] = useState(false)
@@ -757,11 +758,21 @@ export function WaveformView({
           <Icon name="insert" />
         </button>
         <div className="toolbar-spacer" />
-        <button onClick={handleZoomOut} disabled={!canZoomOut} title={t('waveform.zoomOut')}>
+        <button
+          onClick={handleZoomOut}
+          disabled={!canZoomOut}
+          aria-label={t('waveform.zoomOut')}
+          title={t('waveform.zoomOut')}
+        >
           −
         </button>
         <span className="zoom-level">{Math.round(zoomLevel * 100)}%</span>
-        <button onClick={handleZoomIn} disabled={!canZoomIn} title={t('waveform.zoomIn')}>
+        <button
+          onClick={handleZoomIn}
+          disabled={!canZoomIn}
+          aria-label={t('waveform.zoomIn')}
+          title={t('waveform.zoomIn')}
+        >
           +
         </button>
       </div>

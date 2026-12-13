@@ -5,7 +5,7 @@ import { scrollTimelineTo } from './TimelineViewportGeometry'
 const LEFT_THRESHOLD = 0.18
 const RIGHT_THRESHOLD = 0.82
 const SCROLL_PIXEL_TOLERANCE = 1
-const FOLLOW_NOTICE_MS = 1800
+import { HINT_DURATION_MS } from '../../FeedbackDuration'
 
 export function useTimelinePlaybackNavigation(
   viewportRef: RefObject<HTMLDivElement | null>,
@@ -25,7 +25,7 @@ export function useTimelinePlaybackNavigation(
 
   useEffect(() => {
     if (!showNotice) return
-    const timer = window.setTimeout(() => setNoticeGeneration(null), FOLLOW_NOTICE_MS)
+    const timer = window.setTimeout(() => setNoticeGeneration(null), HINT_DURATION_MS)
     return () => window.clearTimeout(timer)
   }, [showNotice, projectGeneration])
 
