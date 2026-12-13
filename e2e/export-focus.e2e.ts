@@ -19,7 +19,7 @@ test('closing Export returns focus to its opener after a cancelled picker and ke
     await ui.call('browser_click', { target: 'button:text-is("+ Add Track")' })
     const header = ui.page.locator('header')
     const opener = header.getByRole('button', { name: 'Export', exact: true })
-    const save = header.getByRole('button', { name: 'Save', exact: true })
+    const project = header.locator('.project-name')
     const dialog = ui.page.getByRole('dialog', { name: 'Export Audio' })
     const close = dialog.locator('header').getByRole('button', { name: 'Close', exact: true })
     await expect.poll(() => opener.isEnabled()).toBe(true)
@@ -43,7 +43,7 @@ test('closing Export returns focus to its opener after a cancelled picker and ke
 
     await ui.call('browser_resize', { width: 1279, height: 769 })
     await ui.call('browser_press_key', { key: 'Shift+Tab' })
-    await expectFocus(save)
+    await expectFocus(project)
     await ui.call('browser_press_key', { key: 'Tab' })
     await expectFocus(opener)
     await ui.call('browser_press_key', { key: 'Enter' })

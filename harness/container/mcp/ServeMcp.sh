@@ -10,7 +10,7 @@ if [ "${1:-}" = base ] || [ "${1:-}" = speech ]; then
 fi
 mode=${1:-}
 case "$mode" in
-  --audio-drop|--theme-drop) shift ;;
+  --audio-drop|--theme-drop|--updates) shift ;;
 esac
 case "$#" in
   0) ;;
@@ -18,6 +18,7 @@ case "$#" in
   *) usage_error "$usage" ;;
 esac
 case "$mode" in
+  --updates) set -- "$@" -- sh harness/container/mcp/ServeUpdates.sh ;;
   --audio-drop) set -- "$@" -- sh harness/container/mcp/ServeAudioDropMcp.sh ;;
   --theme-drop) set -- "$@" -- node --import tsx harness/server.ts --theme-drop ;;
   *) set -- "$@" -- node --import tsx harness/server.ts ;;
