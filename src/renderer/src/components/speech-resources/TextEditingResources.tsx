@@ -31,6 +31,7 @@ export function TextEditingResources() {
       <div className="model-pair">
         <ModelResourceRow
           title={t('settings.transcription')}
+          meterLabel={`Whisper ${modelName}`}
           engine="Whisper"
           selection={<WhisperModelSelector disabled={!enabled || resourcesBusy(snapshot)} />}
           description={selected ? t(`settings.whisperHelp.${selected.variant}`) : undefined}
@@ -50,7 +51,7 @@ export function TextEditingResources() {
               }}
               resources={[transcription]}
               disabled={!enabled || whisperRuntimeMissing || resourcesBusy(snapshot)}
-              label={t('settings.downloadWhisper', { model: modelName })}
+              resource={`Whisper ${modelName}`}
             />
           }
           resource={transcription}
@@ -61,6 +62,7 @@ export function TextEditingResources() {
           action={
             <ResourceDownloadAction
               target="alignment"
+              resource={t('settings.alignment')}
               resources={[alignment]}
               disabled={!enabled || environmentMissing || resourcesBusy(snapshot)}
             />

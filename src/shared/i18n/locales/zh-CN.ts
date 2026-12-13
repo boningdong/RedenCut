@@ -143,6 +143,9 @@ export const simplifiedChineseResources = {
     person: '人物',
   },
   settings: {
+    downloadFor: '下载{{resource}}',
+    resumeFor: '继续下载{{resource}}',
+    cancelFor: '取消下载{{resource}}',
     diagnostics: '诊断',
     devModelAssets: '开发模型资源',
     devModelHelp: '由模型准备命令安装，应用在本地验证并加载这些文件。',
@@ -160,7 +163,6 @@ export const simplifiedChineseResources = {
     recommended: '推荐',
     downloaded: '已下载',
     notDownloaded: '未下载',
-    downloadWhisper: '下载 Whisper {{model}}',
     whisperModels: { small: 'Small', medium: 'Medium', 'large-v3': 'Large v3' },
     whisperHelp: { small: '轻量 · 推荐', medium: '更大容量', 'large-v3': '更高内存占用' },
 
@@ -191,7 +193,7 @@ export const simplifiedChineseResources = {
     integrityFailed: '校验失败',
     integrityFailedHelp: '模型文件未通过校验。请继续下载，以替换不完整或损坏的文件。',
     downloadFailed: '下载失败',
-    downloadFailedHelp: '下载未能完成。请检查网络连接和可用存储空间，然后继续下载。',
+    downloadFailedHelp: '请检查网络连接和可用磁盘空间，然后重试。',
     resourceAccessDenied: '访问被拒绝',
     resourceAccessDeniedHelp: '模型访问被拒绝。请打开“授权访问”，检查模型条款并重新验证令牌。',
 

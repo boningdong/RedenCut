@@ -2,9 +2,11 @@ import { useResourcesStore } from '../../stores/resources.store'
 import type { ResourceState } from '@shared/resources.types'
 import type { ReactNode } from 'react'
 import { useTranslation } from '../../i18n/useTranslation'
+import { meterAttributes } from '../ui/TaskFeedback'
 import { resourcePercent } from './resourcePresentation'
 export function ModelResourceRow({
   title,
+  meterLabel = title,
   engine,
   resource,
   action,
@@ -14,6 +16,7 @@ export function ModelResourceRow({
   hint,
 }: {
   title: string
+  meterLabel?: string
   engine: ReactNode
   resource?: ResourceState
   action?: ReactNode
@@ -75,8 +78,9 @@ export function ModelResourceRow({
                 ? 'download-status'
                 : `status ${status === 'ready' ? 'ready' : status === 'failed' ? 'failed' : 'pending'}`
             }
-            role="status"
-            aria-label={`${title}: ${statusLabel}`}
+            {...(moving
+              ? meterAttributes(`${meterLabel}: ${statusLabel}`, percent ?? undefined)
+              : { role: failure ? 'alert' : 'status', 'aria-label': `${title}: ${statusLabel}` })}
           >
             <i className={moving ? 'loading-spinner' : 'status-dot'} aria-hidden="true" />
             <span>
@@ -90,7 +94,7 @@ export function ModelResourceRow({
       </div>
       {hint && <p className="model-runtime-hint">{hint}</p>}
       {failureKey && (
-        <p className="error-message" role="alert">
+        <p className="model-runtime-hint">
           {t(
             failureKey === 'runtimeUnavailable' && development
               ? 'settings.devRuntimeError'

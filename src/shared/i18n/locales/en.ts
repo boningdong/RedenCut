@@ -145,6 +145,9 @@ export const englishResources = {
     person: 'Person',
   },
   settings: {
+    downloadFor: 'Download {{resource}}',
+    resumeFor: 'Continue download for {{resource}}',
+    cancelFor: 'Cancel download for {{resource}}',
     diagnostics: 'Diagnostics',
     devModelAssets: 'Development model assets',
     devModelHelp:
@@ -166,7 +169,6 @@ export const englishResources = {
     recommended: 'Recommended',
     downloaded: 'Downloaded',
     notDownloaded: 'Not downloaded',
-    downloadWhisper: 'Download Whisper {{model}}',
     whisperModels: { small: 'Small', medium: 'Medium', 'large-v3': 'Large v3' },
     whisperHelp: {
       small: 'Lightweight · Recommended',
@@ -205,8 +207,7 @@ export const englishResources = {
     integrityFailedHelp:
       'The model files could not be verified. Continue the download to replace incomplete or damaged files.',
     downloadFailed: 'Download failed',
-    downloadFailedHelp:
-      'The download could not finish. Check your connection and available storage, then continue the download.',
+    downloadFailedHelp: 'Check your connection and free disk space, then try again.',
     resourceAccessDenied: 'Access denied',
     resourceAccessDeniedHelp: 'Model access was denied. Check the model source and try again.',
 
