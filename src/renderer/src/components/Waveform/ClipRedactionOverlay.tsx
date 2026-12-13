@@ -176,7 +176,7 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
           if (edge === 'move' ? Math.abs(deltaX) < 3 : deltaX === 0) return
           drag.current.moved = true
           if (clip.locked) {
-            reportClipEditBlock('lockedClip')
+            reportClipEditBlock('lockedClip', clip.id)
             return
           }
           onEditingDrag?.()

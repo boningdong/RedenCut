@@ -62,7 +62,6 @@ import {
 } from '../domain/TimelineSnapTargets'
 import { protectTimelineSnapshot, timelineValuesEqual } from '../domain/TimelineSnapshot'
 import {
-  changesLockedClip,
   changedLockedClip,
   withoutClipProtection,
   changesLockedRouting,
@@ -112,7 +111,7 @@ type TimelineSelectionUpdate = Pick<
 >
 
 export type ClipEditBlockReason = 'lockedClip' | 'lockedGroup' | 'protectedMixChild'
-type ClipEditBlockHandler = (reason: ClipEditBlockReason) => void
+type ClipEditBlockHandler = (reason: ClipEditBlockReason, clipId?: string) => void
 
 export function reportClipEditBlock(reason: ClipEditBlockReason, clipId?: string): false {
   useTimelineStore.setState({ clipEditBlock: { reason, clipId } })
@@ -1095,8 +1094,10 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       next = synchronizeMixEdits(expected, next)
     }
     next = dissolveGroupsAfterRemoval(expected, next)
-    if (changesLockedClip(expected, next) || changesLockedRouting(expected, next)) {
-      onBlocked('lockedClip')
+    const locked = changedLockedClip(expected, next)
+    if (locked || changesLockedRouting(expected, next)) {
+      if (locked) onBlocked('lockedClip', locked.id)
+      else onBlocked('lockedClip')
       return false
     }
     // Active substitutions cannot become ambiguous or lose their raw source coverage.
@@ -1164,7 +1165,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       editing &&
       get().tracks.some((track) => track.clips.some((clip) => clip.id === clipId && clip.locked))
     ) {
-      reportClipEditBlock('lockedClip')
+      reportClipEditBlock('lockedClip', clipId)
       return
     }
     const selection = get().timelineSelection

@@ -55,7 +55,7 @@ import { getAudioPlayerInstance } from '@shared/PlayerTypes'
 import { useEditorStore } from '../../stores/editor.store'
 import { useConfirmation } from '../ui/UseConfirmation'
 import { reportClipEditBlock, useTimelineStore } from '../../stores/TimelineStore'
-import { mixRangeTouchesLockedClip } from '../../domain/MixLinkEdits'
+import { lockedMixClipId } from '../../domain/MixLinkEdits'
 import { useTranscriptStore } from '../../stores/transcript.store'
 import { usePlaybackStore } from '../../stores/PlaybackStore'
 import { ClipView } from './ClipView'
@@ -1122,26 +1122,28 @@ export function WaveformView({
                           selection={selection}
                           pxPerSec={pxPerSec}
                           duration={duration}
-                          disabled={mixRangeTouchesLockedClip(
-                            track,
-                            editingReplacement.start,
-                            editingReplacement.end,
-                          )}
-                          isProtected={(next) => {
+                          disabled={
+                            !!lockedMixClipId(
+                              track,
+                              editingReplacement.start,
+                              editingReplacement.end,
+                            )
+                          }
+                          blockerFor={(next) => {
                             const current = useTimelineStore
                               .getState()
                               .tracks.find((item) => item.id === track.id)
                             return (
-                              !!current &&
-                              (mixRangeTouchesLockedClip(
+                              current &&
+                              (lockedMixClipId(
                                 current,
                                 editingReplacement.start,
                                 editingReplacement.end,
                               ) ||
-                                mixRangeTouchesLockedClip(current, next.start, next.end))
+                                lockedMixClipId(current, next.start, next.end))
                             )
                           }}
-                          onBlocked={() => reportClipEditBlock('lockedClip')}
+                          onBlocked={(id) => reportClipEditBlock('lockedClip', id)}
                           onEditingDrag={stopFollowing}
                           onCommit={(next) => {
                             const original = editingReplacement

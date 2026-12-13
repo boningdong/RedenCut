@@ -5,8 +5,8 @@ const end = (clip: Clip) => clip.outputStart + (clip.sourceEnd - clip.sourceStar
 const overlapsRange = (clip: Clip, start: number, finish: number) =>
   clip.outputStart < finish && end(clip) > start
 
-export function mixRangeTouchesLockedClip(track: Track, start: number, finish: number): boolean {
-  return track.clips.some((clip) => clip.locked && overlapsRange(clip, start, finish))
+export function lockedMixClipId(track: Track, start: number, finish: number) {
+  return track.clips.find((clip) => clip.locked && overlapsRange(clip, start, finish))?.id
 }
 export const linkedMasterForTrack = (tracks: Track[], trackId: string) =>
   tracks.find((track) => track.mixLink?.stemTrackIds.includes(trackId))
