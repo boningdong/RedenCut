@@ -962,11 +962,7 @@ export default function App() {
         const confirmSpeakerLabelReset =
           resetsLabels &&
           (await confirmAction(
-            tasks.text === 'replace'
-              ? tasks.speakers === 'replace'
-                ? 'both'
-                : 'text'
-              : 'speakers',
+            tasks.text === 'skip' ? 'speakers' : tasks.speakers === 'skip' ? 'text' : 'both',
           ))
         if (
           resetsLabels &&

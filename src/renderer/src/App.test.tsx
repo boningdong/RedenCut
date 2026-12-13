@@ -115,7 +115,10 @@ vi.mock('./components/Transcript/TranscriptPanel', () => ({
   }: {
     workspaceControls?: React.ReactNode
     onGenerate: (trackId?: string) => void
-    onRun: (scope: { kind: 'all' }, tasks: { text: 'replace'; speakers: 'replace' }) => void
+    onRun: (
+      scope: { kind: 'all' },
+      tasks: import('@shared/SpeechTaskPlanner').SpeechTaskSelection,
+    ) => void
     isGenerating: boolean
     onCancel?: () => void
     generatingStatus: { stage: string } | null
@@ -127,6 +130,15 @@ vi.mock('./components/Transcript/TranscriptPanel', () => ({
       <button onClick={onCancel}>Cancel speech</button>
       <button onClick={() => onRun({ kind: 'all' }, { text: 'replace', speakers: 'replace' })}>
         Regenerate transcript
+      </button>
+      <button onClick={() => onRun({ kind: 'all' }, { text: 'replace', speakers: 'missing' })}>
+        Both tasks
+      </button>
+      <button onClick={() => onRun({ kind: 'all' }, { text: 'replace', speakers: 'skip' })}>
+        Text only
+      </button>
+      <button onClick={() => onRun({ kind: 'all' }, { text: 'skip', speakers: 'replace' })}>
+        Speakers only
       </button>
       <button onClick={() => onGenerate()}>Generate all</button>
       <span data-testid="generation-state">
@@ -562,9 +574,14 @@ describe('App transcription job identity', () => {
     await waitFor(() => expect(api.workspaceLayout.set).toHaveBeenCalled())
   })
 
-  it.each(['legacy', 'catalog'])(
-    'confirms %s speaker edits in the current language',
-    async (kind) => {
+  it.each([
+    ['legacy', 'Regenerate transcript', 'replace', 'replace', '重新生成转录并识别说话人'],
+    ['catalog', 'Both tasks', 'replace', 'missing', '重新生成转录并识别说话人'],
+    ['catalog', 'Text only', 'replace', 'skip', '重新生成转录'],
+    ['catalog', 'Speakers only', 'skip', 'replace', '重新识别说话人'],
+  ])(
+    'confirms %s speaker edits for %s in the current language',
+    async (kind, trigger, text, speakers, label) => {
       const { requests } = await renderInitialized(session(TOKEN_A, 1, SOURCE_A, 'A'))
       const provenance = {
         engineId: 'test',
@@ -655,7 +672,7 @@ describe('App transcription job identity', () => {
       HTMLDialogElement.prototype.close = function () {
         this.open = false
       }
-      fireEvent.click(screen.getByRole('button', { name: 'Regenerate transcript' }))
+      fireEvent.click(screen.getByRole('button', { name: trigger }))
       expect(screen.getByRole('dialog', { name: 'Reset speaker information?' })).toBeTruthy()
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
       await act(async () => {
@@ -663,10 +680,14 @@ describe('App transcription job identity', () => {
       })
       expect(requests).toHaveLength(0)
       act(() => useLocaleStore.setState({ resolvedLocale: 'zh-CN' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Regenerate transcript' }))
-      fireEvent.click(screen.getByRole('button', { name: '重新生成转录并识别说话人' }))
+      fireEvent.click(screen.getByRole('button', { name: trigger }))
+      fireEvent.click(screen.getByRole('button', { name: label }))
       await waitFor(() => expect(requests).toHaveLength(1))
-      expect(requests[0].request.confirmSpeakerLabelReset).toBe(true)
+      expect(requests[0].request).toMatchObject({
+        confirmSpeakerLabelReset: true,
+        scope: { kind: 'all' },
+        tasks: { text, speakers },
+      })
     },
   )
 
