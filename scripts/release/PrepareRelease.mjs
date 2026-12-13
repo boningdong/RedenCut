@@ -77,21 +77,15 @@ export async function prepareRelease({
   try {
     await writeFile(
       notes,
-      [
-        `# RedenCut ${initial.version}`,
-        '',
-        'macOS Apple Silicon (arm64) build. Intel Macs and Windows are not supported by this package.',
-        'Ad-hoc signed, not Apple-notarized. macOS may block the first launch; see https://support.apple.com/102445.',
-        'Manual installation and upgrades only; automatic updates are not included.',
-        'Whisper and alignment models are downloaded through the app; the speaker-recognition model is bundled.',
-        '',
-        `Source commit: ${initial.commit}`,
-        '',
-        '## Changes',
-        '',
-        'Review and describe the user-facing changes before publishing this draft.',
-        '',
-      ].join('\n'),
+      (await readFile(new URL('./ReleaseNotes.md', import.meta.url), 'utf8'))
+        .replace('{{version}}', initial.version)
+        .replace('{{commit}}', initial.commit)
+        .replace(
+          '{{installation}}',
+          environment.REDENCUT_RELEASE_MODE === 'release'
+            ? 'Developer ID signed and notarized. Beta users: install this DMG manually once to receive future stable updates.'
+            : 'Test build for manual installation only. Not a public release.',
+        ),
       { flag: 'wx' },
     )
   } catch (error) {
