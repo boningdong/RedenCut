@@ -65,7 +65,7 @@ import { AudioDropSessions, type AudioDropSource } from './audio/import/AudioDro
 export function startRedenCut(
   audioDropSource?: AudioDropSource,
   mainOutputDirectory = __dirname,
-  updateFixture?: (check: () => void) => UpdateSource,
+  updateFixture?: (check: () => void) => UpdateSource & { current: string },
 ): void {
   // Isolation must precede the single-instance lock and all workspace initialization.
   const harnessMode = configureHarnessStartup(app, process.env)
@@ -309,10 +309,11 @@ export function startRedenCut(
           })
           .catch(appLogger.reportError)
       }
-      const source = harnessMode && updateFixture ? updateFixture(checkUpdates) : macUpdates()
+      const fixture = harnessMode && updateFixture ? updateFixture(checkUpdates) : undefined
+      const source = fixture ?? macUpdates()
       const updates = source
         ? new UpdateController(
-            app.getVersion(),
+            fixture?.current ?? app.getVersion(),
             source,
             (snapshot) => {
               if (!window.isDestroyed()) window.webContents.send(UpdateChannels.changed, snapshot)

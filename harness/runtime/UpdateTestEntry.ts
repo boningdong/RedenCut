@@ -1,28 +1,28 @@
-import { app, BrowserWindow } from 'electron'
+import { app, ipcMain, session } from 'electron'
 import { resolve } from 'node:path'
 import { startRedenCut } from '../../src/main/Application'
 
 if (process.platform !== 'linux' || !process.env.REDENCUT_HARNESS_RUN_ID)
   throw new Error('Isolated Linux run required')
 
+app.once('ready', () => {
+  session.defaultSession.registerPreloadScript({
+    type: 'frame',
+    filePath: resolve('harness/runtime/UpdateKeys.cjs'),
+  })
+})
 startRedenCut(undefined, resolve('out/main'), (check) => {
   let variant = 1
   let finish: (success: boolean) => void
-  function bind(contents: Electron.WebContents) {
-    contents.on('before-input-event', (event, input) => {
-      if (input.type !== 'keyDown' || !input.alt || !/^Digit[0-8]$/.test(input.code)) return
-      event.preventDefault()
-      const number = Number(input.code.slice(-1))
-      if (number >= 7) finish?.(number === 7)
-      else {
-        if (number !== 0) variant = number
-        check()
-      }
-    })
-  }
-  for (const window of BrowserWindow.getAllWindows()) bind(window.webContents)
-  app.on('web-contents-created', (_, contents) => bind(contents))
+  ipcMain.on('fixture:update-key', (_, number: number) => {
+    if (number >= 7) finish?.(number === 7)
+    else {
+      if (number !== 0) variant = number
+      check()
+    }
+  })
   return {
+    current: '0.1.0',
     async check() {
       if (variant === 4) return null
       if (variant === 5) throw new Error('Fixture failure')

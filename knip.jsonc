@@ -16,6 +16,7 @@
     "harness/runtime/AudioDropTestEntry.ts",
     "electron.harness-audio-drop.config.ts",
     "harness/runtime/UpdateTestEntry.ts",
+    "harness/runtime/UpdateKeys.cjs",
     "electron.harness-updates.config.ts",
   ],
   // Shared schemas and branded types are the deliberate domain/API surface even when a
