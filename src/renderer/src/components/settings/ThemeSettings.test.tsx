@@ -30,10 +30,14 @@ it('opens the folder silently while retaining the busy guard and the current res
   const openFolder = vi.fn(() => new Promise<void>((resolve) => (resolveOpen = resolve)))
   const { button, refresh, container } = renderOpenFolder(openFolder)
 
-  act(() => useThemeResultStore.getState().fail('refreshFailed'))
+  act(() =>
+    useThemeResultStore
+      .getState()
+      .receive({ kind: 'refresh', id: 1, scanFailed: false, warnings: [], issues: [] }),
+  )
   const previousResult = screen.getByRole('status')
   await act(async () => {
-    vi.advanceTimersByTime(9_000)
+    vi.advanceTimersByTime(3_000)
   })
   fireEvent.click(button)
   expect(container.querySelector('.theme-progress')).toBeNull()
@@ -65,7 +69,7 @@ it('opens the folder silently while retaining the busy guard and the current res
   expect(screen.queryByRole('status')).toBeNull()
 })
 
-it('reports a failed folder open for ten seconds starting at rejection', async () => {
+it('keeps a failed folder open visible until dismissed', async () => {
   vi.useFakeTimers()
   let rejectOpen!: (error: Error) => void
   const { button } = renderOpenFolder(() => new Promise<void>((_, reject) => (rejectOpen = reject)))
@@ -87,6 +91,8 @@ it('reports a failed folder open for ten seconds starting at rejection', async (
   await act(async () => {
     vi.advanceTimersByTime(1)
   })
+  expect(screen.getByRole('status').textContent).toBe('Could not open the themes folder.')
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss result' }))
   expect(screen.queryByRole('status')).toBeNull()
 })
 
