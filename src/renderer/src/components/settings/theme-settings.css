@@ -4,7 +4,7 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-width: 0;
-  padding: 19px var(--theme-inset) 21px;
+  padding-bottom: 21px;
   container-type: inline-size;
 }
 .theme-pane .theme-pane-heading .modal-heading {
@@ -253,6 +253,6 @@
 @media (max-width: 680px) {
   .preferences-dialog .settings-main.theme-pane {
     --theme-inset: 13px;
-    padding-block: 10px 18px;
+    padding-bottom: 18px;
   }
 }

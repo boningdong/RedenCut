@@ -5,10 +5,10 @@ export function GeneralSettings() {
   return (
     <div className="setting-row">
       <div>
-        <h3>{t('settings.language')}</h3>
+        <h3 id="settings-language">{t('settings.language')}</h3>
         <p>{t('settings.languageHelp')}</p>
       </div>
-      <LanguageSelector />
+      <LanguageSelector labelledBy="settings-language" />
     </div>
   )
 }

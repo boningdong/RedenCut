@@ -1079,7 +1079,7 @@ export default function App() {
         </div>
       </header>
 
-      <LocaleNotice />
+      {!showSettings && !showOnboarding && <LocaleNotice />}
       {error && (
         <TaskFailure
           message={error}
