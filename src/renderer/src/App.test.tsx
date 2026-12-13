@@ -306,6 +306,7 @@ function installApi(initial: RendererSession) {
       cancel: vi.fn(async () => {}),
     },
     project: {
+      setMenuReady: vi.fn(),
       respondToClose: vi.fn(async () => true),
       initialize: vi.fn(async () => initial),
       openStarter: vi.fn<IElectronAPI['project']['openStarter']>(async () => ({
@@ -912,12 +913,22 @@ describe('App transcription job identity', () => {
     expect(useEditorStore.getState().isDirty).toBe(false)
   })
 
+  it('withdraws File readiness while a modal owns input and restores it on close', async () => {
+    const { api } = await renderInitialized(session(TOKEN_A, 1, SOURCE_A, 'A'))
+    const dialog = document.createElement('dialog')
+    document.body.append(dialog)
+    dialog.open = true
+    await waitFor(() => expect(api.project.setMenuReady).toHaveBeenLastCalledWith(false))
+    dialog.remove()
+    await waitFor(() => expect(api.project.setMenuReady).toHaveBeenLastCalledWith(true))
+  })
   it('keeps an r1 import active across an ordinary save revision and reports its failure', async () => {
     const initial = session(TOKEN_A, 1, SOURCE_A, 'A')
     const saved = session(TOKEN_A, 2, SOURCE_A, 'Saved')
     const importing = deferred<Awaited<ReturnType<IElectronAPI['audio']['startImport']>>>()
     const saving = deferred<RendererSession | null>()
     const { api, importProgress } = await renderInitialized(initial)
+    expect(api.project.setMenuReady).toHaveBeenLastCalledWith(true)
     api.project.save.mockReturnValueOnce(saving.promise)
     act(() => mocks.keyboardSave?.())
     api.audio.selectImportFile.mockResolvedValueOnce({
@@ -937,6 +948,7 @@ describe('App transcription job identity', () => {
     saving.resolve(saved)
 
     await waitFor(() => expect(useEditorStore.getState().session?.revision).toBe(2))
+    expect(api.project.setMenuReady).toHaveBeenLastCalledWith(false)
     expect(screen.queryByTitle('late.mp3')).not.toBeNull()
     act(() =>
       importProgress()({
@@ -952,6 +964,7 @@ describe('App transcription job identity', () => {
     await act(async () => Promise.resolve())
 
     expect(useEditorStore.getState().session).toEqual(saved)
+    expect(api.project.setMenuReady).toHaveBeenLastCalledWith(true)
     expect(screen.queryByTitle('late.mp3')).toBeNull()
     expect(screen.getByRole('alert').textContent).toBe('The operation could not be completed.')
   })

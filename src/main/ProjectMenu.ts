@@ -1,5 +1,5 @@
-import { Menu, type MenuItemConstructorOptions } from 'electron'
-import { projectCommands, type ProjectCommand } from '../shared/ProjectCommands'
+import { ipcMain, type BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
+import { PROJECT_MENU_READY, projectCommands, type ProjectCommand } from '../shared/ProjectCommands'
 import type { Locale } from '../shared/i18n/locale.types'
 import { createTranslator } from '../shared/i18n/createTranslator'
 
@@ -38,4 +38,48 @@ export function installProjectMenu(
     },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+/** One readiness listener follows the active editor. A rebuilt menu cannot revive stale commands. */
+export function registerProjectMenu(
+  editor: BrowserWindow,
+  locale: () => Locale,
+  dispatch: (command: ProjectCommand) => void,
+  diagnostics: () => void,
+) {
+  let owner = editor
+  let ready = false
+  function refresh() {
+    const window = owner
+    installProjectMenu(
+      locale(),
+      (command) => {
+        if (ready && owner === window && !window.isDestroyed()) dispatch(command)
+      },
+      diagnostics,
+      ready,
+    )
+  }
+  ipcMain.on(PROJECT_MENU_READY, (event, value: unknown) => {
+    if (
+      typeof value !== 'boolean' ||
+      owner.isDestroyed() ||
+      event.sender !== owner.webContents ||
+      !event.senderFrame ||
+      event.senderFrame !== owner.webContents.mainFrame ||
+      ready === value
+    )
+      return
+    ready = value
+    refresh()
+  })
+  refresh()
+  return {
+    refresh,
+    replace(next: BrowserWindow) {
+      owner = next
+      ready = false
+      refresh()
+    },
+  }
 }

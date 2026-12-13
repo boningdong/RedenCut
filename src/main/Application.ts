@@ -1,7 +1,6 @@
 import { DiagnosticChannels } from '../shared/DiagnosticBundleTypes'
 import { appLogger } from './logging/AppLogger'
-import { PROJECT_MENU_READY } from '../shared/ProjectCommands'
-import { installProjectMenu } from './ProjectMenu'
+import { registerProjectMenu } from './ProjectMenu'
 import { ProjectCloseGuard } from './project/ProjectCloseGuard'
 import { registerPreparedAudioIpc } from './ipc/PreparedAudioIpc'
 import { MediaRecoveryCoordinator } from './project/MediaRecoveryCoordinator'
@@ -296,37 +295,22 @@ export function startRedenCut(
         if (audioDropSource) audioDrops?.connect(editor, nativeThemeDrops.wrap(audioDropSource))
         return editor
       }
-      let menuReady = false
       let window = createEditorWindow()
-      const updateMenu = () =>
-        installProjectMenu(
-          appPreferences.getSnapshot().resolvedLocale,
-          (command) => {
-            void ensureWindow()
-              .then(() => window.webContents.send('project:command', command))
-              .catch(appLogger.reportError)
-          },
-          () => {
-            void ensureWindow()
-              .then(() => window.webContents.send(DiagnosticChannels.Open))
-              .catch(appLogger.reportError)
-          },
-          menuReady,
-        )
-      ipcMain.on(PROJECT_MENU_READY, (event, ready: unknown) => {
-        if (
-          typeof ready !== 'boolean' ||
-          window.isDestroyed() ||
-          event.sender !== window.webContents ||
-          event.senderFrame !== window.webContents.mainFrame ||
-          menuReady === ready
-        )
-          return
-        menuReady = ready
-        updateMenu()
-      })
-      appPreferences.subscribe(updateMenu)
-      updateMenu()
+      const menu = registerProjectMenu(
+        window,
+        () => appPreferences.getSnapshot().resolvedLocale,
+        (command) => {
+          void ensureWindow()
+            .then(() => window.webContents.send('project:command', command))
+            .catch(appLogger.reportError)
+        },
+        () => {
+          void ensureWindow()
+            .then(() => window.webContents.send(DiagnosticChannels.Open))
+            .catch(appLogger.reportError)
+        },
+      )
+      appPreferences.subscribe(menu.refresh)
       const protectWindow = () => {
         window.on('close', (event) => {
           if (closeAllowed) return
@@ -391,8 +375,7 @@ export function startRedenCut(
       const ensureWindow = async () => {
         if (window.isDestroyed()) {
           window = createEditorWindow()
-          menuReady = false
-          updateMenu()
+          menu.replace(window)
           closeAllowed = false
           protectWindow()
           observeRendererLoad()
