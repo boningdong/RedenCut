@@ -128,7 +128,6 @@ vi.mock('./components/Transcript/TranscriptPanel', () => ({
       <button onClick={() => onRun({ kind: 'all' }, { text: 'replace', speakers: 'replace' })}>
         Regenerate transcript
       </button>
-      <SpeechBatchProgress isGenerating={isGenerating} status={null} />
       <button onClick={() => onGenerate()}>Generate all</button>
       <span data-testid="generation-state">
         {String(isGenerating)}:{generatingStatus?.stage}
