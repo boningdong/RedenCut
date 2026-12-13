@@ -646,23 +646,25 @@ describe('App transcription job identity', () => {
           }),
         )
       }
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      HTMLDialogElement.prototype.showModal = function () {
+        this.open = true
+        this.querySelector('button')?.focus()
+      }
+      HTMLDialogElement.prototype.close = function () {
+        this.open = false
+      }
       fireEvent.click(screen.getByRole('button', { name: 'Regenerate transcript' }))
-      expect(confirm).toHaveBeenLastCalledWith(
-        'Re-analysis will replace speaker identities for these recordings. Current speaker names, colors and associations will need to be set again. Continue?',
-      )
+      expect(screen.getByRole('dialog', { name: 'Reset speaker information?' })).toBeTruthy()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      })
       expect(requests).toHaveLength(0)
       act(() => useLocaleStore.setState({ resolvedLocale: 'zh-CN' }))
       fireEvent.click(screen.getByRole('button', { name: 'Regenerate transcript' }))
-      expect(confirm).toHaveBeenLastCalledWith(
-        '重新分析将替换这些录音的说话人身份，当前说话人名称、颜色和关联需要重新设置。是否继续？',
-      )
-      expect(requests).toHaveLength(0)
-      confirm.mockReturnValue(true)
-      fireEvent.click(screen.getByRole('button', { name: 'Regenerate transcript' }))
+      fireEvent.click(screen.getByRole('button', { name: '重新生成转录并识别说话人' }))
       await waitFor(() => expect(requests).toHaveLength(1))
       expect(requests[0].request.confirmSpeakerLabelReset).toBe(true)
-      confirm.mockRestore()
     },
   )
 

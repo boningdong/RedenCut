@@ -530,8 +530,6 @@ export const englishResources = {
     mixReplacementLabel: 'Sources: {{names}}',
     mixCollapse: 'Hide linked recordings',
     mixExpand: 'Show linked recordings',
-    mixRemoveWarning:
-      'Removing this recording restores every affected replacement interval to Mix. Continue?',
     removeRedact: 'Remove redact',
     removeRedactRange: 'Remove redact {{start}}–{{end}} s',
     redactRange: 'Redact selected range',
@@ -769,8 +767,15 @@ export const englishResources = {
     transcriptFirst: 'Transcript first',
   },
   dialogs: {
-    resetSpeakerNames:
-      'Re-analysis will replace speaker identities for these recordings. Current speaker names, colors and associations will need to be set again. Continue?',
+    resetTitle: 'Reset speaker information?',
+    resetText:
+      'You’ll need to set speaker names, colors and associations again for the selected recordings.',
+    both: 'Regenerate transcript and identify speakers',
+    text: 'Regenerate transcript',
+    speakers: 'Identify speakers again',
+    removeTitle: 'Remove linked recording?',
+    removeText: 'Affected intervals will play the original Mix again.',
+    remove: 'Remove recording',
     importAudio: 'Import Audio',
     audioFiles: 'Audio Files',
     projectFiles: '{{appName}} Project',

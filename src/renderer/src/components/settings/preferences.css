@@ -1459,3 +1459,25 @@ html[data-theme='light'] .preferences-dialog {
     text-align: left;
   }
 }
+
+.preferences-dialog.confirmation {
+  width: min(400px, 95vw);
+  height: auto;
+  padding: 22px;
+  background: var(--panel);
+}
+.preferences-dialog.confirmation h2 {
+  font-size: 18px;
+}
+.preferences-dialog.confirmation p {
+  margin: 10px 0 18px;
+  color: var(--secondary);
+}
+.preferences-dialog.confirmation button {
+  min-height: 30px;
+  padding: 4px 12px;
+}
+.preferences-dialog.confirmation .button-danger {
+  color: var(--danger);
+  border-color: currentColor;
+}

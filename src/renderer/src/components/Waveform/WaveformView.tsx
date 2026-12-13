@@ -50,6 +50,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import type { AudioSourceId, Clip } from '@shared/ProjectTypes'
 import { getAudioPlayerInstance } from '@shared/PlayerTypes'
 import { useEditorStore } from '../../stores/editor.store'
+import { useConfirmation } from '../ui/UseConfirmation'
 import { reportClipEditBlock, useTimelineStore } from '../../stores/TimelineStore'
 import { mixRangeTouchesLockedClip } from '../../domain/MixLinkEdits'
 import { useTranscriptStore } from '../../stores/transcript.store'
@@ -550,17 +551,22 @@ export function WaveformView({
   )
 
   // ── Remove track ─────────────────────────────────────────────────────────
+  const { confirmAction, confirmation } = useConfirmation()
   const handleRemoveTrack = useCallback(
-    (trackId: string) => {
+    async (trackId: string) => {
       const affected = tracks.some((track) =>
         track.clips.some((clip) =>
           clip.sourceOverrides?.some((override) => override.stemTrackIds.includes(trackId)),
         ),
       )
-      if (affected && !window.confirm(t('waveform.mixRemoveWarning'))) return
+      if (
+        affected &&
+        (!(await confirmAction('remove')) || useTimelineStore.getState().tracks !== tracks)
+      )
+        return
       if (removeTrack(trackId)) useTranscriptStore.getState().removeWordsForTrack(trackId)
     },
-    [removeTrack, tracks, t],
+    [removeTrack, tracks, confirmAction],
   )
 
   const previewClips = new Map(
@@ -1292,6 +1298,7 @@ export function WaveformView({
         headerWidth={HEADER_WIDTH}
         onManualPan={stopFollowing}
       />
+      {confirmation}
       {mixDialogTrack && (
         <MixLinkDialog
           key={mixDialogTrack.id}

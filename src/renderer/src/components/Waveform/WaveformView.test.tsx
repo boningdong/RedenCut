@@ -558,33 +558,38 @@ describe('WaveformView managed providers', () => {
     },
   )
 
-  it('keeps the stem and replacement when confirmed removal would edit a locked master', () => {
+  it('keeps the stem and replacement when confirmed removal would edit a locked master', async () => {
     const { timeline, mix } = setupMixTracks()
     timeline().setMixLink(mix.id, ['child'])
     timeline().replaceMixSources(mix.id, 2, 4, ['child'])
     timeline().setClipsLocked([mix.clips[0].id], true)
-    const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true)
-    try {
-      render(<WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />)
-      const remove = screen.getByRole('button', { name: 'Remove Microphone' })
-      const { tracks, undoStack } = timeline()
-      fireEvent.click(remove)
-      expect(confirmation).toHaveBeenCalledWith(
-        'Removing this recording restores every affected replacement interval to Mix. Continue?',
-      )
-      expect(timeline().tracks).toBe(tracks)
-      expect(timeline().undoStack).toBe(undoStack)
-      expect(timeline().clipEditBlock?.reason).toBe('lockedClip')
-      act(() => {
-        timeline().setClipsLocked([mix.clips[0].id], false)
-      })
-      fireEvent.click(remove)
-      expect(confirmation).toHaveBeenCalledTimes(2)
-      expect(timeline().tracks).toHaveLength(1)
-      expect(timeline().tracks[0].clips[0].sourceOverrides).toEqual([])
-    } finally {
-      confirmation.mockRestore()
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true
+      this.querySelector('button')?.focus()
     }
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false
+    }
+    render(<WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />)
+    const remove = screen.getByRole('button', { name: 'Remove Microphone' })
+    const { tracks, undoStack } = timeline()
+    fireEvent.click(remove)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Remove recording' }))
+    })
+    expect(timeline().tracks).toBe(tracks)
+    expect(timeline().undoStack).toBe(undoStack)
+    expect(timeline().clipEditBlock?.reason).toBe('lockedClip')
+    act(() => {
+      timeline().setClipsLocked([mix.clips[0].id], false)
+    })
+    fireEvent.click(remove)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Remove recording' }))
+    })
+
+    expect(timeline().tracks).toHaveLength(1)
+    expect(timeline().tracks[0].clips[0].sourceOverrides).toEqual([])
   })
 
   it('clears stale replacement handles when history restores a larger applied interval', () => {

@@ -1,5 +1,6 @@
 import { needsProjectSave } from '@shared/ProjectSaveState'
 import type { ProjectCommand } from '@shared/ProjectCommands'
+import { useConfirmation } from './components/ui/UseConfirmation'
 import { ProjectMenu } from './components/project/ProjectMenu'
 import { hasSpeakerRerunImpact } from '@shared/SpeakerRerunImpact'
 import { useTrackContent } from './hooks/UseTrackContent'
@@ -882,6 +883,7 @@ export default function App() {
     }
   }, [importState])
 
+  const { confirmAction, confirmation } = useConfirmation()
   const generateTranscript = useCallback(
     async (
       trackId?: string,
@@ -919,8 +921,21 @@ export default function App() {
                   analysis.speakerLabelOverrides.length > 0,
               ))
         const confirmSpeakerLabelReset =
-          resetsLabels && window.confirm(t('dialogs.resetSpeakerNames'))
-        if (resetsLabels && !confirmSpeakerLabelReset) return
+          resetsLabels &&
+          (await confirmAction(
+            tasks.text === 'replace'
+              ? tasks.speakers === 'replace'
+                ? 'both'
+                : 'text'
+              : 'speakers',
+          ))
+        if (
+          resetsLabels &&
+          (!confirmSpeakerLabelReset ||
+            !sessionMatchesTranscriptJob(useEditorStore.getState().session, job) ||
+            draft.tracks !== useTimelineStore.getState().tracks)
+        )
+          return
         const unavailable = await window.electronAPI.speechAnalysis.checkAvailability(tasks)
         if (
           transcriptJobMatches(cancelledTranscriptJob.current, job) ||
@@ -968,7 +983,7 @@ export default function App() {
         }
       }
     },
-    [applyBackgroundSession, t],
+    [applyBackgroundSession, confirmAction],
   )
 
   const cancelSpeechAnalysis = useCallback(() => {
@@ -1144,6 +1159,7 @@ export default function App() {
           />
         )}
       />
+      {confirmation}
       <MissingMediaDialog />
       {showSettings && (
         <SettingsDialog
