@@ -183,7 +183,19 @@ async function exercise(intent) {
     assert.ok(requests.includes(zip) && requests.includes('test-mac.yml'))
     assert.equal(history().length, 1)
     await shot('ready')
-    const depart = () => (intent === 'restart' ? ready.click() : page.keyboard.press('Meta+q'))
+    const depart = async () => {
+      if (intent === 'restart') return ready.click()
+      run(
+        'osascript',
+        '-e',
+        `tell application "System Events"
+        tell first application process whose unix id is ${pid}
+          set frontmost to true
+          keystroke "q" using command down
+        end tell
+      end tell`,
+      )
+    }
     await depart()
     trace('dirty-prompt', sheet(pid))
     run('screencapture', '-x', join(evidence, `${intent}-dirty.png`))

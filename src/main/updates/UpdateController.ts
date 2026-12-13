@@ -1,5 +1,6 @@
 import type { UpdateAction, UpdateSnapshot, UpdateTarget } from '../../shared/UpdateTypes'
 import { releasePage } from './ReleaseFeed'
+import { appLogger } from '../logging/AppLogger'
 
 export interface UpdateSource {
   check(): Promise<UpdateTarget | null>
@@ -11,7 +12,8 @@ export interface UpdateSource {
 export class UpdateController {
   private state: UpdateSnapshot
   private timer?: ReturnType<typeof setInterval>
-  private checking = false
+  private checking?: Promise<void>
+  private attempt = 0
   private manual = false
   private dismissed = new Set<string>()
   constructor(
@@ -43,8 +45,10 @@ export class UpdateController {
       return
     }
     this.manual ||= manual
-    if (this.checking) return
-    this.checking = true
+    this.checking ??= this.refresh()
+    return this.checking
+  }
+  private async refresh() {
     try {
       const target = await this.source.check()
       if (!target)
@@ -56,10 +60,11 @@ export class UpdateController {
           notice: this.manual || !this.dismissed.has(target.version) ? 'details' : null,
         })
     } catch {
+      appLogger.warn('Release check failed')
       if (this.manual) this.change({ notice: 'checkFailed' })
     } finally {
       this.manual = false
-      this.checking = false
+      this.checking = undefined
     }
   }
   async action(action: UpdateAction, version: string | undefined) {
@@ -72,22 +77,32 @@ export class UpdateController {
       try {
         await this.source.open(releasePage(target.version))
       } catch {
+        appLogger.warn('Release notes could not be opened')
         if (this.state.target === target) this.change({ notice: 'notesFailed' })
       }
     } else if (target && action === 'restart' && phase === 'ready') {
       this.change({ notice: null })
       this.restart(() => this.source.install())
     } else if (target && action === 'download' && phase === 'available') {
-      if (this.checking) return
+      if (this.checking) {
+        await this.checking
+        if (this.state.target?.version !== version || this.state.phase !== 'available') return
+      }
+      const attempt = ++this.attempt
       this.change({ phase: 'downloading', progress: 0, notice: null })
       try {
         const stage = this.source.stage((percent) => {
-          if (this.state.phase === 'downloading' && Number.isFinite(percent))
+          if (
+            attempt === this.attempt &&
+            this.state.phase === 'downloading' &&
+            Number.isFinite(percent)
+          )
             this.change({ progress: Math.min(100, Math.max(0, Math.floor(percent))) })
         })
         await stage
         this.change({ phase: 'ready', progress: 100 })
       } catch {
+        appLogger.warn('Update download or native staging failed')
         this.change({ phase: 'available', notice: 'downloadFailed', progress: 0 })
       }
     }

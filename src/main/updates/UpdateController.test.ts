@@ -2,6 +2,21 @@ import { expect, it, vi, afterEach } from 'vitest'
 import { UpdateController } from './UpdateController'
 
 const target = { version: '1.1.0', highlights: { en: [], 'zh-CN': [] } }
+it('serializes refresh with a requested download and never substitutes a new version', async () => {
+  const { controller, source } = fixture()
+  await controller.check()
+  source.check.mockResolvedValueOnce({ ...target, version: '1.2.0' })
+  await Promise.all([controller.check(), controller.action('download', target.version)])
+  expect(source.stage).not.toHaveBeenCalled()
+  await Promise.all([controller.check(), controller.action('download', '1.2.0')])
+  expect(source.stage).not.toHaveBeenCalled()
+  await Promise.all([
+    controller.check(),
+    controller.action('download', target.version),
+    controller.action('download', target.version),
+  ])
+  expect(source.stage).toHaveBeenCalledOnce()
+})
 function fixture() {
   const source = {
     check: vi.fn(async () => target),

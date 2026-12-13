@@ -62,6 +62,7 @@ export function macUpdates(): UpdateSource | undefined {
   // Errors are handled at the invoking check/stage boundary.
   updater.on('error', () => {})
   let verified = false
+  let offeredVersion: string | undefined
   return {
     async check() {
       const target = test
@@ -91,10 +92,19 @@ export function macUpdates(): UpdateSource | undefined {
       )
         throw new Error('Invalid update manifest')
       verified = true
+      offeredVersion = target.version
       return target
     },
     async stage(progress) {
-      if (!verified) throw new Error('Update requires another check')
+      if (!verified) {
+        const expected = offeredVersion
+        const refreshed = await this.check()
+        if (!expected || refreshed?.version !== expected) {
+          verified = false
+          offeredVersion = expected
+          throw new Error('Update requires another check')
+        }
+      }
       // MacUpdater emits its own completion before Squirrel validates the app.
       await new Promise<void>((resolve, reject) => {
         const report = ({ percent }: { percent: number }) => progress(percent)
