@@ -1134,21 +1134,39 @@ button.transport-time-basis:is(:hover, :focus-visible) {
 .audio-timeline-viewport::-webkit-scrollbar {
   display: none;
 }
+:is(.bookmark-transcript-scroll, .transcript-empty, .transcript-footer),
 .audio-scroll-body,
 .audio-horizontal-scrollbar {
   --rail: 8px;
   --thumb-gap: 1px;
 }
+:is(.bookmark-transcript-scroll, .transcript-empty, .transcript-footer)::-webkit-scrollbar,
 .audio-scroll-body::-webkit-scrollbar,
 .audio-horizontal-scrollbar::-webkit-scrollbar {
   width: var(--rail);
+}
+.audio-scroll-body::-webkit-scrollbar,
+.audio-horizontal-scrollbar::-webkit-scrollbar {
   height: var(--rail);
 }
+:is(
+    .bookmark-transcript-scroll,
+    .transcript-empty,
+    .transcript-footer
+  )::-webkit-scrollbar-thumb:vertical,
 .audio-scroll-body::-webkit-scrollbar-thumb,
 .audio-horizontal-scrollbar::-webkit-scrollbar-thumb {
   border: var(--thumb-gap) solid transparent;
   background-clip: padding-box;
   border-radius: var(--rail);
+}
+/* Unlike Audio, Transcript can end directly against the rounded panel corner. */
+:is(
+    .bookmark-transcript-scroll,
+    .transcript-empty,
+    .transcript-footer
+  )::-webkit-scrollbar-track:vertical {
+  margin-bottom: var(--rail);
 }
 .audio-pan-rail {
   flex: none;
