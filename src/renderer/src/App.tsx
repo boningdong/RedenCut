@@ -96,7 +96,12 @@ interface OpenOperationLedger {
 type OpenOperationDescriptor =
   | { kind: 'manual' }
   | { kind: 'pending'; requestId: string }
-  | { kind: 'starter'; starterKind: 'sample' | 'empty'; onOutcome: (switched: boolean) => void }
+  | {
+      kind: 'starter'
+      onboarding?: boolean
+      starterKind: 'sample' | 'empty'
+      onOutcome: (switched: boolean) => void
+    }
 
 interface QueuedOpenOperation {
   descriptor: OpenOperationDescriptor
@@ -610,7 +615,8 @@ export default function App() {
             operation.descriptor.onOutcome(result.outcome === 'switched')
           operation.resolve()
         } catch (reason) {
-          setError(normalizePublicError(reason))
+          if (operation.descriptor.kind !== 'starter' || !operation.descriptor.onboarding)
+            setError(normalizePublicError(reason))
           operation.reject(reason)
         } finally {
           usePreparationProgressStore.getState().end(captured.request.operationId)
@@ -1236,6 +1242,7 @@ export default function App() {
             await enqueueOpen({
               kind: 'starter',
               starterKind,
+              onboarding: true,
               onOutcome: (value) => {
                 switched = value
               },
