@@ -161,7 +161,7 @@ function ThemeResult({
       title={title}
       detail={detail}
       fallback={fallbackText}
-      saveFailed={fallback?.saveFailed ? t('errors.savePreferences') : undefined}
+      saveFailed={fallback?.saveFailed ? t('errors.saveTheme') : undefined}
     >
       {details.length > 0 && (
         <>

@@ -790,7 +790,9 @@ export const simplifiedChineseResources = {
     speechProtocol: '本地进程返回了无效响应。请检查语音运行环境的安装并重试。',
 
     loadPreferences: '无法加载语言设置。在重试或选择语言之前，将使用英语。',
-    savePreferences: '无法保存语言设置。请重试。',
+    savePreferences: '无法保存设置。请重试。',
+    saveTheme: '无法保存主题设置。请重试。',
+    saveLanguage: '无法保存语言设置。请重试。',
     invalidPreferences: '语言设置无效，已使用默认设置。',
     generic: '出现了问题。',
     openFile: '无法打开 {{filename}}。',

@@ -829,7 +829,9 @@ export const englishResources = {
 
     loadPreferences:
       'Language settings could not be loaded. English is being used until you retry or choose a language.',
-    savePreferences: 'Language could not be saved. Please try again.',
+    savePreferences: 'Settings could not be saved. Please try again.',
+    saveTheme: 'Theme could not be saved. Please try again.',
+    saveLanguage: 'Language could not be saved. Please try again.',
     invalidPreferences: 'Language settings were invalid. Default settings are being used.',
     generic: 'Something went wrong.',
     openFile: 'Could not open {{filename}}.',

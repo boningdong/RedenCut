@@ -108,7 +108,7 @@ describe('locale preferences', () => {
     expect(f.store.getState()).toMatchObject({
       resolvedLocale: 'en',
       pending: false,
-      error: { reason: 'save-preferences' },
+      error: { reason: 'save-language' },
     })
   })
   it('recovers in English on read failure and supports retry', async () => {
@@ -166,6 +166,15 @@ it('migrates only a valid legacy theme when main has not saved one', async () =>
   expect(localStorage.getItem('theme')).toBeNull()
   f.store.getState().dispose()
 })
+it('reports failed feature writes without blaming language or changing the feature', async () => {
+  const f = fixture()
+  vi.mocked(f.api.setFeaturePreferences).mockRejectedValue(new Error('write failed'))
+  await f.store.getState().setFeaturePreferences({ speakerRecognitionEnabled: false })
+  expect(f.store.getState()).toMatchObject({
+    error: { reason: 'save-preferences' },
+    speakerRecognitionEnabled: true,
+  })
+})
 it('shares serialization and revision protection across theme and feature writes', async () => {
   const f = fixture()
   const first = deferred<AppPreferencesSnapshot>()
@@ -197,7 +206,7 @@ it('retains a legacy theme and surfaces a failed migration for retry', async () 
   const hydration = f.store.getState().hydrate()
   f.read.resolve({ ...english, themePreferenceSet: false })
   await hydration
-  expect(f.store.getState().error).toEqual({ reason: 'save-preferences' })
+  expect(f.store.getState().error).toEqual({ reason: 'save-theme' })
   expect(localStorage.getItem('theme')).toBe('light')
   localStorage.removeItem('theme')
   f.store.getState().dispose()

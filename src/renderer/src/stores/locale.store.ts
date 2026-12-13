@@ -6,11 +6,14 @@ import type { IElectronAPI } from '@shared/ipc.types'
 import { BuiltInThemes } from '@shared/themes/ThemePalettes'
 import { useThemeResultStore } from './ThemeResultStore'
 
+type SaveFailure =
+  'save-language' | 'save-theme' | 'save-preferences' | 'skip-onboarding' | 'complete-onboarding'
+
 interface LocaleState extends AppPreferencesSnapshot {
   hydrated: boolean
   pending: boolean
   error: {
-    reason: 'load-preferences' | 'save-preferences' | 'skip-onboarding' | 'complete-onboarding'
+    reason: 'load-preferences' | SaveFailure
   } | null
   hydrate: () => Promise<void>
   applySnapshot: (snapshot: AppPreferencesSnapshot) => void
@@ -51,10 +54,7 @@ export function createLocaleStore(getApi: () => IElectronAPI['appPreferences']) 
       useThemeStore.getState().setTheme(theme)
       if (snapshot.themeFileResult) useThemeResultStore.getState().receive(snapshot.themeFileResult)
     }
-    const save = (
-      operation: () => Promise<AppPreferencesSnapshot>,
-      reason: 'skip-onboarding' | 'complete-onboarding' | 'save-preferences' = 'save-preferences',
-    ) => {
+    const save = (operation: () => Promise<AppPreferencesSnapshot>, reason: SaveFailure) => {
       const generation = lifecycle
       pendingCount += 1
       set({ pending: true, error: null })
@@ -110,7 +110,7 @@ export function createLocaleStore(getApi: () => IElectronAPI['appPreferences']) 
                 if (generation === lifecycle) apply(migrated)
                 localStorage.removeItem('theme')
               } catch {
-                if (generation === lifecycle) set({ error: { reason: 'save-preferences' } })
+                if (generation === lifecycle) set({ error: { reason: 'save-theme' } })
               }
             }
           })
@@ -125,9 +125,10 @@ export function createLocaleStore(getApi: () => IElectronAPI['appPreferences']) 
           })
         return hydration
       },
-      setLocale: (preference) => save(() => getApi().setLocale(preference)),
-      setTheme: (theme) => save(() => getApi().setTheme(theme)),
-      setFeaturePreferences: (features) => save(() => getApi().setFeaturePreferences(features)),
+      setLocale: (preference) => save(() => getApi().setLocale(preference), 'save-language'),
+      setTheme: (theme) => save(() => getApi().setTheme(theme), 'save-theme'),
+      setFeaturePreferences: (features) =>
+        save(() => getApi().setFeaturePreferences(features), 'save-preferences'),
       setOnboardingDisposition: (value) =>
         save(
           () => getApi().setOnboardingDisposition(value),
