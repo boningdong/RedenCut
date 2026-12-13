@@ -6,7 +6,7 @@ window.addEventListener(
   (event) => {
     if (!event.altKey || !/^Digit[0-8]$/.test(event.code)) return
     event.preventDefault()
-    ipcRenderer.send('fixture:update-key', Number(event.code.slice(-1)))
+    ipcRenderer.send('fixture:update-key', Number(event.code.slice(-1)), event.shiftKey)
   },
   true,
 )

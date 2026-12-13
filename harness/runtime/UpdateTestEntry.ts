@@ -14,11 +14,11 @@ app.once('ready', () => {
 startRedenCut(undefined, resolve('out/main'), (check) => {
   let variant = 1
   let finish: (success: boolean) => void
-  ipcMain.on('fixture:update-key', (_, number: number) => {
+  ipcMain.on('fixture:update-key', (_, number: number, automatic: boolean) => {
     if (number >= 7) finish?.(number === 7)
     else {
       if (number !== 0) variant = number
-      check()
+      check(automatic)
     }
   })
   return {

@@ -108,6 +108,7 @@ For Theme pane file-drop checks, use `mcp base --theme-drop`. After `redencut_st
 
 For editor update acceptance use `mcp base --updates` with a fresh run.
 The dedicated Linux entry offers a startup update; Alt+0 invokes the manual menu callback, Alt+1 through Alt+6 select and check bilingual, English-only, no highlights, current, failed and newer releases respectively.
+Hold Shift with any of these chords to simulate the next scheduled check instead.
 Use the real notice and header controls; the download pauses at 42% until Alt+7 (ready) or Alt+8 (fail).
 Notes destinations are logged as `Release page:` rather than opening a host browser.
 Restart the fixture to reset the updater; reserve installation and actual restart for signed native tests.
