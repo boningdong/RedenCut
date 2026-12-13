@@ -35,7 +35,8 @@ The runtime source archives and license material remain inside the app resources
 The signed paths share the tagged packaging checks but produce a test-only `test-mac.yml` and cannot upload a draft.
 Manual builds never require a version tag or create a GitHub Release.
 Both paths validate the package/lockfile version, macOS arm64 platform and selected source commit.
-The test installer retains the package version; it does not reserve or bump a release version.
+Standard and signed installers retain the package version; the isolated upgrade pair uses test versions only.
+No test reserves or bumps a public release version.
 Use `release.json` to distinguish candidates built from different commits with the same version.
 Actions artifacts are retained for seven days; download the candidate before expiry.
 The test needs the same `HF_TOKEN` setup as a formal release and builds the native runtime afresh.
