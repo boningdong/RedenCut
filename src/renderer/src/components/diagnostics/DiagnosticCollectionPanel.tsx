@@ -117,7 +117,7 @@ export function DiagnosticCollectionPanel({
         <section className="diagnostic-result">
           <div className="diagnostic-result-heading">
             <Icon name="circleCheck" />
-            <strong>{t('diagnostics.ready')}</strong>
+            <strong role="status">{t('diagnostics.ready')}</strong>
             <span>
               {t('diagnostics.summary', {
                 files: preview.manifest.files.length + 1,
@@ -166,11 +166,6 @@ export function DiagnosticCollectionPanel({
           <p>{t('diagnostics.privacy')}</p>
         </details>
       </div>
-      {failure && (
-        <p className="diagnostic-error" role="alert">
-          {publicMessage(t, failure)}
-        </p>
-      )}
       {preview?.manifest.warnings.map((warning) => {
         const key = warningKeys[warning]
         return key ? (
@@ -179,20 +174,28 @@ export function DiagnosticCollectionPanel({
           </p>
         ) : null
       })}
-      {saved && (
-        <div className="diagnostic-saved" role="status">
-          <span>{t('diagnostics.saved')}</span>
-          <button
-            className="diagnostic-saved-link"
-            disabled={saving}
-            onClick={() =>
-              void run(() => window.electronAPI.diagnostics.showSavedReport(preview!.previewId))
-            }
-          >
-            {t('diagnostics.showSaved')}
-          </button>
-        </div>
-      )}
+      <div className="diagnostic-outcome">
+        {' '}
+        {failure && (
+          <p className="diagnostic-error" role="alert">
+            {publicMessage(t, failure)}
+          </p>
+        )}
+        {saved && (
+          <div className="diagnostic-saved">
+            <span role="status">{t('diagnostics.saved')}</span>
+            <button
+              className="diagnostic-saved-link"
+              disabled={saving}
+              onClick={() =>
+                void run(() => window.electronAPI.diagnostics.showSavedReport(preview!.previewId))
+              }
+            >
+              {t('diagnostics.showSaved')}
+            </button>
+          </div>
+        )}
+      </div>
       <footer className="diagnostic-actions">
         {preview && (
           <button

@@ -1376,6 +1376,9 @@ html[data-theme='light'] .preferences-dialog {
 .preferences-dialog .diagnostic-privacy details p {
   margin-top: 8px;
 }
+.preferences-dialog .diagnostic-outcome {
+  margin-top: auto;
+}
 .preferences-dialog .diagnostic-actions {
   display: flex;
   justify-content: space-between;
@@ -1383,7 +1386,6 @@ html[data-theme='light'] .preferences-dialog {
   flex-wrap: wrap;
   gap: 10px;
   padding-top: 16px;
-  margin-top: auto;
   border-top: 1px solid var(--subtle);
 }
 .preferences-dialog .diagnostic-primary-actions {
