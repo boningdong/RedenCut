@@ -64,7 +64,7 @@ import { protectTimelineSnapshot, timelineValuesEqual } from '../domain/Timeline
 import {
   changedLockedClip,
   withoutClipProtection,
-  changesLockedRouting,
+  changedLockedRoutingClip,
   dissolveGroupsAfterRemoval,
   groupMembers,
 } from '../domain/ClipProtection'
@@ -1094,10 +1094,9 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       next = synchronizeMixEdits(expected, next)
     }
     next = dissolveGroupsAfterRemoval(expected, next)
-    const locked = changedLockedClip(expected, next)
-    if (locked || changesLockedRouting(expected, next)) {
-      if (locked) onBlocked('lockedClip', locked.id)
-      else onBlocked('lockedClip')
+    const locked = changedLockedClip(expected, next) ?? changedLockedRoutingClip(expected, next)
+    if (locked) {
+      onBlocked('lockedClip', locked.id)
       return false
     }
     // Active substitutions cannot become ambiguous or lose their raw source coverage.

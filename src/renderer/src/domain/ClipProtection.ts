@@ -32,7 +32,7 @@ export function changedLockedClip(
   })
 }
 
-export function changesLockedRouting(before: Track[], after: Track[]): boolean {
+export function changedLockedRoutingClip(before: Track[], after: Track[]): Clip | undefined {
   const hasChangedStem = (id: string) =>
     before.find((track) => track.id === id)?.clips !== after.find((track) => track.id === id)?.clips
   const routedSpans = (tracks: Track[], clip: Clip) =>
@@ -46,8 +46,8 @@ export function changesLockedRouting(before: Track[], after: Track[]): boolean {
         masterSourceEnd,
       ],
     )
-  return before.some((track) =>
-    track.clips.some((clip) => {
+  for (const track of before) {
+    const blocker = track.clips.find((clip) => {
       if (
         !clip.locked ||
         !clip.sourceOverrides?.some((range) => range.stemTrackIds.some(hasChangedStem))
@@ -59,8 +59,9 @@ export function changesLockedRouting(before: Track[], after: Track[]): boolean {
         // A protected replacement cannot lose valid source coverage.
         return true
       }
-    }),
-  )
+    })
+    if (blocker) return blocker
+  }
 }
 
 /** Preserve the last member if clearing its group would edit a locked clip. */
