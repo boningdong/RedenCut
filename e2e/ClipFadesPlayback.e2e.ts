@@ -13,6 +13,7 @@ import {
   sampleRate,
 } from './ClipFadeAudioEvidence'
 import { McpTestSession } from './support/McpTestSession'
+import { verifyAndCloseExport } from './support/ExportCompletion'
 
 const filename = 'mandarin-short-female.wav'
 const startButton = 'button[aria-label="Skip to start"]'
@@ -114,14 +115,8 @@ test('clip fades change recorded playback and exported samples only after Apply'
           selection: { type: 'export', filename: `${name}.wav`, format: 'wav' },
         },
       })
-      await click('button:text-is("Export"):not(header button)')
-      await expect
-        .poll(() => ui.page.getByText('Export complete', { exact: true }).isVisible(), {
-          timeout: 30_000,
-        })
-        .toBe(true)
-      await ui.screenshot(`export-${name}`)
-      await click('button:text-is("Close")')
+      await click('dialog footer button:text-is("Export")')
+      await verifyAndCloseExport(ui, name)
       return readAudioSamples(join(ui.directory, 'exports', `${name}.wav`))
     }
 

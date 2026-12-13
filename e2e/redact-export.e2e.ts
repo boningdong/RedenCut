@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { requireContainerAudio } from '../harness/audio/AudioCapture'
 import { McpTestSession } from './support/McpTestSession'
+import { verifyAndCloseExport } from './support/ExportCompletion'
 
 // Inspect produced media, not renderer state or a manufactured project.
 function decode(path: string) {
@@ -95,14 +96,8 @@ test('UI export removes redactions with Preview off, while preserving mute, gaps
           selection: { type: 'export', filename: `${name}.wav`, format: 'wav' },
         },
       })
-      await ui.call('browser_click', { target: 'button:text-is("Export"):not(header button)' })
-      await expect
-        .poll(() => ui.page.getByText('Export complete', { exact: true }).isVisible(), {
-          timeout: 30000,
-        })
-        .toBe(true)
-      await ui.screenshot(`export-${name}`)
-      await ui.call('browser_click', { target: 'button:text-is("Close")' })
+      await ui.call('browser_click', { target: 'dialog footer button:text-is("Export")' })
+      await verifyAndCloseExport(ui, name)
       const result = decode(join(ui.directory, 'exports', `${name}.wav`))
       evidence[name] = { duration: result.duration }
       return result
