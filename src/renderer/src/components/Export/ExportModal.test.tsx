@@ -119,10 +119,10 @@ describe('ExportModal', () => {
       expect(background).not.toHaveBeenCalled()
       expect((screen.getByRole('dialog') as HTMLDialogElement).open).toBe(true)
       fireEvent.click(button)
-      fireEvent.keyDown(button, { key: 'Escape', code: 'Escape' })
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' })
       expect(installed.cancellations).toHaveLength(1)
       expect(onClose).not.toHaveBeenCalled()
-      fireEvent.keyDown(button, { key: 'Escape', code: 'Escape' })
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' })
       expect(installed.cancellations).toHaveLength(1)
       await act(async () => {
         installed.cancellations[0].result.resolve('cancelled')
@@ -146,7 +146,7 @@ describe('ExportModal', () => {
     act(() => useLocaleStore.setState({ resolvedLocale: 'zh-CN' }))
     expect(screen.getByText('无法完成此操作。')).toBeTruthy()
     expect(screen.getByText('格式')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '取消' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy()
     expect(installed.exports).toHaveLength(1)
   })
 

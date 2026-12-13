@@ -160,6 +160,15 @@ export function ExportModal({ session, draft, trigger, onClose }: ExportModalPro
     }
   }, [close])
 
+  const footerAction = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (
+      exportState.status !== 'idle' &&
+      !isCancelling &&
+      !dialog.current?.contains(document.activeElement)
+    )
+      footerAction.current?.focus()
+  }, [exportState.status, isCancelling])
   const done = exportState.status === 'done'
   const hasActiveExport = activeJob.current !== null
   const pct =
@@ -286,6 +295,7 @@ export function ExportModal({ session, draft, trigger, onClose }: ExportModalPro
         <footer className="dialog-actions">
           <Button
             size="sm"
+            ref={footerAction}
             variant={done ? 'primary' : 'secondary'}
             onClick={() => void handleCancel()}
             disabled={isCancelling}
