@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { ThemeContrastWarning, ThemeIssue } from '@shared/themes/ThemeTypes'
-import { useThemeResultStore } from '../../stores/ThemeResultStore'
+import { needsThemeAttention, useThemeResultStore } from '../../stores/ThemeResultStore'
 import { useTranslation } from '../../i18n/useTranslation'
 import { Icon } from '../ui/Icon'
 
@@ -125,12 +125,7 @@ function ThemeResult({
   if (!('id' in message))
     return <ResultBody warning title={t(`settings.themeFiles.${message.kind}`)} />
   const { kind, installed = 0, skipped = 0, issues, warnings, scanFailed, fallback } = message
-  const warning =
-    scanFailed ||
-    !!fallback ||
-    !!issues.length ||
-    !!warnings.length ||
-    (kind === 'install' && !installed)
+  const warning = needsThemeAttention(message)
   const [firstIssue, ...otherIssues] = issues
   const [firstWarning, ...otherWarnings] = warnings
   const title =
