@@ -27,6 +27,7 @@
     "src/shared/**/*",
     "src/shared/**/*.json",
     "harness/runtime/AudioDropTestEntry.ts",
+    "harness/runtime/UpdateTestEntry.ts",
     "harness/runtime/AudioDropMailbox.ts",
     "harness/dialogs/prepareDialog.ts"
   ]

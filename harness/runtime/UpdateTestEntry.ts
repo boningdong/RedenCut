@@ -46,7 +46,7 @@ startRedenCut(undefined, resolve('out/main'), (check) => {
       })
     },
     async open(url) {
-      console.info('Release page:', url)
+      console.warn('Release page:', url)
     },
     install() {
       throw new Error('Use signed macOS automation for install checks')

@@ -2,7 +2,7 @@
 set -eu
 . "$(dirname -- "$0")/../config/HarnessEnvironment.sh"
 
-usage='docker-harness.sh mcp [base|speech] [--audio-drop|--theme-drop] [--models-path DIRECTORY]'
+usage='docker-harness.sh mcp [base|speech] [--audio-drop|--theme-drop|--updates] [--models-path DIRECTORY]'
 target=base
 if [ "${1:-}" = base ] || [ "${1:-}" = speech ]; then
   target=$1
