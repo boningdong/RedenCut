@@ -612,6 +612,52 @@ button.transport-time-basis:is(:hover, :focus-visible) {
   background: transparent;
   color: var(--color-text-secondary);
 }
+.button-secondary,
+.button-danger {
+  border-color: var(--color-border);
+  background: transparent;
+  color: var(--color-text-primary);
+}
+.button-danger {
+  color: var(--color-danger);
+  border-color: currentColor;
+}
+.button-secondary:hover:enabled,
+.button-danger:hover:enabled {
+  background: var(--color-bg-elevated);
+}
+.button:focus-visible,
+.dialog-field:focus-visible,
+.speech-task-popover button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+.dialog-heading,
+.dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dialog-heading {
+  justify-content: space-between;
+}
+.dialog-heading h2 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0;
+}
+.dialog-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.dialog-field {
+  font: inherit;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  color: inherit;
+  padding: 6px 8px;
+}
 .button-primary {
   background: var(--color-accent-fill);
   color: var(--color-text-on-accent);
@@ -621,7 +667,7 @@ button.transport-time-basis:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--color-accent-fill) 82%, white);
 }
 .button:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: default;
 }
 .legacy-transcript-actions {

@@ -132,11 +132,11 @@ html[data-theme='light'] .speech-task-complete {
   background: var(--color-accent-fill);
   color: var(--color-text-on-accent);
   border: 1px solid var(--color-accent-button-border);
-  border-radius: 6px;
+  border-radius: 7px;
   cursor: pointer;
 }
 .speech-task-popover button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: default;
 }
 .transcript-display-switch {

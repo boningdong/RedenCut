@@ -90,7 +90,7 @@ html[data-theme='light'] .preferences-dialog {
   color: var(--theme-preference-on-accent, white);
   border-color: var(--fill);
 }
-.preferences-dialog button.primary:hover {
+.preferences-dialog button.primary:hover:enabled {
   filter: brightness(1.12);
 }
 .preferences-dialog button.outline {
@@ -1405,19 +1405,6 @@ html[data-theme='light'] .preferences-dialog {
 }
 .preferences-dialog .diagnostic-actions button.diagnostic-secondary:hover:not(:disabled) {
   background: var(--raised);
-}
-.preferences-dialog .diagnostic-actions button.primary {
-  background: var(--fill);
-  border-color: var(--fill);
-  color: white;
-}
-.preferences-dialog .diagnostic-actions button.primary:hover:not(:disabled) {
-  background: var(--fill);
-  filter: brightness(1.09);
-}
-.preferences-dialog .diagnostic-actions button:disabled {
-  opacity: 0.65;
-  cursor: default;
 }
 .preferences-dialog .diagnostic-error,
 .preferences-dialog .diagnostic-warning {

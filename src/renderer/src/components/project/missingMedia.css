@@ -177,8 +177,9 @@
 .missing-media-footer button {
   font-size: 12px;
   border: 1px solid var(--border);
-  padding: 7px 13px;
-  background: var(--raised);
+  padding: 5px 12px;
+  min-height: 30px;
+  background: transparent;
 }
 .missing-media-footer .missing-media-primary {
   background: var(--fill);
