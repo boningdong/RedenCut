@@ -276,7 +276,7 @@ export function ExportModal({ session, draft, trigger, onClose }: ExportModalPro
             <span role="status">{t('export.exporting')}</span>
             <span style={{ float: 'right' }}>{pct}%</span>
             <progress
-              style={{ width: '100%', accentColor: 'var(--color-accent)' }}
+              className="export-progress"
               {...meterAttributes(t('export.exporting'), pct)}
               value={pct}
               max={100}

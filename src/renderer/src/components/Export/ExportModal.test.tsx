@@ -174,6 +174,9 @@ describe('ExportModal', () => {
     })
     expect(screen.getByRole('heading', { name: 'Export Audio' })).toBeTruthy()
     expect(screen.getByText('50%')).toBeTruthy()
+    const meter = screen.getByRole('progressbar', { name: 'Exporting…' })
+    expect(meter.getAttribute('aria-valuenow')).toBe('50')
+    expect(meter).toMatchObject({ value: 50, max: 100 })
     expect(installed.exports).toHaveLength(1)
     expect(installed.exports[0].request).toMatchObject({
       format: 'flac',
@@ -218,6 +221,9 @@ describe('ExportModal', () => {
       })
     })
     expect(screen.getByText('50%')).toBeTruthy()
+    const meter = screen.getByRole('progressbar', { name: 'Exporting…' })
+    expect(meter.getAttribute('aria-valuenow')).toBe('50')
+    expect(meter).toMatchObject({ value: 50, max: 100 })
     act(() => {
       installed.progress()({
         jobId: 'export-a' as ExportJobId,
