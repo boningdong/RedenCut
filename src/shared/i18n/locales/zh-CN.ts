@@ -316,6 +316,8 @@ export const simplifiedChineseResources = {
   },
 
   common: {
+    details: '详细信息',
+    dismiss: '关闭消息',
     retry: '重试',
     cancel: '取消',
     trackCount_one: '{{count, number}} 个轨道',

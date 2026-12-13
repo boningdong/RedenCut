@@ -335,6 +335,8 @@ export const englishResources = {
   },
 
   common: {
+    details: 'Details',
+    dismiss: 'Dismiss message',
     retry: 'Retry',
     cancel: 'Cancel',
     trackCount_one: '{{count, number}} track',

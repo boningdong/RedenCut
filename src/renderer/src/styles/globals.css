@@ -1136,3 +1136,28 @@ button.transport-time-basis:is(:hover, :focus-visible) {
   outline: 1px solid var(--color-accent);
   outline-offset: -1px;
 }
+
+.task-feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+}
+.task-feedback [role='alert'],
+.preferences-dialog .error-message {
+  color: var(--color-danger);
+}
+.task-feedback [role='alert']::before,
+.preferences-dialog .error-message::before {
+  content: '⚠' / '';
+  margin-right: 6px;
+}
+.task-feedback summary {
+  cursor: pointer;
+}
+.task-feedback > button:last-child {
+  margin-left: auto;
+}
