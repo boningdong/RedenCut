@@ -1,3 +1,4 @@
+import { Icon } from '../ui/Icon'
 import { meterAttributes } from '../ui/TaskFeedback'
 import { useTranslation } from '../../i18n/useTranslation'
 import type { TrackWaveformDisplay } from './UseTrackWaveformDisplays'
@@ -27,7 +28,11 @@ export function WaveformPreparationStatus({
     >
       {failed ? (
         <>
-          <span role="alert">{t('waveform.failedWaveform')}</span>
+          <Icon name="warning" size={14} />
+          <span role="alert">
+            {display.autoLevel && <strong>{t('waveform.normalize')} · </strong>}
+            {t('waveform.failedWaveform')}
+          </span>
           {display.autoLevel && (
             <button
               onPointerDown={(event) => event.stopPropagation()}

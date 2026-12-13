@@ -10,6 +10,7 @@ import { useTranscriptStore } from '../../stores/transcript.store'
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { usePlaybackStore } from '../../stores/PlaybackStore'
 import type { WaveformDataProvider } from './WaveformDataProvider'
+import { WaveformPreparationStatus } from './WaveformPreparationStatus'
 import { WaveformView } from './WaveformView'
 import { TranscriptPanel } from '../Transcript/TranscriptPanel'
 
@@ -920,4 +921,21 @@ describe('WaveformView managed providers', () => {
     })
     transcript.remove()
   })
+})
+
+it('identifies Auto Level failures without attributing ordinary routing failures to it', () => {
+  const open = vi.fn()
+  const status = (autoLevel: boolean) => (
+    <WaveformPreparationStatus
+      display={{ autoLevel, failed: true, updating: false }}
+      onOpenEffects={open}
+    />
+  )
+  const { rerender } = render(status(true))
+  expect(screen.getByRole('alert').textContent).toBe('Auto Level · Waveform update failed')
+  fireEvent.click(screen.getByRole('button', { name: 'Open Effects' }))
+  expect(open).toHaveBeenCalledOnce()
+  rerender(status(false))
+  expect(screen.getByRole('alert').textContent).toBe('Waveform update failed')
+  expect(screen.queryByRole('button')).toBeNull()
 })
