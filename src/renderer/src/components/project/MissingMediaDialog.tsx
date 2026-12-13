@@ -36,6 +36,9 @@ export function MissingMediaDialog() {
       setPending(false)
     }
   }
+  const cancel = () => {
+    if (!busy) void perform(() => window.electronAPI.mediaRecovery.cancel(request))
+  }
   const statusText = (state: MediaRecoveryItemState) => {
     switch (state.status) {
       case 'missing':
@@ -54,9 +57,7 @@ export function MissingMediaDialog() {
     <PreferencesDialog
       className="missing-media-dialog"
       label={t('mediaRecovery.title')}
-      onClose={() => {
-        void perform(() => window.electronAPI.mediaRecovery.cancel(request))
-      }}
+      onClose={cancel}
     >
       <header className="missing-media-heading">
         <div className="missing-media-badge">
@@ -148,10 +149,7 @@ export function MissingMediaDialog() {
             ? t('mediaRecovery.ready')
             : t('mediaRecovery.summary', { complete: restored, total: snapshot.items.length })}
         </span>
-        <button
-          ref={cancelButton}
-          onClick={() => void perform(() => window.electronAPI.mediaRecovery.cancel(request))}
-        >
+        <button ref={cancelButton} disabled={busy} onClick={cancel}>
           {t('mediaRecovery.cancel')}
         </button>
         <button

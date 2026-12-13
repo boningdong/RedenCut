@@ -173,7 +173,7 @@ Keyboard input inside the editor stays local, including native text undo; saved 
 ## Settings and Onboarding Dialogs
 
 While a settings or onboarding dialog is open, keyboard input stays within the dialog and does not trigger background editor shortcuts.
-Escape closes settings or explicitly skips onboarding; dialog closure leaves active resource downloads running.
+Escape requests the same dismissal as Close. Pending startup or recovery keeps its dialog open until settled; failed cancellation remains visible. Skipping onboarding or closing Settings leaves downloads running.
 Theme, language, feature preferences, and explicit onboarding completion/skip persist independently of project edits.
 Sample and empty-project entry use the normal protected project transition flow; the sample contains generated tones, not a speech-quality demonstration.
 The [speech resource guide](speech-models-and-dependencies.md) owns model preparation and the distinction between CLI acquisition and in-app downloads.

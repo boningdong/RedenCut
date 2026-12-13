@@ -98,3 +98,17 @@ it('keeps keyboard focus inside the dialog when a restored file removes its choo
   )
   expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true)
 })
+
+it('does not close or cancel twice while awaiting a failed cancellation', async () => {
+  const cancel = vi.mocked(window.electronAPI.mediaRecovery.cancel)
+  cancel.mockRejectedValueOnce(new Error('busy'))
+  render(<MissingMediaDialog />)
+  const dialog = screen.getByRole('dialog') as HTMLDialogElement
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  expect(cancel).toHaveBeenCalledTimes(1)
+  await screen.findByRole('alert')
+  expect(dialog.open).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel opening' }))
+  await waitFor(() => expect(cancel).toHaveBeenCalledTimes(2))
+})
