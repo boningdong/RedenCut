@@ -95,7 +95,7 @@ test('theme slots repaint real track waveforms and independent redaction without
       request: { purpose: 'open-project', selection: { type: 'project', name: projectName } },
     })
     await ui.call('browser_click', { target: '.project-name' })
-    await ui.call('browser_click', { target: 'button:text-is("Open Project")' })
+    await ui.call('browser_click', { target: 'role=menuitem[name="Open Project"]' })
     await expect.poll(() => ui.page.locator('.track-header').count()).toBe(10)
 
     async function assertLane(index: number, color: string) {

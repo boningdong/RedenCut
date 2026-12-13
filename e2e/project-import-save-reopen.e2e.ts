@@ -148,7 +148,7 @@ test('imported short audio survives project save and a full application restart'
       request: { purpose: 'open-project', selection },
     })
     await call('browser_click', { ...identity, target: '.project-name' })
-    await call('browser_click', { ...identity, target: 'button:text-is("Open Project")' })
+    await call('browser_click', { ...identity, target: 'role=menuitem[name="Open Project"]' })
     const reopenedTrack = await readyTrack()
 
     // Compare restored identity/data and verify the input audio was never changed.
