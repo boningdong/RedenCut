@@ -63,6 +63,7 @@ import {
 import { protectTimelineSnapshot, timelineValuesEqual } from '../domain/TimelineSnapshot'
 import {
   changesLockedClip,
+  changedLockedClip,
   withoutClipProtection,
   changesLockedRouting,
   dissolveGroupsAfterRemoval,
@@ -113,8 +114,8 @@ type TimelineSelectionUpdate = Pick<
 export type ClipEditBlockReason = 'lockedClip' | 'lockedGroup' | 'protectedMixChild'
 type ClipEditBlockHandler = (reason: ClipEditBlockReason) => void
 
-export function reportClipEditBlock(reason: ClipEditBlockReason): false {
-  useTimelineStore.setState({ clipEditBlock: { reason } })
+export function reportClipEditBlock(reason: ClipEditBlockReason, clipId?: string): false {
+  useTimelineStore.setState({ clipEditBlock: { reason, clipId } })
   return false
 }
 
@@ -147,7 +148,8 @@ function commitTimelineEdit(
       timelineValuesEqual(current.timelineBookmarks, nextBookmarks))
   )
     return false
-  if (changesLockedClip(expected, next, changingLock)) return reportClipEditBlock('lockedClip')
+  const blocker = changedLockedClip(expected, next, changingLock)
+  if (blocker) return reportClipEditBlock('lockedClip', blocker.id)
   protectTimelineSnapshot(expected)
   protectTimelineSnapshot(next)
   useTimelineStore.setState((state) => ({
@@ -194,7 +196,7 @@ interface TimelineState {
   redoStack: HistoryEntry[]
   /** Changes whenever the active project timeline is replaced. */
   projectGeneration: number
-  clipEditBlock: { reason: ClipEditBlockReason } | null
+  clipEditBlock: { reason: ClipEditBlockReason; clipId?: string } | null
 
   // ── Initialisation ─────────────────────────────────────────────────────────
 

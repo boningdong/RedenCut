@@ -12,7 +12,7 @@ import type { Clip, Track } from '@shared/ProjectTypes'
 import { linkedMasterForTrack } from '../../domain/MixLinkEdits'
 import { planClipPlacement } from '../../domain/TimelinePlacement'
 import { trimClip } from '../../domain/TimelineEdits'
-import { changesLockedClip } from '../../domain/ClipProtection'
+import { changedLockedClip } from '../../domain/ClipProtection'
 import { bookmarkPlayhead } from '../../actions/BookmarkActions'
 import { useEditorStore } from '../../stores/editor.store'
 import { reportClipEditBlock, useTimelineStore } from '../../stores/TimelineStore'
@@ -45,6 +45,7 @@ interface Gesture {
   pointerId: number
   target: HTMLElement
   moved: boolean
+  blocker?: string
   lockReason?: 'lockedGroup' | 'lockedClip'
   blockedPlacement?: boolean
   clickSelection: 'deselect' | 'collapse' | null
@@ -91,7 +92,7 @@ export function useClipInteraction({
       if (!active.moved && Math.hypot(x - active.x, y - active.y) < 3) return
       if (!active.moved) {
         onEditingDrag()
-        if (active.lockReason) reportClipEditBlock(active.lockReason)
+        if (active.lockReason) reportClipEditBlock(active.lockReason, active.blocker)
       }
       active.moved = true
       if (active.lockReason || useTimelineStore.getState().tracks !== active.tracks) {
@@ -189,7 +190,8 @@ export function useClipInteraction({
               },
             )
           : null
-        active.blockedPlacement = !!result && changesLockedClip(active.tracks, result.tracks)
+        active.blocker = result ? changedLockedClip(active.tracks, result.tracks)?.id : undefined
+        active.blockedPlacement = !!active.blocker
         active.next = {
           tracks: active.blockedPlacement ? active.tracks : (result?.tracks ?? active.tracks),
           clipIds: active.ids,
@@ -228,7 +230,8 @@ export function useClipInteraction({
           .getState()
           .setSelectedClipIds(active.clickSelection === 'deselect' ? [] : [active.clip.id])
       }
-      if (active.moved && active.next && active.blockedPlacement) reportClipEditBlock('lockedClip')
+      if (active.moved && active.next && active.blockedPlacement)
+        reportClipEditBlock('lockedClip', active.blocker)
       else if (active.moved && active.next && !active.next.invalid) {
         useTimelineStore
           .getState()
@@ -310,6 +313,7 @@ export function useClipInteraction({
     const target = event.currentTarget as HTMLElement
     target.setPointerCapture?.(event.pointerId)
     const tracks = useTimelineStore.getState().tracks
+    let blocker = clip?.locked ? clip.id : undefined
     let lockReason: Gesture['lockReason']
     let gestureIds = ids
     if (clip && edge) {
@@ -324,6 +328,7 @@ export function useClipInteraction({
       for (const item of clips) {
         if (item.group && groups.has(item.group.id)) moving.add(item.id)
         if (moving.has(item.id) && item.locked) {
+          if (!blocker || item.group) blocker = item.id
           if (item.group) lockReason = 'lockedGroup'
           else lockReason ??= 'lockedClip'
         }
@@ -336,6 +341,7 @@ export function useClipInteraction({
       ids: gestureIds,
       clip,
       lockReason,
+      blocker,
       x: event.clientX,
       y: event.clientY,
       lastX: event.clientX,

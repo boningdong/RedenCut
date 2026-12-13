@@ -16,13 +16,20 @@ export function changesLockedClip(
   after: Track[],
   changingLock?: ReadonlySet<string>,
 ): boolean {
-  if (before === after) return false
+  return !!changedLockedClip(before, after, changingLock)
+}
+export function changedLockedClip(
+  before: Track[],
+  after: Track[],
+  changingLock?: ReadonlySet<string>,
+): Clip | undefined {
+  if (before === after) return undefined
   const locked = before.flatMap((track) => track.clips.filter((clip) => clip.locked))
-  if (!locked.length) return false
+  if (!locked.length) return undefined
   const nextClips = new Map(after.flatMap((track) => track.clips.map((clip) => [clip.id, clip])))
   const linkedBefore = new Set(before.flatMap((track) => track.mixLink?.stemTrackIds ?? []))
   const linkedAfter = new Set(after.flatMap((track) => track.mixLink?.stemTrackIds ?? []))
-  return locked.some((clip) => {
+  return locked.find((clip) => {
     const next = nextClips.get(clip.id)
     if (!next || linkedBefore.has(clip.trackId) !== linkedAfter.has(next.trackId)) return true
     return !timelineValuesEqual(

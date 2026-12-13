@@ -634,3 +634,23 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.audio-block {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-warning);
+  min-width: 0;
+}
+.audio-block span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audio-block button {
+  background: none;
+  border: 0;
+  color: var(--color-accent);
+  white-space: nowrap;
+  cursor: pointer;
+}
