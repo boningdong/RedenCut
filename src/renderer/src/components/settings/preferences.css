@@ -1464,7 +1464,10 @@ html[data-theme='light'] .preferences-dialog {
 
 .preferences-dialog.confirmation {
   width: min(400px, 95vw);
-  height: auto;
+  height: fit-content;
+  min-height: 0;
+  max-height: calc(100dvh - 40px);
+  overflow-wrap: anywhere;
   padding: 22px;
   background: var(--panel);
 }
@@ -1476,6 +1479,8 @@ html[data-theme='light'] .preferences-dialog {
   color: var(--secondary);
 }
 .preferences-dialog.confirmation button {
+  white-space: normal;
+  max-width: 100%;
   min-height: 30px;
   padding: 4px 12px;
 }

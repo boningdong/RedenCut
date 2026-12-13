@@ -27,7 +27,7 @@ export function useConfirmation() {
         <button className="outline" autoFocus onClick={() => finish(false)}>
           {t('common.cancel')}
         </button>
-        <button className={remove ? 'button-danger' : 'primary'} onClick={() => finish(true)}>
+        <button className="button-danger" onClick={() => finish(true)}>
           {t(`dialogs.${request.action}`)}
         </button>
       </footer>

@@ -681,7 +681,9 @@ describe('App transcription job identity', () => {
       expect(requests).toHaveLength(0)
       act(() => useLocaleStore.setState({ resolvedLocale: 'zh-CN' }))
       fireEvent.click(screen.getByRole('button', { name: trigger }))
-      fireEvent.click(screen.getByRole('button', { name: label }))
+      const confirm = screen.getByRole('button', { name: label })
+      expect(confirm.classList.contains('button-danger')).toBe(true)
+      fireEvent.click(confirm)
       await waitFor(() => expect(requests).toHaveLength(1))
       expect(requests[0].request).toMatchObject({
         confirmSpeakerLabelReset: true,
