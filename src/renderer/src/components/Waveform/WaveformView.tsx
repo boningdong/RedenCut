@@ -834,7 +834,7 @@ export function WaveformView({
                     }
                     track={track}
                     color={trackColors.get(track.id)}
-                    onRemove={handleRemoveTrack}
+                    onRemove={(id) => void handleRemoveTrack(id)}
                     onFitWaveform={() => {
                       void fitWaveform(track.id).catch(() => setActionFailed(true))
                     }}
