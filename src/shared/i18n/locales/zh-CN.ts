@@ -143,6 +143,8 @@ export const simplifiedChineseResources = {
     person: '人物',
   },
   settings: {
+    skipFailed: '无法跳过设置，请重试。',
+    completeFailed: '无法保存设置完成状态，请重试。',
     downloadFor: '下载{{resource}}',
     resumeFor: '继续下载{{resource}}',
     cancelFor: '取消下载{{resource}}',

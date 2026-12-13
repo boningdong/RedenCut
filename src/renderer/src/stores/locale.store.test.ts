@@ -237,3 +237,24 @@ it('reapplies a same-base custom palette and clears its overrides when switching
   expect(root.style.getPropertyValue('--theme-preference-text')).toBe('')
   expect(root.style.getPropertyValue('--waveform-color')).toBe('#7155b2')
 })
+
+it.each([
+  ['skipped', 'skip-onboarding'],
+  ['completed', 'complete-onboarding'],
+] as const)(
+  'keeps the %s onboarding operation on failure and clears it on retry',
+  async (value, reason) => {
+    const { store, api } = fixture()
+    vi.mocked(api.setOnboardingDisposition)
+      .mockRejectedValueOnce(new Error('write'))
+      .mockResolvedValueOnce({ ...english, onboardingDisposition: value })
+    await store.getState().setOnboardingDisposition(value)
+    expect(store.getState()).toMatchObject({
+      pending: false,
+      onboardingDisposition: 'pending',
+      error: { reason },
+    })
+    await store.getState().setOnboardingDisposition(value)
+    expect(store.getState()).toMatchObject({ error: null, onboardingDisposition: value })
+  },
+)

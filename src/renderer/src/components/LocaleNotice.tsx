@@ -11,11 +11,15 @@ export function LocaleNotice() {
   return (
     <div className="locale-notice" role="alert">
       <span>
-        {error?.reason === 'save-preferences'
-          ? t('errors.savePreferences')
-          : error?.reason === 'load-preferences'
-            ? t('errors.loadPreferences')
-            : t('errors.invalidPreferences')}
+        {error?.reason === 'skip-onboarding'
+          ? t('settings.skipFailed')
+          : error?.reason === 'complete-onboarding'
+            ? t('settings.completeFailed')
+            : error?.reason === 'save-preferences'
+              ? t('errors.savePreferences')
+              : error?.reason === 'load-preferences'
+                ? t('errors.loadPreferences')
+                : t('errors.invalidPreferences')}
       </span>
       {error?.reason === 'load-preferences' && (
         <Button size="sm" variant="ghost" onClick={() => void hydrate()}>

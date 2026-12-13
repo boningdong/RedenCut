@@ -9,7 +9,9 @@ import { useThemeResultStore } from './ThemeResultStore'
 interface LocaleState extends AppPreferencesSnapshot {
   hydrated: boolean
   pending: boolean
-  error: { reason: 'load-preferences' | 'save-preferences' } | null
+  error: {
+    reason: 'load-preferences' | 'save-preferences' | 'skip-onboarding' | 'complete-onboarding'
+  } | null
   hydrate: () => Promise<void>
   applySnapshot: (snapshot: AppPreferencesSnapshot) => void
   setLocale: (preference: LocalePreference) => Promise<void>
@@ -49,7 +51,10 @@ export function createLocaleStore(getApi: () => IElectronAPI['appPreferences']) 
       useThemeStore.getState().setTheme(theme)
       if (snapshot.themeFileResult) useThemeResultStore.getState().receive(snapshot.themeFileResult)
     }
-    const save = (operation: () => Promise<AppPreferencesSnapshot>) => {
+    const save = (
+      operation: () => Promise<AppPreferencesSnapshot>,
+      reason: 'skip-onboarding' | 'complete-onboarding' | 'save-preferences' = 'save-preferences',
+    ) => {
       const generation = lifecycle
       pendingCount += 1
       set({ pending: true, error: null })
@@ -59,7 +64,7 @@ export function createLocaleStore(getApi: () => IElectronAPI['appPreferences']) 
           const snapshot = await operation()
           if (generation === lifecycle) apply(snapshot)
         } catch {
-          if (generation === lifecycle) set({ error: { reason: 'save-preferences' } })
+          if (generation === lifecycle) set({ error: { reason } })
         } finally {
           if (generation === lifecycle) {
             pendingCount -= 1
@@ -123,7 +128,11 @@ export function createLocaleStore(getApi: () => IElectronAPI['appPreferences']) 
       setLocale: (preference) => save(() => getApi().setLocale(preference)),
       setTheme: (theme) => save(() => getApi().setTheme(theme)),
       setFeaturePreferences: (features) => save(() => getApi().setFeaturePreferences(features)),
-      setOnboardingDisposition: (value) => save(() => getApi().setOnboardingDisposition(value)),
+      setOnboardingDisposition: (value) =>
+        save(
+          () => getApi().setOnboardingDisposition(value),
+          value === 'skipped' ? 'skip-onboarding' : 'complete-onboarding',
+        ),
       dispose: () => {
         lifecycle += 1
         unsubscribe?.()

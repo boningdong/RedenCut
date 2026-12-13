@@ -145,6 +145,8 @@ export const englishResources = {
     person: 'Person',
   },
   settings: {
+    skipFailed: 'Could not skip setup. Try again.',
+    completeFailed: 'Could not save setup completion. Try again.',
     downloadFor: 'Download {{resource}}',
     resumeFor: 'Continue download for {{resource}}',
     cancelFor: 'Cancel download for {{resource}}',
