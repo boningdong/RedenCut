@@ -173,7 +173,7 @@ Keyboard input inside the editor stays local, including native text undo; saved 
 ## Settings and Onboarding Dialogs
 
 While a settings or onboarding dialog is open, keyboard input stays within the dialog and does not trigger background editor shortcuts.
-Escape closes settings or explicitly skips onboarding; dialog closure leaves active resource downloads running.
+Escape requests the same dismissal as Close. Pending startup or recovery keeps its dialog open until settled; failed cancellation remains visible. Skipping onboarding or closing Settings leaves downloads running.
 Theme, language, feature preferences, and explicit onboarding completion/skip persist independently of project edits.
 Sample and empty-project entry use the normal protected project transition flow; the sample contains generated tones, not a speech-quality demonstration.
 The [speech resource guide](speech-models-and-dependencies.md) owns model preparation and the distinction between CLI acquisition and in-app downloads.
@@ -214,7 +214,7 @@ A primary click outside the clip, blank-lane or ruler context menu dismisses it 
 The next click interacts with the editor normally, including the usual focus behavior.
 Split requires one selected clip and a playhead strictly inside its bounds.
 
-Context menus omit shortcut labels.
+Command menus show icons, labels and assigned platform shortcuts. Down and Up open at the first and last enabled item respectively. Pressing another menu trigger switches menus in one click; an outside editor press only dismisses the menu.
 Arrow keys move between enabled commands, Home/End select the first/last enabled command, Enter or Space activates it, and Escape dismisses and restores focus.
 Menus close on outside pointer interaction, viewport scrolling or resizing; keyboard input inside them cannot trigger background editor commands.
 
@@ -271,5 +271,5 @@ Temporary workspaces show Not saved as a project. Populated temporary workspaces
 Native window close and Quit wait for the protected transition before releasing the window or application resources; repeated requests share one pending decision.
 
 Track Name, Mute and Solo edits share chronological Undo/Redo with timeline and level edits. Reopening the rename field reads the current restored name. Marquee selection excludes read-only linked children. Saving unchanged Mix membership closes without an error.
-The focused timeline scrollbar handles its navigation keys and retains unrelated project shortcuts, including Save and Undo/Redo.
+The focused timeline scrollbar pans to the start with Home and the end with End, handles its arrow keys and retains unrelated project shortcuts, including Save and Undo/Redo.
 Export is a modal dialog: keyboard input cannot edit the background, Escape follows the export cancellation flow, and closing restores focus to the opening Export button when it is still available.

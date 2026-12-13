@@ -42,6 +42,9 @@
   fill: color-mix(in srgb, #101014 53%, transparent);
 }
 
+html[data-theme='light'] .clip-fade-shade {
+  fill: color-mix(in srgb, var(--color-bg-primary) 53%, transparent);
+}
 .clip-fade-contour {
   fill: none;
   stroke: var(--track-color);

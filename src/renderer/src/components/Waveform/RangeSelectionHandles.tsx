@@ -7,7 +7,7 @@ export function RangeSelectionHandles({
   pxPerSec,
   duration,
   disabled = false,
-  isProtected,
+  blockerFor,
   onBlocked,
   onCommit,
   onEditingDrag,
@@ -16,14 +16,14 @@ export function RangeSelectionHandles({
   pxPerSec: number
   duration: number
   disabled?: boolean
-  isProtected?(next: EditorSelection): boolean
-  onBlocked?(): void
+  blockerFor?(next: EditorSelection): string | undefined
+  onBlocked?(clipId: string): void
   onCommit?(next: EditorSelection, original: EditorSelection): boolean
   onEditingDrag?(): void
 }) {
   const { t } = useTranslation()
-  const callbacks = useRef({ onCommit, isProtected, onBlocked })
-  callbacks.current = { onCommit, isProtected, onBlocked }
+  const callbacks = useRef({ onCommit, blockerFor, onBlocked })
+  callbacks.current = { onCommit, blockerFor, onBlocked }
   const gesture = useRef<{
     pointerId: number
     edge: 'start' | 'end'
@@ -63,14 +63,15 @@ export function RangeSelectionHandles({
         active.original[active.edge] + deltaX / active.scale,
         active.duration,
       )
-      const protectedRange = callbacks.current.isProtected?.(next)
+      const protectedRange = callbacks.current.blockerFor?.(next)
       useEditorStore.getState().setSelection(protectedRange ? active.original : next)
       return protectedRange
     }
     const finish = (event: PointerEvent) => {
       const active = gesture.current
       if (!active || active.pointerId !== event.pointerId) return
-      if (move(event)) callbacks.current.onBlocked?.()
+      const blocker = move(event)
+      if (blocker) callbacks.current.onBlocked?.(blocker)
       const next = useEditorStore.getState().selection
       if (
         next &&
@@ -146,7 +147,8 @@ export function RangeSelectionHandles({
             event.preventDefault()
             const step = (event.shiftKey ? 0.1 : 0.01) * (event.key === 'ArrowLeft' ? -1 : 1)
             const next = resized(selection, edge, selection[edge] + step, duration)
-            if (isProtected?.(next)) onBlocked?.()
+            const blocker = blockerFor?.(next)
+            if (blocker) onBlocked?.(blocker)
             else if (onCommit?.(next, selection) !== false)
               useEditorStore.getState().setSelection(next)
           }}

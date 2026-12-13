@@ -1,3 +1,4 @@
+import { HINT_DURATION_MS } from '../../FeedbackDuration'
 import { WaveformPreparationStatus } from './WaveformPreparationStatus'
 import { TimelineScrollbar } from './TimelineScrollbar'
 import { TimelinePlaybackControls } from './TimelinePlaybackControls'
@@ -8,6 +9,8 @@ import { LinkedClipWaveform } from './LinkedClipWaveform'
 import { MixLinkDialog } from './MixLinkDialog'
 import { SourceOverridePopover } from './SourceOverridePopover'
 import { MixClipWaveform } from './MixClipWaveform'
+import { useCommandMenu, openWithArrow } from '../ui/MenuTrigger'
+import { EditorContextMenu } from '../ui/EditorContextMenu'
 import { useTimelineContextMenu } from './UseTimelineContextMenu'
 import { useClipFadeEditor } from './UseClipFadeEditor'
 import './ClipFades.css'
@@ -50,8 +53,9 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import type { AudioSourceId, Clip } from '@shared/ProjectTypes'
 import { getAudioPlayerInstance } from '@shared/PlayerTypes'
 import { useEditorStore } from '../../stores/editor.store'
+import { useConfirmation } from '../ui/UseConfirmation'
 import { reportClipEditBlock, useTimelineStore } from '../../stores/TimelineStore'
-import { mixRangeTouchesLockedClip } from '../../domain/MixLinkEdits'
+import { lockedMixClipId } from '../../domain/MixLinkEdits'
 import { useTranscriptStore } from '../../stores/transcript.store'
 import { usePlaybackStore } from '../../stores/PlaybackStore'
 import { ClipView } from './ClipView'
@@ -150,13 +154,18 @@ export function WaveformView({
 }: WaveformViewProps) {
   const { t } = useTranslation()
   const clipboardAvailable = useTimelineClipboardStore((state) => state.contents !== null)
-  const [mixFeedback, setMixFeedback] = useState('')
+  const [effectsRequest, requestEffects] = useState<{ trackId: string }>()
+  const [mixFeedback, setMixFeedback] = useState<{ text: string }>()
+  const showMixFeedback = (text: string) => setMixFeedback({ text })
   useEffect(() => {
     if (!mixFeedback) return
-    const timer = window.setTimeout(() => setMixFeedback(''), 3000)
+    const timer = window.setTimeout(() => {
+      setMixFeedback((current) => (current === mixFeedback ? undefined : current))
+    }, HINT_DURATION_MS)
     return () => window.clearTimeout(timer)
   }, [mixFeedback])
   const [actionFailed, setActionFailed] = useState(false)
+  const block = useTimelineStore((s) => s.clipEditBlock)
   const tracks = useTimelineStore((s) => s.tracks)
   const themeTrackColors = useThemeStore((state) => state.theme.trackColors)
   const trackColors = useMemo(
@@ -279,6 +288,7 @@ export function WaveformView({
     audioPanel.current?.focus({ preventScroll: true })
   }, [])
   const clipFades = useClipFadeEditor(audioPanel, tracks, projectGeneration)
+  const clipActions = useCommandMenu()
   const contextMenu = useTimelineContextMenu(
     focusTimeline,
     () => setActionFailed(true),
@@ -550,17 +560,22 @@ export function WaveformView({
   )
 
   // ── Remove track ─────────────────────────────────────────────────────────
+  const { confirmAction, confirmation } = useConfirmation()
   const handleRemoveTrack = useCallback(
-    (trackId: string) => {
+    async (trackId: string) => {
       const affected = tracks.some((track) =>
         track.clips.some((clip) =>
           clip.sourceOverrides?.some((override) => override.stemTrackIds.includes(trackId)),
         ),
       )
-      if (affected && !window.confirm(t('waveform.mixRemoveWarning'))) return
+      if (
+        affected &&
+        (!(await confirmAction('remove')) || useTimelineStore.getState().tracks !== tracks)
+      )
+        return
       if (removeTrack(trackId)) useTranscriptStore.getState().removeWordsForTrack(trackId)
     },
-    [removeTrack, tracks, t],
+    [removeTrack, tracks, confirmAction],
   )
 
   const previewClips = new Map(
@@ -663,54 +678,40 @@ export function WaveformView({
         >
           <Icon name="trash" />
         </button>
-        <details
-          className="clip-actions"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              event.currentTarget.open = false
-            }
-          }}
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-              event.currentTarget.open = false
-          }}
+        <button
+          {...clipActions.trigger}
+          aria-label={t('waveform.clipActions')}
+          title={t('waveform.clipActions')}
         >
-          <summary aria-label={t('waveform.clipActions')} title={t('waveform.clipActions')}>
-            ···
-          </summary>
-          <div className="clip-actions-menu">
-            {(
+          ···
+        </button>
+        {clipActions.menu && (
+          <EditorContextMenu
+            {...clipActions.menu}
+            label={t('waveform.clipActions')}
+            onClose={clipActions.close}
+            items={(
               [
-                ['copyClips', 'C', copyClips],
-                ['cutClips', 'X', cutClips],
-                ['pasteClips', 'V', pasteClips],
-                ['duplicateClips', 'D', duplicateClips],
+                ['copyClips', copyClips, 'copy'],
+                ['cutClips', cutClips, 'split'],
+                ['pasteClips', pasteClips, 'paste'],
+                ['duplicateClips', duplicateClips, 'duplicate'],
               ] as const
-            ).map(([key, shortcut, action]) => (
-              <button
-                key={key}
-                disabled={
-                  hasTranscriptSelection ||
-                  (key === 'pasteClips' ? !clipboardAvailable : !selectedClipIds.length)
-                }
-                onClick={(event) => {
-                  const before = useTimelineStore.getState().clipEditBlock
-                  setActionFailed(!action() && useTimelineStore.getState().clipEditBlock === before)
-                  event.currentTarget.closest('details')?.removeAttribute('open')
-                  audioPanel.current?.focus()
-                }}
-              >
-                <span>{t(`waveform.${key}`)}</span>
-                <kbd>
-                  {navigator.platform.includes('Mac') ? '⌘' : 'Ctrl+'}
-                  {shortcut}
-                </kbd>
-              </button>
-            ))}
-          </div>
-        </details>
+            ).map(([key, action, icon]) => ({
+              id: key,
+              label: t(`waveform.${key}`),
+              icon,
+              disabled:
+                hasTranscriptSelection ||
+                (key === 'pasteClips' ? !clipboardAvailable : !selectedClipIds.length),
+              action: () => {
+                const before = useTimelineStore.getState().clipEditBlock
+                setActionFailed(!action() && useTimelineStore.getState().clipEditBlock === before)
+                audioPanel.current?.focus()
+              },
+            }))}
+          />
+        )}
         <span className="transport-separator" />
         <button
           type="button"
@@ -719,6 +720,11 @@ export function WaveformView({
           title={t('clipFades.effects')}
           aria-haspopup="menu"
           aria-expanded={clipFades.toolbarMenuOpen}
+          onKeyDown={(event) =>
+            openWithArrow(event, (last) => {
+              if (selectedClip) clipFades.openMenu(selectedClip, event.currentTarget, false, last)
+            })
+          }
           disabled={
             !selectedClip ||
             selectedClipIds.length !== 1 ||
@@ -757,11 +763,21 @@ export function WaveformView({
           <Icon name="insert" />
         </button>
         <div className="toolbar-spacer" />
-        <button onClick={handleZoomOut} disabled={!canZoomOut} title={t('waveform.zoomOut')}>
+        <button
+          onClick={handleZoomOut}
+          disabled={!canZoomOut}
+          aria-label={t('waveform.zoomOut')}
+          title={t('waveform.zoomOut')}
+        >
           −
         </button>
         <span className="zoom-level">{Math.round(zoomLevel * 100)}%</span>
-        <button onClick={handleZoomIn} disabled={!canZoomIn} title={t('waveform.zoomIn')}>
+        <button
+          onClick={handleZoomIn}
+          disabled={!canZoomIn}
+          aria-label={t('waveform.zoomIn')}
+          title={t('waveform.zoomIn')}
+        >
           +
         </button>
       </div>
@@ -816,9 +832,12 @@ export function WaveformView({
                   }}
                 >
                   <TrackHeader
+                    effectsRequest={
+                      effectsRequest?.trackId === track.id ? effectsRequest : undefined
+                    }
                     track={track}
                     color={trackColors.get(track.id)}
-                    onRemove={handleRemoveTrack}
+                    onRemove={(id) => void handleRemoveTrack(id)}
                     onFitWaveform={() => {
                       void fitWaveform(track.id).catch(() => setActionFailed(true))
                     }}
@@ -980,7 +999,10 @@ export function WaveformView({
                     >
                       {(waveformDisplays.get(track.id)?.updating ||
                         waveformDisplays.get(track.id)?.failed) && (
-                        <WaveformPreparationStatus display={waveformDisplays.get(track.id)!} />
+                        <WaveformPreparationStatus
+                          onOpenEffects={() => requestEffects({ trackId: track.id })}
+                          display={waveformDisplays.get(track.id)!}
+                        />
                       )}
                       {track.clips.map((clip) => {
                         const proposed = previewClips.get(clip.id)
@@ -1054,7 +1076,9 @@ export function WaveformView({
                             dimmed={dimmed}
                             displayedFades={clipFades.draftFor(clip)}
                             fadeMenuOpen={clipFades.badgeMenuOpen === clip.id}
-                            onFadeMenu={(opener) => clipFades.openMenu(clip, opener, true)}
+                            onFadeMenu={(opener, last) =>
+                              clipFades.openMenu(clip, opener, true, last)
+                            }
                             onBegin={interaction.begin}
                             onClick={interaction.clickClip}
                             onTrimKey={interaction.trimKey}
@@ -1101,26 +1125,28 @@ export function WaveformView({
                           selection={selection}
                           pxPerSec={pxPerSec}
                           duration={duration}
-                          disabled={mixRangeTouchesLockedClip(
-                            track,
-                            editingReplacement.start,
-                            editingReplacement.end,
-                          )}
-                          isProtected={(next) => {
+                          disabled={
+                            !!lockedMixClipId(
+                              track,
+                              editingReplacement.start,
+                              editingReplacement.end,
+                            )
+                          }
+                          blockerFor={(next) => {
                             const current = useTimelineStore
                               .getState()
                               .tracks.find((item) => item.id === track.id)
                             return (
-                              !!current &&
-                              (mixRangeTouchesLockedClip(
+                              current &&
+                              (lockedMixClipId(
                                 current,
                                 editingReplacement.start,
                                 editingReplacement.end,
                               ) ||
-                                mixRangeTouchesLockedClip(current, next.start, next.end))
+                                lockedMixClipId(current, next.start, next.end))
                             )
                           }}
-                          onBlocked={() => reportClipEditBlock('lockedClip')}
+                          onBlocked={(id) => reportClipEditBlock('lockedClip', id)}
                           onEditingDrag={stopFollowing}
                           onCommit={(next) => {
                             const original = editingReplacement
@@ -1143,7 +1169,7 @@ export function WaveformView({
                             else if (
                               useTimelineStore.getState().clipEditBlock === timeline.clipEditBlock
                             )
-                              setMixFeedback(t('waveform.mixCoverageFailed'))
+                              showMixFeedback(t('waveform.mixCoverageFailed'))
                             return ok
                           }}
                         />
@@ -1292,6 +1318,7 @@ export function WaveformView({
         headerWidth={HEADER_WIDTH}
         onManualPan={stopFollowing}
       />
+      {confirmation}
       {mixDialogTrack && (
         <MixLinkDialog
           key={mixDialogTrack.id}
@@ -1302,7 +1329,7 @@ export function WaveformView({
             const result = runMixDialogEdit((onBlocked) =>
               useTimelineStore.getState().setMixLink(mixDialogTrack.id, ids, onBlocked),
             )
-            if (result === true) setMixFeedback(t('waveform.mixLinksSaved'))
+            if (result === true) showMixFeedback(t('waveform.mixLinksSaved'))
             return result
           }}
           onClose={() => setMixDialogId(null)}
@@ -1337,7 +1364,7 @@ export function WaveformView({
             if (result === true) {
               setEditingReplacement({ start, end, trackId: replacementTrack.id })
               useEditorStore.getState().setSelection({ ...selection, start, end })
-              setMixFeedback(
+              showMixFeedback(
                 t('waveform.mixReplaced', {
                   names: ids.map((id) => tracks.find((track) => track.id === id)?.name).join(' + '),
                 }),
@@ -1353,7 +1380,7 @@ export function WaveformView({
             )
             if (result === true) {
               setEditingReplacement(undefined)
-              setMixFeedback(t('waveform.mixRestored'))
+              showMixFeedback(t('waveform.mixRestored'))
             }
             return result
           }}
@@ -1362,34 +1389,65 @@ export function WaveformView({
       )}
       {interaction.marquee && <div className="clip-marquee" style={interaction.marquee} />}
       <div className="audio-footer">
-        <span role="status">
-          {timelineSelection?.kind === 'redaction'
-            ? t('waveform.redactionSelected')
-            : selectedClipId
-              ? t('waveform.clipsSelected', { count: selectedClipIds.length })
-              : selection?.origin === 'timeline'
-                ? t('waveform.mixRangeReadout', {
-                    start: selection.start.toFixed(2),
-                    end: selection.end.toFixed(2),
-                    duration: (selection.end - selection.start).toFixed(2),
-                  })
-                : t('waveform.noClipSelected')}
-        </span>
-        {mixFeedback && (
-          <span className="mix-feedback" role="status">
-            {mixFeedback}
-          </span>
+        {block ? (
+          <div className="audio-block">
+            <span role="status">{t(`clipProtection.${block.reason}`)}</span>
+            {block.clipId && (
+              <button
+                onClick={() => {
+                  const state = useTimelineStore.getState()
+                  if (
+                    state.clipEditBlock === block &&
+                    block.clipId &&
+                    state.tracks.some((track) =>
+                      track.clips.some((clip) => clip.id === block.clipId && clip.locked),
+                    )
+                  )
+                    state.setClipsLocked([block.clipId], false)
+                }}
+              >
+                {t('clipProtection.unlockClip')}
+              </button>
+            )}
+            <button
+              aria-label={t('common.dismiss')}
+              onClick={() => useTimelineStore.setState({ clipEditBlock: null })}
+            >
+              ×
+            </button>
+          </div>
+        ) : (
+          <>
+            <span role="status">
+              {timelineSelection?.kind === 'redaction'
+                ? t('waveform.redactionSelected')
+                : selectedClipId
+                  ? t('waveform.clipsSelected', { count: selectedClipIds.length })
+                  : selection?.origin === 'timeline'
+                    ? t('waveform.mixRangeReadout', {
+                        start: selection.start.toFixed(2),
+                        end: selection.end.toFixed(2),
+                        duration: (selection.end - selection.start).toFixed(2),
+                      })
+                    : t('waveform.noClipSelected')}
+            </span>
+            {mixFeedback && (
+              <span className="mix-feedback" role="status">
+                {mixFeedback.text}
+              </span>
+            )}
+            <span className="audio-footer-hint">
+              {interaction.preview?.invalid || actionFailed
+                ? t('waveform.invalidDrop')
+                : t(
+                    timelineSelection?.kind === 'redaction'
+                      ? 'waveform.redactionHint'
+                      : 'waveform.editHint',
+                  )}
+            </span>
+            {audioDetails}
+          </>
         )}
-        <span className="audio-footer-hint">
-          {interaction.preview?.invalid || actionFailed
-            ? t('waveform.invalidDrop')
-            : t(
-                timelineSelection?.kind === 'redaction'
-                  ? 'waveform.redactionHint'
-                  : 'waveform.editHint',
-              )}
-        </span>
-        {audioDetails}
       </div>
     </div>
   )

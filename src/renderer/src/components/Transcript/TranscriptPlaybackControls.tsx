@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { usePlaybackTooltip } from '../ui/UsePlaybackTooltip'
+import { HINT_DURATION_MS } from '../../FeedbackDuration'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from '../../i18n/useTranslation'
 import { useTranscriptStore } from '../../stores/transcript.store'
 import { PlaybackNavigationIcon } from '../ui/PlaybackNavigationIcon'
@@ -10,30 +12,14 @@ export function TranscriptPlaybackControls({ onJump }: { onJump: () => boolean }
   const { t } = useTranslation()
   const follow = useTranscriptStore((s) => s.followPlayback)
   const [feedback, setFeedback] = useState<{ control: Control; message: Feedback } | null>(null)
-  const [tooltip, setTooltip] = useState<Control | null>(null)
-  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const { tooltip, id, hide, hint } = usePlaybackTooltip()
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const id = useId()
-  useEffect(
-    () => () => {
-      clearTimeout(hoverTimer.current)
-      clearTimeout(feedbackTimer.current)
-    },
-    [],
-  )
-  const hide = () => {
-    clearTimeout(hoverTimer.current)
-    setTooltip(null)
-  }
-  const hint = (control: Control) => {
-    clearTimeout(hoverTimer.current)
-    hoverTimer.current = setTimeout(() => setTooltip(control), 600)
-  }
+  useEffect(() => () => clearTimeout(feedbackTimer.current), [])
   const notify = (control: Control, message: Feedback) => {
     hide()
     clearTimeout(feedbackTimer.current)
     setFeedback({ control, message })
-    feedbackTimer.current = setTimeout(() => setFeedback(null), 1200)
+    feedbackTimer.current = setTimeout(() => setFeedback(null), HINT_DURATION_MS)
   }
   return (
     <div

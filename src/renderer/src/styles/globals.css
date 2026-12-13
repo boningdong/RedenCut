@@ -9,6 +9,14 @@
 @import 'tailwindcss';
 
 :root {
+  --color-success: #70b7a6;
+  --color-warning: #eab765;
+}
+[data-theme='light'] {
+  --color-success: #36816b;
+  --color-warning: #935d14;
+}
+:root {
   /* Typography and spacing are not theme-specific — they live here, not in JSON. */
   /* Color and waveform tokens are injected at runtime from src/themes/*.json     */
 
@@ -139,7 +147,8 @@ summary:focus-visible,
   background: #70b7b1;
 }
 .project-save-state i[data-dirty='true'] {
-  background: var(--color-warning);
+  background: transparent;
+  border: 1px solid currentColor;
 }
 .project-actions {
   display: flex;
@@ -612,6 +621,52 @@ button.transport-time-basis:is(:hover, :focus-visible) {
   background: transparent;
   color: var(--color-text-secondary);
 }
+.button-secondary,
+.button-danger {
+  border-color: var(--color-border);
+  background: transparent;
+  color: var(--color-text-primary);
+}
+.button-danger {
+  color: var(--color-danger);
+  border-color: currentColor;
+}
+.button-secondary:hover:enabled,
+.button-danger:hover:enabled {
+  background: var(--color-bg-elevated);
+}
+.button:focus-visible,
+.dialog-field:focus-visible,
+.speech-task-popover button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+.dialog-heading,
+.dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dialog-heading {
+  justify-content: space-between;
+}
+.dialog-heading h2 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0;
+}
+.dialog-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.dialog-field {
+  font: inherit;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  color: inherit;
+  padding: 6px 8px;
+}
 .button-primary {
   background: var(--color-accent-fill);
   color: var(--color-text-on-accent);
@@ -621,7 +676,7 @@ button.transport-time-basis:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--color-accent-fill) 82%, white);
 }
 .button:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: default;
 }
 .legacy-transcript-actions {
@@ -1079,9 +1134,48 @@ button.transport-time-basis:is(:hover, :focus-visible) {
 .audio-timeline-viewport::-webkit-scrollbar {
   display: none;
 }
+:is(.bookmark-transcript-scroll, .transcript-empty, .transcript-footer),
+.audio-scroll-body,
+.audio-horizontal-scrollbar {
+  --rail: 8px;
+  --thumb-gap: 1px;
+}
+:is(.bookmark-transcript-scroll, .transcript-empty, .transcript-footer)::-webkit-scrollbar,
+.audio-scroll-body::-webkit-scrollbar,
+.audio-horizontal-scrollbar::-webkit-scrollbar {
+  width: var(--rail);
+}
+.audio-scroll-body::-webkit-scrollbar,
+.audio-horizontal-scrollbar::-webkit-scrollbar {
+  height: var(--rail);
+}
+:is(
+    .bookmark-transcript-scroll,
+    .transcript-empty,
+    .transcript-footer
+  )::-webkit-scrollbar-thumb:vertical,
+.audio-scroll-body::-webkit-scrollbar-thumb,
+.audio-horizontal-scrollbar::-webkit-scrollbar-thumb {
+  border: var(--thumb-gap) solid transparent;
+  background-clip: padding-box;
+  border-radius: var(--rail);
+}
+/* Unlike Audio, Transcript can end directly against the rounded panel corner. */
+:is(
+    .bookmark-transcript-scroll,
+    .transcript-empty,
+    .transcript-footer
+  )::-webkit-scrollbar-track:vertical {
+  margin-bottom: var(--rail);
+}
+.audio-pan-rail {
+  flex: none;
+  background: var(--color-bg-primary);
+  height: 8px;
+}
 .audio-horizontal-scrollbar {
   flex-shrink: 0;
-  height: 8px;
+  height: var(--rail);
   overflow-x: scroll;
   overflow-y: hidden;
   background: var(--color-bg-primary);
@@ -1089,4 +1183,71 @@ button.transport-time-basis:is(:hover, :focus-visible) {
 .audio-horizontal-scrollbar:focus-visible {
   outline: 1px solid var(--color-accent);
   outline-offset: -1px;
+}
+
+.project-header ~ .task-feedback {
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+.task-feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+}
+.task-feedback [role='alert'],
+.preferences-dialog .error-message {
+  color: var(--color-danger);
+}
+.task-feedback [role='alert']::before,
+.preferences-dialog .error-message::before {
+  content: '⚠' / '';
+  margin-right: 6px;
+}
+.task-feedback summary {
+  cursor: pointer;
+}
+.task-feedback > button:last-child {
+  margin-left: auto;
+}
+
+body:has([role='menu']) .project-header {
+  -webkit-app-region: no-drag;
+}
+.editor-context-menu kbd {
+  margin-left: auto;
+  font: inherit;
+  color: var(--color-text-muted);
+}
+
+.playback-failure {
+  padding: 4px 12px;
+  border-top: 1px solid var(--color-border);
+}
+.editor-workspace:has(> .workspace-regions[data-transport-position='top']):has(
+    ~ .playback-failure
+  ) {
+  order: 1;
+}
+
+.export-progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--color-border);
+}
+.export-progress::-webkit-progress-bar {
+  background: var(--color-border);
+}
+.export-progress::-webkit-progress-value {
+  background: var(--color-accent);
+  border-radius: 2px;
 }

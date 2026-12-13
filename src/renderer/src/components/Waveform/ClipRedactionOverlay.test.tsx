@@ -591,3 +591,22 @@ it('supports one second through the input, keyboard and pointer without exceedin
   expect(state().tracks[0].clips[0].redactions![0].crossfade?.durationMs).toBe(1000)
   vi.restoreAllMocks()
 })
+
+it('identifies a locked redaction owner without replaying the drag on unlock or Undo', async () => {
+  state().loadFromProject([], [{ ...track, clips: [{ ...clip, locked: true }] }])
+  render(<View />)
+  const handle = screen.getByRole('button', { name: /^Redaction 12/ })
+  fireEvent.pointerDown(handle, { button: 0, clientX: 100 })
+  fireEvent.pointerMove(handle, { clientX: 120 })
+  fireEvent.pointerUp(handle)
+  expect(state().clipEditBlock).toEqual({ reason: 'lockedClip', clipId: 'c' })
+  act(() => {
+    state().setClipsLocked([state().clipEditBlock!.clipId!], false)
+  })
+  expect(state().tracks[0].clips[0].locked).toBeFalsy()
+  expect(state().tracks[0].clips[0].redactions).toEqual(clip.redactions)
+  await act(async () => {
+    await state().undo()
+  })
+  expect(state().tracks[0].clips[0]).toMatchObject({ locked: true, redactions: clip.redactions })
+})

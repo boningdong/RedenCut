@@ -32,7 +32,7 @@ test('missing speech setup explains the prerequisite and opens Settings', async 
     .toEqual(expect.arrayContaining([expect.stringMatching(/speech|model|runtime/i)]))
   await session.call('browser_snapshot')
   await session.screenshot('speech-setup-failure')
-  await session.call('browser_click', { target: 'button:text-is("Open Settings")' })
+  await session.call('browser_click', { target: 'button:text-is("Open Models & dependencies")' })
   await expect
     .poll(() => session!.page.getByRole('dialog').allInnerTexts())
     .toEqual(expect.arrayContaining([expect.stringMatching(/Models|dependencies/i)]))

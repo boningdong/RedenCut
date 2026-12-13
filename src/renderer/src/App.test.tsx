@@ -1,5 +1,6 @@
 import { usePreparationProgressStore } from './stores/PreparationProgressStore'
 import { useSpeechBatchStore } from './stores/speechBatch.store'
+import type { SpeechTaskSelection } from '@shared/SpeechTaskPlanner'
 import type { PublicMessage } from '@shared/publicMessages'
 // @vitest-environment jsdom
 
@@ -115,17 +116,27 @@ vi.mock('./components/Transcript/TranscriptPanel', () => ({
   }: {
     workspaceControls?: React.ReactNode
     onGenerate: (trackId?: string) => void
-    onRun: (scope: { kind: 'all' }, tasks: { text: 'replace'; speakers: 'replace' }) => void
+    onRun: (scope: { kind: 'all' }, tasks: SpeechTaskSelection) => void
     isGenerating: boolean
     onCancel?: () => void
     generatingStatus: { stage: string } | null
   }) => (
     <div>
       {workspaceControls}
+      <SpeechBatchProgress isGenerating={isGenerating} status={null} />
       <button onClick={() => onGenerate('track-1')}>Generate transcript</button>
       <button onClick={onCancel}>Cancel speech</button>
       <button onClick={() => onRun({ kind: 'all' }, { text: 'replace', speakers: 'replace' })}>
         Regenerate transcript
+      </button>
+      <button onClick={() => onRun({ kind: 'all' }, { text: 'replace', speakers: 'missing' })}>
+        Both tasks
+      </button>
+      <button onClick={() => onRun({ kind: 'all' }, { text: 'replace', speakers: 'skip' })}>
+        Text only
+      </button>
+      <button onClick={() => onRun({ kind: 'all' }, { text: 'skip', speakers: 'replace' })}>
+        Speakers only
       </button>
       <button onClick={() => onGenerate()}>Generate all</button>
       <span data-testid="generation-state">
@@ -135,6 +146,7 @@ vi.mock('./components/Transcript/TranscriptPanel', () => ({
   ),
 }))
 
+import { SpeechBatchProgress } from './components/Transcript/SpeechBatchProgress'
 import App from './App'
 
 const SOURCE_A = '00000000-0000-4000-8000-000000000001' as AudioSourceId
@@ -292,6 +304,7 @@ function installApi(initial: RendererSession) {
       cancel: vi.fn(async () => {}),
     },
     project: {
+      setMenuReady: vi.fn(),
       respondToClose: vi.fn(async () => true),
       initialize: vi.fn(async () => initial),
       openStarter: vi.fn<IElectronAPI['project']['openStarter']>(async () => ({
@@ -560,9 +573,14 @@ describe('App transcription job identity', () => {
     await waitFor(() => expect(api.workspaceLayout.set).toHaveBeenCalled())
   })
 
-  it.each(['legacy', 'catalog'])(
-    'confirms %s speaker edits in the current language',
-    async (kind) => {
+  it.each([
+    ['legacy', 'Regenerate transcript', 'replace', 'replace', '重新生成转录并识别说话人'],
+    ['catalog', 'Both tasks', 'replace', 'missing', '重新生成转录并识别说话人'],
+    ['catalog', 'Text only', 'replace', 'skip', '重新生成转录'],
+    ['catalog', 'Speakers only', 'skip', 'replace', '重新识别说话人'],
+  ])(
+    'confirms %s speaker edits for %s in the current language',
+    async (kind, trigger, text, speakers, label) => {
       const { requests } = await renderInitialized(session(TOKEN_A, 1, SOURCE_A, 'A'))
       const provenance = {
         engineId: 'test',
@@ -646,23 +664,43 @@ describe('App transcription job identity', () => {
           }),
         )
       }
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-      fireEvent.click(screen.getByRole('button', { name: 'Regenerate transcript' }))
-      expect(confirm).toHaveBeenLastCalledWith(
-        'Re-analysis will replace speaker identities for these recordings. Current speaker names, colors and associations will need to be set again. Continue?',
-      )
+      HTMLDialogElement.prototype.showModal = function () {
+        this.open = true
+        this.querySelector('button')?.focus()
+      }
+      HTMLDialogElement.prototype.close = function () {
+        this.open = false
+      }
+      const previous = {
+        sourceCount: 1,
+        completedCount: 1,
+        reusedCount: 0,
+        cancelled: false,
+        failures: [],
+      }
+      act(() => useSpeechBatchStore.getState().finish(previous))
+      fireEvent.click(screen.getByRole('button', { name: trigger }))
+      expect(screen.getByRole('dialog', { name: 'Reset speaker information?' })).toBeTruthy()
+      expect(screen.queryByRole('progressbar')).toBeNull()
+      expect(useSpeechBatchStore.getState().isGenerating).toBe(false)
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      })
       expect(requests).toHaveLength(0)
+      expect(useSpeechBatchStore.getState().summary).toBe(previous)
       act(() => useLocaleStore.setState({ resolvedLocale: 'zh-CN' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Regenerate transcript' }))
-      expect(confirm).toHaveBeenLastCalledWith(
-        '重新分析将替换这些录音的说话人身份，当前说话人名称、颜色和关联需要重新设置。是否继续？',
-      )
-      expect(requests).toHaveLength(0)
-      confirm.mockReturnValue(true)
-      fireEvent.click(screen.getByRole('button', { name: 'Regenerate transcript' }))
+      fireEvent.click(screen.getByRole('button', { name: trigger }))
+      expect(screen.queryByRole('progressbar')).toBeNull()
+      const confirm = screen.getByRole('button', { name: label })
+      expect(confirm.classList.contains('button-danger')).toBe(true)
+      fireEvent.click(confirm)
       await waitFor(() => expect(requests).toHaveLength(1))
-      expect(requests[0].request.confirmSpeakerLabelReset).toBe(true)
-      confirm.mockRestore()
+      expect(requests[0].request).toMatchObject({
+        confirmSpeakerLabelReset: true,
+        scope: { kind: 'all' },
+        tasks: { text, speakers },
+      })
     },
   )
 
@@ -882,12 +920,22 @@ describe('App transcription job identity', () => {
     expect(useEditorStore.getState().isDirty).toBe(false)
   })
 
+  it('withdraws File readiness while a modal owns input and restores it on close', async () => {
+    const { api } = await renderInitialized(session(TOKEN_A, 1, SOURCE_A, 'A'))
+    const dialog = document.createElement('dialog')
+    document.body.append(dialog)
+    dialog.open = true
+    await waitFor(() => expect(api.project.setMenuReady).toHaveBeenLastCalledWith(false))
+    dialog.remove()
+    await waitFor(() => expect(api.project.setMenuReady).toHaveBeenLastCalledWith(true))
+  })
   it('keeps an r1 import active across an ordinary save revision and reports its failure', async () => {
     const initial = session(TOKEN_A, 1, SOURCE_A, 'A')
     const saved = session(TOKEN_A, 2, SOURCE_A, 'Saved')
     const importing = deferred<Awaited<ReturnType<IElectronAPI['audio']['startImport']>>>()
     const saving = deferred<RendererSession | null>()
     const { api, importProgress } = await renderInitialized(initial)
+    expect(api.project.setMenuReady).toHaveBeenLastCalledWith(true)
     api.project.save.mockReturnValueOnce(saving.promise)
     act(() => mocks.keyboardSave?.())
     api.audio.selectImportFile.mockResolvedValueOnce({
@@ -907,6 +955,7 @@ describe('App transcription job identity', () => {
     saving.resolve(saved)
 
     await waitFor(() => expect(useEditorStore.getState().session?.revision).toBe(2))
+    expect(api.project.setMenuReady).toHaveBeenLastCalledWith(false)
     expect(screen.queryByTitle('late.mp3')).not.toBeNull()
     act(() =>
       importProgress()({
@@ -922,6 +971,7 @@ describe('App transcription job identity', () => {
     await act(async () => Promise.resolve())
 
     expect(useEditorStore.getState().session).toEqual(saved)
+    expect(api.project.setMenuReady).toHaveBeenLastCalledWith(true)
     expect(screen.queryByTitle('late.mp3')).toBeNull()
     expect(screen.getByRole('alert').textContent).toBe('The operation could not be completed.')
   })
@@ -1057,12 +1107,12 @@ describe('App transcription job identity', () => {
     api.audio.cancelImport.mockResolvedValueOnce('commit-won')
     fireEvent.click(screen.getByRole('button', { name: 'Add Track' }))
     await waitFor(() => expect(api.audio.startImport).toHaveBeenCalledOnce())
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel import' }))
     await waitFor(() => expect(api.audio.cancelImport).toHaveBeenCalledOnce())
     expect(screen.getByText('Cancelling…')).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
+    expect(
+      (screen.getByRole('button', { name: 'Cancel import' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
     mocks.registerAudioSource.mockReturnValueOnce(registration.promise)
     importing.resolve({ workspaceToken: TOKEN_A, revision: 1, jobId: 'job-a', value: imported })
     await waitFor(() => expect(screen.getByText('Preparing editor…')).toBeTruthy())

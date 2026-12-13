@@ -56,6 +56,7 @@ it('localizes retained cancellation and per-source failures', () => {
   })
   render(<SpeechBatchProgress isGenerating={false} status={null} />)
   expect(screen.getByText('Analysis cancelled. Published text is retained.')).toBeTruthy()
+  expect(screen.getByRole('alert').textContent).toContain('1 of 2 sources processed')
   expect(screen.getByText(/Voice.wav: The operation could not be completed/)).toBeTruthy()
   act(() => useLocaleStore.setState({ resolvedLocale: 'zh-CN' }))
   expect(screen.getByText('分析已取消，已生成的文本会保留。')).toBeTruthy()
@@ -67,12 +68,15 @@ it('keeps a compact dismissible success with counts in collapsed details', () =>
     .finish({ sourceCount: 2, completedCount: 1, reusedCount: 1, cancelled: false, failures: [] })
   render(<SpeechBatchProgress isGenerating={false} status={null} />)
   expect(screen.getByText('Analysis complete')).toBeTruthy()
+  expect(
+    screen.getByRole('status').parentElement?.querySelector('svg[aria-hidden=true]'),
+  ).toBeTruthy()
   const details = screen.getByRole('button', { name: 'Details' })
   expect(details.getAttribute('aria-expanded')).toBe('false')
   fireEvent.click(details)
   expect(document.getElementById(details.getAttribute('aria-controls')!)?.hidden).toBe(false)
   expect(screen.getByText(/1 completed, 1 reused/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Dismiss analysis status' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss result' }))
   expect(screen.queryByRole('status')).toBeNull()
 })
 
@@ -101,7 +105,16 @@ it('routes failure export to the app-owned Diagnostics page instead of opening a
   })
   const open = vi.fn()
   render(<SpeechBatchProgress isGenerating={false} status={null} onOpenDiagnostics={open} />)
+  expect(screen.getByRole('alert').textContent).toContain('0 of 1')
+  fireEvent.click(screen.getByRole('button', { name: 'Review failed sources' }))
   fireEvent.click(screen.getByRole('button', { name: 'Export diagnostic report' }))
   expect(open).toHaveBeenCalledWith(['failure-id'])
   expect(document.querySelector('dialog')).toBeNull()
+})
+
+it('names the speaker-only job before the first progress event', () => {
+  useSpeechBatchStore.getState().begin('speakers')
+  render(<SpeechBatchProgress isGenerating status={null} textReady />)
+  expect(screen.getByRole('progressbar', { name: 'Identifying speakers' })).toBeTruthy()
+  expect(screen.queryByText('Generating transcript…')).toBeNull()
 })

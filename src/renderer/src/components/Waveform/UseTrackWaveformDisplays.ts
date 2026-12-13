@@ -10,6 +10,7 @@ import { useWaveformDisplayStore } from './WaveformDisplayState'
 export interface TrackWaveformDisplay {
   provider?: WaveformDataProvider
   progress?: PreparedAudioProgress
+  autoLevel?: boolean
   updating: boolean
   failed: boolean
   peak?: number
@@ -98,6 +99,7 @@ export function useTrackWaveformDisplays(
       const entry: Entry = {
         key,
         pending,
+        autoLevel: !!getNormalizeEffect(track),
         provider: old?.provider,
         peak: old?.peak,
         updating: true,
@@ -138,6 +140,7 @@ export function useTrackWaveformDisplays(
             peak: entry.peak,
             updating: false,
             failed: true,
+            autoLevel: entry.autoLevel,
           })
           publish()
         })

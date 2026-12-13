@@ -528,10 +528,12 @@ it('right-click preserves a range and redacts it without muting or moving the cl
   })
   expect(useTimelineStore.getState().undoStack).toHaveLength(1)
 })
-it('mutes and unmutes a clip through the context menu without shortcut labels', () => {
+it('mutes and unmutes a clip through the context menu with the assigned shortcut', () => {
   const { clip } = setup()
   fireEvent.contextMenu(clip)
-  expect(screen.getByRole('menu').querySelector('kbd')).toBeNull()
+  expect(
+    screen.getByRole('menuitem', { name: 'Mute clip' }).querySelector('kbd')?.textContent,
+  ).toBe('M')
   fireEvent.click(screen.getByRole('menuitem', { name: 'Mute clip' }))
   expect(useTimelineStore.getState().tracks[0].clips[0].muted).toBe(true)
   fireEvent.contextMenu(clip)

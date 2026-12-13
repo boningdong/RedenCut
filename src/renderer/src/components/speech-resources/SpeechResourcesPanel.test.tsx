@@ -68,7 +68,7 @@ afterEach(() => {
 it('downloads alignment independently without offering application authentication', () => {
   render(<SpeechResourcesPanel />)
   expect(screen.queryByRole('button', { name: /Authorize access/ })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Download' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Download Audio alignment model' }))
   expect(useResourcesStore.getState().prepare).toHaveBeenCalledWith('alignment')
 })
 it('keeps cancellation in the download action position and offers explicit resume', () => {
@@ -80,17 +80,19 @@ it('keeps cancellation in the download action position and offers explicit resum
     totalBytes: 100,
   }
   render(<SpeechResourcesPanel />)
-  expect(screen.queryByRole('progressbar')).toBeNull()
+  expect(
+    screen.getByRole('progressbar', { name: /Whisper Small/ }).getAttribute('aria-valuenow'),
+  ).toBe('30')
   expect(screen.getByText('30%')).toBeTruthy()
   expect((screen.getByRole('switch', { name: 'Text editing' }) as HTMLInputElement).disabled).toBe(
     true,
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel download for Whisper Small' }))
   expect(useResourcesStore.getState().cancel).toHaveBeenCalledOnce()
   cleanup()
   snapshot.resources[0].status = 'paused'
   render(<SpeechResourcesPanel />)
-  fireEvent.click(screen.getByRole('button', { name: 'Continue download' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Continue download for Whisper Small' }))
   expect(useResourcesStore.getState().prepare).toHaveBeenCalledWith({
     kind: 'model',
     modelId: 'whisper',
@@ -99,14 +101,18 @@ it('keeps cancellation in the download action position and offers explicit resum
 it.each([
   ['runtime-unavailable', 'Unavailable', 'The local speech engine is unavailable.'],
   ['integrity-failed', 'Verification failed', 'The model files could not be verified.'],
-  ['download-failed', 'Download failed', 'The download could not finish.'],
+  [
+    'download-failed',
+    'Download failed',
+    'Check your connection and free disk space, then try again.',
+  ],
   ['access-denied', 'Access denied', 'Model access was denied.'],
 ])('shows accurate help for %s instead of a generic network error', (error, label, help) => {
   const snapshot = useResourcesStore.getState().snapshot!
   snapshot.resources[0] = { ...snapshot.resources[0], status: 'failed', error }
   render(<SpeechResourcesPanel />)
-  expect(screen.getByRole('status', { name: `Transcription model: ${label}` })).toBeTruthy()
-  expect(screen.getByRole('alert').textContent).toContain(help)
+  expect(screen.getByRole('alert', { name: `Transcription model: ${label}` })).toBeTruthy()
+  expect(screen.getByText((text) => text.includes(help))).toBeTruthy()
 })
 
 it('shows development instructions, blocks model downloads, and unlocks after validation', async () => {
@@ -133,17 +139,19 @@ it('shows development instructions, blocks model downloads, and unlocks after va
     }),
   })
   render(<SpeechResourcesPanel />)
-  expect((screen.getByRole('button', { name: 'Download' }) as HTMLButtonElement).disabled).toBe(
-    true,
-  )
+  expect(
+    (screen.getByRole('button', { name: 'Download Audio alignment model' }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true)
   expect(screen.getByText(/Prepare the tools needed by each model above/)).toBeTruthy()
   fireEvent.click(screen.getAllByRole('button', { name: 'Install guide' })[1])
   expect(screen.getByText('npm run setup:runtime')).toBeTruthy()
   fireEvent.click(screen.getAllByRole('button', { name: 'Validate' })[1])
   await waitFor(() =>
-    expect((screen.getByRole('button', { name: 'Download' }) as HTMLButtonElement).disabled).toBe(
-      false,
-    ),
+    expect(
+      (screen.getByRole('button', { name: 'Download Audio alignment model' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
   )
 })
 it('omits the development card for snapshots from bundled builds', () => {
@@ -207,13 +215,13 @@ it('shows checking on the active row while completed rows already show Ready', (
 it('collapses text-editing details without changing the feature or canceling work', () => {
   render(<SpeechResourcesPanel />)
   fireEvent.click(screen.getByRole('button', { name: 'Text editing' }))
-  expect(screen.queryByRole('button', { name: 'Download' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Download Audio alignment model' })).toBeNull()
   expect((screen.getByRole('switch', { name: 'Text editing' }) as HTMLInputElement).checked).toBe(
     true,
   )
   expect(useResourcesStore.getState().cancel).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Text editing' }))
-  expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Download Audio alignment model' })).toBeTruthy()
 })
 it('offers Whisper alternatives in a floating menu and downloads only the selected model', async () => {
   const snapshot = useResourcesStore.getState().snapshot!
@@ -315,9 +323,10 @@ it('allows Whisper download with its runtime ready while alignment still needs P
     kind: 'model',
     modelId: 'whisper',
   })
-  expect((screen.getByRole('button', { name: 'Download' }) as HTMLButtonElement).disabled).toBe(
-    true,
-  )
+  expect(
+    (screen.getByRole('button', { name: 'Download Audio alignment model' }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true)
 })
 
 it.each([true, false])(

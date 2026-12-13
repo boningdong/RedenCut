@@ -194,9 +194,15 @@ export function BookmarkButton({
           {...menu}
           onClose={closeMenu}
           items={[
-            { id: 'edit-bookmark', label: t('bookmarks.edit'), action: () => setEditing(true) },
+            {
+              id: 'edit-bookmark',
+              icon: 'rename' as const,
+              label: t('bookmarks.edit'),
+              action: () => setEditing(true),
+            },
             {
               id: 'remove-bookmark',
+              icon: 'trash' as const,
               label: t('bookmarks.remove'),
               action: () => useTimelineStore.getState().changeBookmark(bookmark.id, null),
             },

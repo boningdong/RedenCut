@@ -1,5 +1,6 @@
 export const englishResources = {
   diagnostics: {
+    openResources: 'Open Models & dependencies',
     title: 'Diagnostics',
     description: 'Collect recent logs to help investigate a problem.',
     privacy:
@@ -144,6 +145,11 @@ export const englishResources = {
     person: 'Person',
   },
   settings: {
+    skipFailed: 'Could not skip setup. Try again.',
+    completeFailed: 'Could not save setup completion. Try again.',
+    downloadFor: 'Download {{resource}}',
+    resumeFor: 'Continue download for {{resource}}',
+    cancelFor: 'Cancel download for {{resource}}',
     diagnostics: 'Diagnostics',
     devModelAssets: 'Development model assets',
     devModelHelp:
@@ -165,7 +171,6 @@ export const englishResources = {
     recommended: 'Recommended',
     downloaded: 'Downloaded',
     notDownloaded: 'Not downloaded',
-    downloadWhisper: 'Download Whisper {{model}}',
     whisperModels: { small: 'Small', medium: 'Medium', 'large-v3': 'Large v3' },
     whisperHelp: {
       small: 'Lightweight · Recommended',
@@ -204,8 +209,7 @@ export const englishResources = {
     integrityFailedHelp:
       'The model files could not be verified. Continue the download to replace incomplete or damaged files.',
     downloadFailed: 'Download failed',
-    downloadFailedHelp:
-      'The download could not finish. Check your connection and available storage, then continue the download.',
+    downloadFailedHelp: 'Check your connection and free disk space, then try again.',
     resourceAccessDenied: 'Access denied',
     resourceAccessDeniedHelp: 'Model access was denied. Check the model source and try again.',
 
@@ -335,6 +339,8 @@ export const englishResources = {
   },
 
   common: {
+    details: 'Details',
+    dismiss: 'Dismiss message',
     retry: 'Retry',
     cancel: 'Cancel',
     trackCount_one: '{{count, number}} track',
@@ -453,6 +459,7 @@ export const englishResources = {
     preview: 'Waveform previews your changes as you edit.',
   },
   waveform: {
+    openEffects: 'Open Effects',
     playbackNavigation: 'Timeline playback navigation',
     followPlayback: 'Follow playback',
     jumpToPlayhead: 'Jump to playhead',
@@ -530,8 +537,6 @@ export const englishResources = {
     mixReplacementLabel: 'Sources: {{names}}',
     mixCollapse: 'Hide linked recordings',
     mixExpand: 'Show linked recordings',
-    mixRemoveWarning:
-      'Removing this recording restores every affected replacement interval to Mix. Continue?',
     removeRedact: 'Remove redact',
     removeRedactRange: 'Remove redact {{start}}–{{end}} s',
     redactRange: 'Redact selected range',
@@ -633,6 +638,8 @@ export const englishResources = {
     channelCount: '{{count}} ch',
   },
   transcript: {
+    processedSources: '{{completed}} of {{count}} sources processed',
+    reviewFailure: 'Review failed sources',
     playbackNavigation: 'Playback navigation',
     followPlayback: 'Follow playback',
     jumpToPlayhead: 'Jump to playhead',
@@ -648,7 +655,7 @@ export const englishResources = {
     analysisDetails: 'Details',
     analysisComplete: 'Analysis complete',
     analysisFailed: 'Analysis finished with issues',
-    dismissAnalysis: 'Dismiss analysis status',
+    dismissAnalysis: 'Dismiss result',
     unassignedSpeaker: 'Unassigned speaker',
     unassignedSource: 'Unassigned · {{name}}',
     allSpeakersHidden: 'All speakers hidden',
@@ -661,7 +668,7 @@ export const englishResources = {
     batchStopped: 'Analysis cancelled. Published text is retained.',
     batchSource: '{{phase}} · {{index}} of {{count}} · {{name}}',
     batchText: 'Transcript and alignment',
-    batchSpeakers: 'Speaker recognition',
+    batchSpeakers: 'Identifying speakers',
     batchComplete:
       'Analysis finished: {{completed}} completed, {{reused}} reused, {{failed}} failed ({{count}} sources).',
     batchCancelled:
@@ -741,11 +748,13 @@ export const englishResources = {
     changedClip: 'The selected clip changed. Select its current text again.',
   },
   export: {
+    tryAgain: 'Try again',
+    cancelExport: 'Cancel export',
     modalTitle: 'Export Audio',
     title: 'Export',
     help: 'Redacted sections are removed from the export. Overlapping retained audio is preserved.',
     format: 'Format',
-    done: 'Done!',
+    done: 'Export complete',
     exporting: 'Exporting…',
     cancelling: 'Cancelling…',
     trackProcessing: 'Includes track effects, Gain and Volume.',
@@ -769,8 +778,15 @@ export const englishResources = {
     transcriptFirst: 'Transcript first',
   },
   dialogs: {
-    resetSpeakerNames:
-      'Re-analysis will replace speaker identities for these recordings. Current speaker names, colors and associations will need to be set again. Continue?',
+    resetTitle: 'Reset speaker information?',
+    resetText:
+      'You’ll need to set speaker names, colors and associations again for the selected recordings.',
+    both: 'Regenerate transcript and identify speakers',
+    text: 'Regenerate transcript',
+    speakers: 'Identify speakers again',
+    removeTitle: 'Remove linked recording?',
+    removeText: 'Affected intervals will play the original Mix again.',
+    remove: 'Remove recording',
     importAudio: 'Import Audio',
     audioFiles: 'Audio Files',
     projectFiles: '{{appName}} Project',
@@ -813,7 +829,9 @@ export const englishResources = {
 
     loadPreferences:
       'Language settings could not be loaded. English is being used until you retry or choose a language.',
-    savePreferences: 'Language could not be saved. Please try again.',
+    savePreferences: 'Settings could not be saved. Please try again.',
+    saveTheme: 'Theme could not be saved. Please try again.',
+    saveLanguage: 'Language could not be saved. Please try again.',
     invalidPreferences: 'Language settings were invalid. Default settings are being used.',
     generic: 'Something went wrong.',
     openFile: 'Could not open {{filename}}.',

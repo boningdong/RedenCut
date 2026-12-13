@@ -1,5 +1,8 @@
 import type { PublicMessage } from '@shared/publicMessages'
-import { normalizePublicError, publicMessage } from '../../i18n/messages'
+import { Button } from '../ui/Button'
+import { TaskFailure, meterAttributes } from '../ui/TaskFeedback'
+import { Icon } from '../ui/Icon'
+import { normalizePublicError } from '../../i18n/messages'
 // ─────────────────────────────────────────────────────────────────────────────
 // ExportModal
 //
@@ -157,7 +160,16 @@ export function ExportModal({ session, draft, trigger, onClose }: ExportModalPro
     }
   }, [close])
 
-  const isExporting = exportState.status === 'exporting'
+  const footerAction = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (
+      exportState.status !== 'idle' &&
+      !isCancelling &&
+      !dialog.current?.contains(document.activeElement)
+    )
+      footerAction.current?.focus()
+  }, [exportState.status, isCancelling])
+  const done = exportState.status === 'done'
   const hasActiveExport = activeJob.current !== null
   const pct =
     exportState.status === 'exporting'
@@ -219,10 +231,17 @@ export function ExportModal({ session, draft, trigger, onClose }: ExportModalPro
           gap: 16,
         }}
       >
-        <h2 style={{ margin: 0, fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)' }}>
-          {t('export.modalTitle')}
-        </h2>
-
+        <header className="dialog-heading">
+          <h2>{t('export.modalTitle')}</h2>
+          <Button
+            size="sm"
+            aria-label={t('common.close')}
+            disabled={isCancelling}
+            onClick={() => void handleCancel()}
+          >
+            <Icon name="close" />
+          </Button>
+        </header>
         <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
           {t('export.help')}
         </p>
@@ -235,15 +254,8 @@ export function ExportModal({ session, draft, trigger, onClose }: ExportModalPro
           <select
             value={format}
             onChange={(e) => setFormat(e.target.value as ProjectDraft['export']['format'])}
-            disabled={isExporting}
-            style={{
-              background: 'var(--color-bg-elevated)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 4,
-              color: 'var(--color-text-primary)',
-              padding: '4px 8px',
-              fontSize: 'var(--text-xs)',
-            }}
+            disabled={hasActiveExport || done}
+            className="dialog-field"
           >
             <option value="mp3">MP3</option>
             <option value="wav">WAV</option>
@@ -259,94 +271,49 @@ export function ExportModal({ session, draft, trigger, onClose }: ExportModalPro
           </span>
         </div>
 
-        {/* Progress bar */}
-        {(isExporting || exportState.status === 'done') && (
+        {exportState.status === 'exporting' && (
           <div>
-            <div
-              style={{
-                width: '100%',
-                height: 4,
-                background: 'var(--color-bg-elevated)',
-                borderRadius: 2,
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  width: `${pct}%`,
-                  height: '100%',
-                  background: 'var(--color-accent)',
-                  transition: 'width 0.3s ease',
-                }}
-              />
-            </div>
-            <span
-              style={{
-                fontSize: 10,
-                color: 'var(--color-text-muted)',
-                marginTop: 4,
-                display: 'block',
-              }}
-            >
-              {exportState.status === 'done' ? t('export.done') : `${pct}%`}
-            </span>
+            <span role="status">{t('export.exporting')}</span>
+            <span style={{ float: 'right' }}>{pct}%</span>
+            <progress
+              className="export-progress"
+              {...meterAttributes(t('export.exporting'), pct)}
+              value={pct}
+              max={100}
+            />
           </div>
         )}
-
-        {/* Error */}
-        {exportState.status === 'error' && (
-          <p
-            style={{
-              color: 'var(--color-danger)',
-              fontSize: 'var(--text-xs)',
-              margin: 0,
-              wordBreak: 'break-all',
-            }}
-          >
-            {publicMessage(t, exportState.message)}
-          </p>
+        {done && (
+          <div role="status">
+            <span aria-hidden="true" style={{ color: 'var(--color-success)' }}>
+              ✓{' '}
+            </span>
+            {t('export.done')}
+          </div>
         )}
-
-        {/* Actions */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button
+        {exportState.status === 'error' && <TaskFailure message={exportState.message} />}
+        <footer className="dialog-actions">
+          <Button
+            size="sm"
+            ref={footerAction}
+            variant={done ? 'primary' : 'secondary'}
             onClick={() => void handleCancel()}
             disabled={isCancelling}
-            style={{
-              background: 'none',
-              border: '1px solid var(--color-border)',
-              borderRadius: 4,
-              color: 'var(--color-text-muted)',
-              fontSize: 'var(--text-xs)',
-              padding: '6px 14px',
-              cursor: 'pointer',
-            }}
           >
             {isCancelling
               ? t('export.cancelling')
-              : exportState.status === 'done'
-                ? t('common.close')
-                : t('common.cancel')}
-          </button>
-          <button
-            onClick={() => {
-              void handleExport()
-            }}
-            disabled={hasActiveExport || exportState.status === 'done'}
-            style={{
-              background: 'var(--color-accent)',
-              border: 'none',
-              borderRadius: 4,
-              color: 'var(--color-text-on-accent)',
-              fontSize: 'var(--text-xs)',
-              padding: '6px 14px',
-              cursor: 'pointer',
-              opacity: isExporting ? 0.5 : 1,
-            }}
-          >
-            {isExporting ? t('export.exporting') : t('export.title')}
-          </button>
-        </div>
+              : hasActiveExport
+                ? t('export.cancelExport')
+                : exportState.status === 'idle'
+                  ? t('common.cancel')
+                  : t('common.close')}
+          </Button>
+          {!hasActiveExport && !done && (
+            <Button size="sm" variant="primary" onClick={() => void handleExport()}>
+              {t(exportState.status === 'error' ? 'export.tryAgain' : 'export.title')}
+            </Button>
+          )}
+        </footer>
       </div>
     </dialog>
   )

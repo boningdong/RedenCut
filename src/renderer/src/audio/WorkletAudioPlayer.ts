@@ -168,6 +168,7 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
         this.playing = false
         this.stateCallbacks.forEach((callback) => callback(false))
       }
+      this.emitError(error)
       throw error
     }
   }

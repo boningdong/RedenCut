@@ -4,13 +4,76 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { DroppedThemeFile } from '@shared/themes/ThemeTypes'
 import { ThemeSettings } from './ThemeSettings'
 import { useThemeResultStore } from '../../stores/ThemeResultStore'
+import { useLocaleStore } from '../../stores/locale.store'
+import { LocaleNotice } from '../LocaleNotice'
+import { useThemeStore } from '../../stores/theme.store'
 
 afterEach(() => {
   cleanup()
+  useLocaleStore.setState(useLocaleStore.getInitialState())
+  useThemeStore.getState().setTheme(useThemeStore.getInitialState().theme)
   useThemeResultStore.getState().dismiss()
   useThemeResultStore.setState({ folderAction: null, pendingInstalls: 0 })
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+it('keeps Dark active on failed Light save and clears the localized notice on retry', async () => {
+  const setTheme = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('write failed'))
+    .mockResolvedValueOnce({
+      ...useLocaleStore.getInitialState(),
+      themeId: 'light',
+      resolvedLocale: 'zh-CN',
+      revision: 1,
+    })
+  vi.stubGlobal('electronAPI', {
+    themeFiles: { publishPane: vi.fn(), onNativeHover: () => () => {} },
+    appPreferences: { setTheme },
+  })
+  render(
+    <>
+      <ThemeSettings heading={<h2>Theme</h2>} />
+      <LocaleNotice />
+    </>,
+  )
+  const light = screen.getByRole('button', { name: 'Light' })
+  await act(async () => {
+    fireEvent.click(light)
+  })
+  expect(screen.getByRole('alert').textContent).toBe('Theme could not be saved. Please try again.')
+  expect(screen.getByRole('button', { name: 'Dark', pressed: true })).toBeTruthy()
+  expect(light.getAttribute('aria-pressed')).toBe('false')
+  act(() => useLocaleStore.setState({ resolvedLocale: 'zh-CN' }))
+  expect(screen.getByRole('alert').textContent).toBe('无法保存主题设置。请重试。')
+  await act(async () => {
+    fireEvent.click(light)
+  })
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(light.getAttribute('aria-pressed')).toBe('true')
+})
+
+it('attributes a failed fallback save to Theme within its single result', () => {
+  renderOpenFolder(vi.fn())
+  act(() =>
+    useThemeResultStore.setState({
+      result: {
+        key: 1,
+        message: {
+          kind: 'refresh',
+          id: 1,
+          scanFailed: false,
+          issues: [],
+          warnings: [],
+          fallback: { id: 'missing-theme', base: 'dark', reason: 'missing', saveFailed: true },
+        },
+      },
+    }),
+  )
+  expect(screen.getByRole('status').textContent).toContain('Theme could not be saved.')
+  act(() => useLocaleStore.setState({ resolvedLocale: 'zh-CN' }))
+  expect(screen.getByRole('status').textContent).toContain('无法保存主题设置。')
 })
 
 function renderOpenFolder(openFolder: () => Promise<void>) {
@@ -30,10 +93,14 @@ it('opens the folder silently while retaining the busy guard and the current res
   const openFolder = vi.fn(() => new Promise<void>((resolve) => (resolveOpen = resolve)))
   const { button, refresh, container } = renderOpenFolder(openFolder)
 
-  act(() => useThemeResultStore.getState().fail('refreshFailed'))
+  act(() =>
+    useThemeResultStore
+      .getState()
+      .receive({ kind: 'refresh', id: 1, scanFailed: false, warnings: [], issues: [] }),
+  )
   const previousResult = screen.getByRole('status')
   await act(async () => {
-    vi.advanceTimersByTime(9_000)
+    vi.advanceTimersByTime(3_000)
   })
   fireEvent.click(button)
   expect(container.querySelector('.theme-progress')).toBeNull()
@@ -65,7 +132,7 @@ it('opens the folder silently while retaining the busy guard and the current res
   expect(screen.queryByRole('status')).toBeNull()
 })
 
-it('reports a failed folder open for ten seconds starting at rejection', async () => {
+it('keeps a failed folder open visible until dismissed', async () => {
   vi.useFakeTimers()
   let rejectOpen!: (error: Error) => void
   const { button } = renderOpenFolder(() => new Promise<void>((_, reject) => (rejectOpen = reject)))
@@ -87,6 +154,8 @@ it('reports a failed folder open for ten seconds starting at rejection', async (
   await act(async () => {
     vi.advanceTimersByTime(1)
   })
+  expect(screen.getByRole('status').textContent).toBe('Could not open the themes folder.')
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss result' }))
   expect(screen.queryByRole('status')).toBeNull()
 })
 

@@ -10,7 +10,6 @@ import { useTranslation } from '../../i18n/useTranslation'
 import { useLocaleStore } from '../../stores/locale.store'
 import { useThemeStore } from '../../stores/theme.store'
 import { Icon } from '../ui/Icon'
-import { LocaleNotice } from '../LocaleNotice'
 import { ThemeCard, useThemeName } from './ThemeCard'
 import { ThemeResultStrip } from './ThemeResultStrip'
 import { useThemeResultStore, type ThemeOperation } from '../../stores/ThemeResultStore'
@@ -139,7 +138,6 @@ export function ThemeSettings({ heading }: { heading: ReactNode }) {
       <header className="theme-pane-heading">
         {heading}
         <p className="secondary">{t('settings.themeHelp')}</p>
-        <LocaleNotice />
       </header>
       <div className="theme-previews" tabIndex={0} aria-label={t('settings.themeFiles.previews')}>
         {bases.map((base) => (

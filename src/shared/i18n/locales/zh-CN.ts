@@ -1,6 +1,7 @@
 import type { TranslationResource } from './en'
 export const simplifiedChineseResources = {
   diagnostics: {
+    openResources: '打开模型和依赖项',
     title: '诊断',
     description: '收集最近的应用事件和日志，帮助排查问题。',
     privacy:
@@ -142,6 +143,11 @@ export const simplifiedChineseResources = {
     person: '人物',
   },
   settings: {
+    skipFailed: '无法跳过设置，请重试。',
+    completeFailed: '无法保存设置完成状态，请重试。',
+    downloadFor: '下载{{resource}}',
+    resumeFor: '继续下载{{resource}}',
+    cancelFor: '取消下载{{resource}}',
     diagnostics: '诊断',
     devModelAssets: '开发模型资源',
     devModelHelp: '由模型准备命令安装，应用在本地验证并加载这些文件。',
@@ -159,7 +165,6 @@ export const simplifiedChineseResources = {
     recommended: '推荐',
     downloaded: '已下载',
     notDownloaded: '未下载',
-    downloadWhisper: '下载 Whisper {{model}}',
     whisperModels: { small: 'Small', medium: 'Medium', 'large-v3': 'Large v3' },
     whisperHelp: { small: '轻量 · 推荐', medium: '更大容量', 'large-v3': '更高内存占用' },
 
@@ -190,7 +195,7 @@ export const simplifiedChineseResources = {
     integrityFailed: '校验失败',
     integrityFailedHelp: '模型文件未通过校验。请继续下载，以替换不完整或损坏的文件。',
     downloadFailed: '下载失败',
-    downloadFailedHelp: '下载未能完成。请检查网络连接和可用存储空间，然后继续下载。',
+    downloadFailedHelp: '请检查网络连接和可用磁盘空间，然后重试。',
     resourceAccessDenied: '访问被拒绝',
     resourceAccessDeniedHelp: '模型访问被拒绝。请打开“授权访问”，检查模型条款并重新验证令牌。',
 
@@ -316,6 +321,8 @@ export const simplifiedChineseResources = {
   },
 
   common: {
+    details: '详细信息',
+    dismiss: '关闭消息',
     retry: '重试',
     cancel: '取消',
     trackCount_one: '{{count, number}} 个轨道',
@@ -433,6 +440,7 @@ export const simplifiedChineseResources = {
     preview: '编辑时可在波形中预览更改。',
   },
   waveform: {
+    openEffects: '打开效果',
     playbackNavigation: '时间轴播放位置导航',
     followPlayback: '跟随播放',
     jumpToPlayhead: '跳转到播放头',
@@ -505,7 +513,6 @@ export const simplifiedChineseResources = {
     mixReplacementLabel: '音源：{{names}}',
     mixCollapse: '收起关联录音',
     mixExpand: '展开关联录音',
-    mixRemoveWarning: '移除此录音会将所有受影响的替换区间恢复为主音轨。继续？',
     removeRedact: '移除遮盖',
     removeRedactRange: '移除遮盖 {{start}}–{{end}} 秒',
     redactRange: '遮盖所选区间',
@@ -607,6 +614,8 @@ export const simplifiedChineseResources = {
     channelCount: '{{count}} 个声道',
   },
   transcript: {
+    processedSources: '已处理 {{completed}} / {{count}} 个音频源',
+    reviewFailure: '查看失败的来源',
     playbackNavigation: '播放位置导航',
     followPlayback: '跟随播放',
     jumpToPlayhead: '定位当前播放位置',
@@ -621,7 +630,7 @@ export const simplifiedChineseResources = {
     analysisDetails: '详情',
     analysisComplete: '分析完成',
     analysisFailed: '分析完成，存在问题',
-    dismissAnalysis: '关闭分析状态',
+    dismissAnalysis: '关闭结果',
     unassignedSpeaker: '未分配说话人',
     unassignedSource: '未分配 · {{name}}',
     allSpeakersHidden: '所有说话人均已隐藏',
@@ -632,7 +641,7 @@ export const simplifiedChineseResources = {
     batchStopped: '分析已取消，已生成的文本会保留。',
     batchSource: '{{phase}} · {{index}} / {{count}} · {{name}}',
     batchText: '转写与对齐',
-    batchSpeakers: '说话人识别',
+    batchSpeakers: '正在识别说话人',
     batchComplete:
       '分析完成：完成 {{completed}}，复用 {{reused}}，失败 {{failed}}（共 {{count}} 个音源）。',
     batchCancelled:
@@ -704,11 +713,13 @@ export const simplifiedChineseResources = {
     changedClip: '所选片段已更改。请重新选择当前文字。',
   },
   export: {
+    tryAgain: '重试',
+    cancelExport: '取消导出',
     modalTitle: '导出音频',
     title: '导出',
     help: '导出时将移除已删减部分，并保留重叠的未删减音频。',
     format: '格式',
-    done: '完成！',
+    done: '导出完成',
     exporting: '正在导出…',
     cancelling: '正在取消…',
     trackProcessing: '包含轨道效果、增益和音量设置。',
@@ -732,8 +743,14 @@ export const simplifiedChineseResources = {
     transcriptFirst: '转写在前',
   },
   dialogs: {
-    resetSpeakerNames:
-      '重新分析将替换这些录音的说话人身份，当前说话人名称、颜色和关联需要重新设置。是否继续？',
+    resetTitle: '重置说话人信息？',
+    resetText: '需要重新设置所选录音的说话人名称、颜色和关联。',
+    both: '重新生成转录并识别说话人',
+    text: '重新生成转录',
+    speakers: '重新识别说话人',
+    removeTitle: '移除关联录音？',
+    removeText: '受影响的区间将恢复播放原始混音。',
+    remove: '移除录音',
     importAudio: '导入音频',
     audioFiles: '音频文件',
     projectFiles: '{{appName}} 项目',
@@ -773,7 +790,9 @@ export const simplifiedChineseResources = {
     speechProtocol: '本地进程返回了无效响应。请检查语音运行环境的安装并重试。',
 
     loadPreferences: '无法加载语言设置。在重试或选择语言之前，将使用英语。',
-    savePreferences: '无法保存语言设置。请重试。',
+    savePreferences: '无法保存设置。请重试。',
+    saveTheme: '无法保存主题设置。请重试。',
+    saveLanguage: '无法保存语言设置。请重试。',
     invalidPreferences: '语言设置无效，已使用默认设置。',
     generic: '出现了问题。',
     openFile: '无法打开 {{filename}}。',

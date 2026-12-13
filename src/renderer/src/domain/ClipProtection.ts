@@ -11,18 +11,18 @@ export function groupMembers(tracks: Track[], groupId: string): Clip[] {
   return tracks.flatMap((track) => track.clips.filter((clip) => clip.group?.id === groupId))
 }
 
-export function changesLockedClip(
+export function changedLockedClip(
   before: Track[],
   after: Track[],
   changingLock?: ReadonlySet<string>,
-): boolean {
-  if (before === after) return false
+): Clip | undefined {
+  if (before === after) return undefined
   const locked = before.flatMap((track) => track.clips.filter((clip) => clip.locked))
-  if (!locked.length) return false
+  if (!locked.length) return undefined
   const nextClips = new Map(after.flatMap((track) => track.clips.map((clip) => [clip.id, clip])))
   const linkedBefore = new Set(before.flatMap((track) => track.mixLink?.stemTrackIds ?? []))
   const linkedAfter = new Set(after.flatMap((track) => track.mixLink?.stemTrackIds ?? []))
-  return locked.some((clip) => {
+  return locked.find((clip) => {
     const next = nextClips.get(clip.id)
     if (!next || linkedBefore.has(clip.trackId) !== linkedAfter.has(next.trackId)) return true
     return !timelineValuesEqual(
@@ -32,7 +32,7 @@ export function changesLockedClip(
   })
 }
 
-export function changesLockedRouting(before: Track[], after: Track[]): boolean {
+export function changedLockedRoutingClip(before: Track[], after: Track[]): Clip | undefined {
   const hasChangedStem = (id: string) =>
     before.find((track) => track.id === id)?.clips !== after.find((track) => track.id === id)?.clips
   const routedSpans = (tracks: Track[], clip: Clip) =>
@@ -46,8 +46,8 @@ export function changesLockedRouting(before: Track[], after: Track[]): boolean {
         masterSourceEnd,
       ],
     )
-  return before.some((track) =>
-    track.clips.some((clip) => {
+  for (const track of before) {
+    const blocker = track.clips.find((clip) => {
       if (
         !clip.locked ||
         !clip.sourceOverrides?.some((range) => range.stemTrackIds.some(hasChangedStem))
@@ -59,8 +59,9 @@ export function changesLockedRouting(before: Track[], after: Track[]): boolean {
         // A protected replacement cannot lose valid source coverage.
         return true
       }
-    }),
-  )
+    })
+    if (blocker) return blocker
+  }
 }
 
 /** Preserve the last member if clearing its group would edit a locked clip. */

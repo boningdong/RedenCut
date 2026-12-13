@@ -1,0 +1,2 @@
+export const HINT_DURATION_MS = 2000
+export const SUCCESS_DURATION_MS = 4000

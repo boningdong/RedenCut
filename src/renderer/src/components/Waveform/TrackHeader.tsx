@@ -13,6 +13,7 @@ import type { Track } from '@shared/ProjectTypes'
 import { useTimelineStore } from '../../stores/TimelineStore'
 
 interface TrackHeaderProps {
+  effectsRequest?: object
   track: Track
   color?: string
   /** Called when user clicks Remove — parent decides whether to confirm. */
@@ -28,6 +29,7 @@ interface TrackHeaderProps {
 }
 
 export function TrackHeader({
+  effectsRequest,
   track,
   color = trackPresentationColor(track.color),
   onRemove,
@@ -195,6 +197,7 @@ export function TrackHeader({
             onCommit={(value) => setTrackVolume(track.id, value)}
           />
           <TrackEffectsMenu
+            openRequest={effectsRequest}
             active={track.effects.some((effect) => effect.enabled)}
             normalized={!!getNormalizeEffect(track)}
             onToggleNormalize={() => toggleTrackNormalize(track.id)}
@@ -218,12 +221,20 @@ export function TrackHeader({
           onClose={closeContext}
           items={[
             ...(onFitWaveform
-              ? [{ id: 'fit-waveform', label: t('waveform.fitWaveform'), action: onFitWaveform }]
+              ? [
+                  {
+                    id: 'fit-waveform',
+                    icon: 'wave' as const,
+                    label: t('waveform.fitWaveform'),
+                    action: onFitWaveform,
+                  },
+                ]
               : []),
             ...(onResetWaveform
               ? [
                   {
                     id: 'reset-waveform',
+                    icon: 'refresh' as const,
                     label: t('waveform.resetWaveform'),
                     action: onResetWaveform,
                   },
@@ -233,12 +244,18 @@ export function TrackHeader({
               ? [
                   {
                     id: 'collapse',
+                    icon: 'hierarchy' as const,
                     label: t(collapsed ? 'waveform.mixExpand' : 'waveform.mixCollapse'),
                     action: onToggleChildren,
                   },
                 ]
               : []),
-            { id: 'remove', label: t('waveform.removeTrack'), action: () => onRemove(track.id) },
+            {
+              id: 'remove',
+              icon: 'trash' as const,
+              label: t('waveform.removeTrack'),
+              action: () => onRemove(track.id),
+            },
           ]}
         />
       )}

@@ -1,3 +1,4 @@
+import { SUCCESS_DURATION_MS } from '../FeedbackDuration'
 import { create } from 'zustand'
 import type { ThemeFileResult } from '@shared/themes/ThemeTypes'
 
@@ -9,7 +10,17 @@ interface Presentation {
   message: Message
 }
 
-const ResultLifetimeMs = 10_000
+export function needsThemeAttention(message: Message) {
+  return (
+    !('id' in message) ||
+    message.scanFailed ||
+    !!message.fallback ||
+    !!message.issues.length ||
+    !!message.warnings.length ||
+    !!message.skipped ||
+    (message.kind === 'install' && !message.installed)
+  )
+}
 
 export function createThemeResultStore() {
   let lastReceived = 0
@@ -28,9 +39,10 @@ export function createThemeResultStore() {
     function publish(message: Message) {
       clearTimeout(timer)
       const result = { key: ++key, message }
-      timer = setTimeout(() => {
-        if (get().result === result) set({ result: null })
-      }, ResultLifetimeMs)
+      if (!needsThemeAttention(message))
+        timer = setTimeout(() => {
+          if (get().result === result) set({ result: null })
+        }, SUCCESS_DURATION_MS)
       set({ result })
     }
     return {

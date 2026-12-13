@@ -81,7 +81,7 @@ test('language switches preserve imported audio and survive an application resta
       },
     })
     await ui.call('browser_click', { target: '.project-name' })
-    await ui.call('browser_click', { target: 'button:text-is("Open Project")' })
+    await ui.call('browser_click', { target: 'role=menuitem[name="Open Project"]' })
     await expect
       .poll(() => ui.page.locator('.waveform-clip canvas').count(), { timeout: 40_000 })
       .toBe(1)

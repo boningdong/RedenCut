@@ -25,11 +25,18 @@ export function RedactionContextMenu({
       items={[
         {
           id: 'crossfade',
+          icon: 'effects',
           label: t('waveform.editCrossfadeMenu'),
           action: onEdit,
           disabled: locked,
         },
-        { id: 'remove', label: t('waveform.removeRedact'), separator: true, action: onRemove },
+        {
+          id: 'remove',
+          icon: 'trash',
+          label: t('waveform.removeRedact'),
+          separator: true,
+          action: onRemove,
+        },
       ]}
     />
   )

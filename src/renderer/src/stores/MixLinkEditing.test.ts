@@ -47,6 +47,7 @@ it('protects locked master replacements and rejects protected or grouped backups
   expect(state().restoreMixSources('mix', 2, 4)).toBe(false)
   expect(state().setMixLink('mix', [])).toBe(false)
   expect(state().removeTrack('stem')).toBe(false)
+  expect(state().clipEditBlock).toMatchObject({ reason: 'lockedClip', clipId: 'mix-clip' })
   expect(state().tracks).toBe(tracks)
   expect(state().undoStack).toBe(undoStack)
   state().setClipsLocked(['mix-clip'], false)

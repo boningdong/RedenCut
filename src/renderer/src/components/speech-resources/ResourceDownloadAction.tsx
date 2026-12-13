@@ -6,12 +6,12 @@ export function ResourceDownloadAction({
   target,
   resources,
   disabled = false,
-  label,
+  resource,
 }: {
   target: ResourcePreparation
   resources: ResourceState[]
   disabled?: boolean
-  label?: string
+  resource: string
 }) {
   const { t } = useTranslation()
   const store = useResourcesStore()
@@ -21,7 +21,10 @@ export function ResourceDownloadAction({
   return (
     <button
       className="download-action"
-      aria-label={!busy && !resumable ? label : undefined}
+      aria-label={t(
+        busy ? 'settings.cancelFor' : resumable ? 'settings.resumeFor' : 'settings.downloadFor',
+        { resource },
+      )}
       disabled={!busy && (store.pending || disabled)}
       onClick={() => void (busy ? store.cancel() : store.prepare(target))}
     >

@@ -1,5 +1,5 @@
-import { Menu, type MenuItemConstructorOptions } from 'electron'
-import type { ProjectCommand } from '../shared/ProjectCommands'
+import { ipcMain, type BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
+import { PROJECT_MENU_READY, projectCommands, type ProjectCommand } from '../shared/ProjectCommands'
 import type { Locale } from '../shared/i18n/locale.types'
 import { createTranslator } from '../shared/i18n/createTranslator'
 
@@ -7,29 +7,25 @@ export function installProjectMenu(
   locale: Locale,
   dispatch: (command: ProjectCommand) => void,
   openRecentDiagnostic?: () => void,
+  ready = true,
 ): void {
   const t = createTranslator(locale).getFixedT(locale)
-  const command = (
-    label: string,
-    accelerator: string,
-    action: ProjectCommand,
-  ): MenuItemConstructorOptions => ({
-    label,
-    accelerator,
-    click: () => dispatch(action),
-  })
   const template: MenuItemConstructorOptions[] = [
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
     {
       label: t('app.fileMenu'),
       submenu: [
-        command(t('app.newProject'), 'CmdOrCtrl+N', 'new'),
-        command(t('app.openProject'), 'CmdOrCtrl+O', 'open'),
-        { type: 'separator' },
-        command(t('common.save'), 'CmdOrCtrl+S', 'save'),
-        command(t('app.saveAs'), 'CmdOrCtrl+Shift+S', 'save-as'),
-        { type: 'separator' },
-        command(t('app.closeProject'), 'CmdOrCtrl+W', 'close'),
+        ...projectCommands.flatMap<MenuItemConstructorOptions>(({ id, label, key }) => [
+          ...(id === 'save' || id === 'close' ? [{ type: 'separator' as const }] : []),
+          {
+            enabled: ready,
+            label: t(label),
+            accelerator: `CmdOrCtrl+${key}`,
+            click: () => {
+              if (ready) dispatch(id)
+            },
+          },
+        ]),
         ...(process.platform !== 'darwin' ? [{ role: 'quit' as const }] : []),
       ],
     },
@@ -42,4 +38,48 @@ export function installProjectMenu(
     },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+/** One readiness listener follows the active editor. A rebuilt menu cannot revive stale commands. */
+export function registerProjectMenu(
+  editor: BrowserWindow,
+  locale: () => Locale,
+  dispatch: (command: ProjectCommand) => void,
+  diagnostics: () => void,
+) {
+  let owner = editor
+  let ready = false
+  function refresh() {
+    const window = owner
+    installProjectMenu(
+      locale(),
+      (command) => {
+        if (ready && owner === window && !window.isDestroyed()) dispatch(command)
+      },
+      diagnostics,
+      ready,
+    )
+  }
+  ipcMain.on(PROJECT_MENU_READY, (event, value: unknown) => {
+    if (
+      typeof value !== 'boolean' ||
+      owner.isDestroyed() ||
+      event.sender !== owner.webContents ||
+      !event.senderFrame ||
+      event.senderFrame !== owner.webContents.mainFrame ||
+      ready === value
+    )
+      return
+    ready = value
+    refresh()
+  })
+  refresh()
+  return {
+    refresh,
+    replace(next: BrowserWindow) {
+      owner = next
+      ready = false
+      refresh()
+    },
+  }
 }

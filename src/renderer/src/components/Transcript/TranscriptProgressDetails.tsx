@@ -4,8 +4,10 @@ import { Icon } from '../ui/Icon'
 
 export function TranscriptProgressDetails({
   children,
+  label,
   defaultExpanded = false,
 }: {
+  label?: string
   children: ReactNode
   defaultExpanded?: boolean
 }) {
@@ -21,7 +23,7 @@ export function TranscriptProgressDetails({
         aria-controls={id}
         onClick={() => setExpanded((value) => !value)}
       >
-        {t('transcript.analysisDetails')}
+        {label ?? t('transcript.analysisDetails')}
         <Icon name="chevron" size={14} />
       </button>
       <div id={id} className="transcript-progress-details" hidden={!expanded}>

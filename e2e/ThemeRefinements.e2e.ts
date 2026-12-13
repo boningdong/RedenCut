@@ -1,5 +1,6 @@
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import { expect, test } from 'vitest'
 import type { Locator } from 'playwright'
 import { TRACK_COLORS } from '../src/shared/trackColors'
@@ -95,7 +96,7 @@ test('theme slots repaint real track waveforms and independent redaction without
       request: { purpose: 'open-project', selection: { type: 'project', name: projectName } },
     })
     await ui.call('browser_click', { target: '.project-name' })
-    await ui.call('browser_click', { target: 'button:text-is("Open Project")' })
+    await ui.call('browser_click', { target: 'role=menuitem[name="Open Project"]' })
     await expect.poll(() => ui.page.locator('.track-header').count()).toBe(10)
 
     async function assertLane(index: number, color: string) {
@@ -205,7 +206,7 @@ test('theme slots repaint real track waveforms and independent redaction without
 })
 
 test.each(['no-preference', 'reduce'] as const)(
-  'footer bounds details and restores focus on expiry with motion preference %s',
+  'footer expires success, bounds persistent details and restores focus on dismissal with motion preference %s',
   async (reducedMotion) => {
     const ui = new McpTestSession()
     try {
@@ -245,6 +246,15 @@ test.each(['no-preference', 'reduce'] as const)(
       const recheckStyle = await themeButtonStyle(recheck)
       expect(themeActionStyles).toEqual([recheckStyle, recheckStyle])
       await ui.call('browser_click', { target: 'button[data-value="theme"]' })
+      const refresh = ui.page.getByRole('button', { name: 'Refresh', exact: true })
+      const result = ui.page.locator('footer .theme-result')
+      const shell = ui.page.locator('.theme-result-shell')
+      await ui.call('browser_click', { target: 'role=button[name="Refresh"]' })
+      await expect.poll(() => result.getByRole('status').innerText()).toBe('Theme files refreshed.')
+      await expect.poll(() => result.count(), { timeout: 5_000 }).toBe(0)
+      await expect.poll(() => shell.evaluate((node) => node.getBoundingClientRect().height)).toBe(0)
+      expect(await refresh.evaluate((node) => node === document.activeElement)).toBe(true)
+
       const folder = join(ui.directory, 'user-data', 'themes')
       await mkdir(folder, { recursive: true })
       await Promise.all(
@@ -252,7 +262,6 @@ test.each(['no-preference', 'reduce'] as const)(
           writeFile(join(folder, `invalid-${index}.theme.json`), '{'),
         ),
       )
-      const shell = ui.page.locator('.theme-result-shell')
       const transitions = await shell.evaluateHandle((element) => {
         const observed: string[] = []
         new MutationObserver((records) =>
@@ -266,10 +275,8 @@ test.each(['no-preference', 'reduce'] as const)(
         })
         return observed
       })
-      await ui.call('browser_click', { target: '.theme-actions button:last-child' })
-      await expect
-        .poll(() => ui.page.locator('footer .theme-result').textContent())
-        .toContain('invalid-0.theme.json')
+      await ui.call('browser_click', { target: 'role=button[name="Refresh"]' })
+      await expect.poll(() => result.textContent()).toContain('invalid-0.theme.json')
       expect(await ui.page.locator('.theme-previews').textContent()).not.toContain(
         'invalid-0.theme.json',
       )
@@ -283,13 +290,16 @@ test.each(['no-preference', 'reduce'] as const)(
       expect(buttons.y + buttons.height).toBeLessThan(bounds.y + bounds.height)
       await ui.screenshot(`footer-detail-${reducedMotion}`)
       await ui.call('browser_click', { target: 'button:text-is("Hide file details")' })
+      expect(await details.isVisible()).toBe(false)
       await ui.call('browser_click', { target: 'button:text-is("Show file details")' })
-      await expect.poll(() => ui.page.locator('.theme-result').count(), { timeout: 13_000 }).toBe(0)
-      expect(
-        await ui.page
-          .locator('.theme-actions button:last-child')
-          .evaluate((element) => element === document.activeElement),
-      ).toBe(true)
+      // Actionable warnings must outlive the former ten-second expiry.
+      await wait(10_100)
+      expect(await details.isVisible()).toBe(true)
+      expect(await result.innerText()).toContain('invalid-0.theme.json')
+      await ui.screenshot(`footer-retained-${reducedMotion}`)
+      await ui.call('browser_click', { target: 'role=button[name="Dismiss result"]' })
+      await expect.poll(() => result.count()).toBe(0)
+      expect(await refresh.evaluate((node) => node === document.activeElement)).toBe(true)
       await expect
         .poll(() => shell.evaluate((element) => element.getBoundingClientRect().height))
         .toBe(0)

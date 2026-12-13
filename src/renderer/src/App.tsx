@@ -1,5 +1,6 @@
 import { needsProjectSave } from '@shared/ProjectSaveState'
 import type { ProjectCommand } from '@shared/ProjectCommands'
+import { useConfirmation } from './components/ui/UseConfirmation'
 import { ProjectMenu } from './components/project/ProjectMenu'
 import { hasSpeakerRerunImpact } from '@shared/SpeakerRerunImpact'
 import { useTrackContent } from './hooks/UseTrackContent'
@@ -11,7 +12,8 @@ import type { SpeechTaskSelection } from '@shared/SpeechTaskPlanner'
 import { saveSpeakerIdentities } from './actions/SpeakerIdentityActions'
 import { useSpeechBatchStore } from './stores/speechBatch.store'
 import type { PublicMessage } from '@shared/publicMessages'
-import { normalizePublicError, publicMessage } from './i18n/messages'
+import { TaskFailure } from './components/ui/TaskFeedback'
+import { normalizePublicError } from './i18n/messages'
 import { useTranslation } from './i18n/useTranslation'
 import { SettingsDialog } from './components/settings/SettingsDialog'
 import { OnboardingDialog } from './components/onboarding/OnboardingDialog'
@@ -94,7 +96,12 @@ interface OpenOperationLedger {
 type OpenOperationDescriptor =
   | { kind: 'manual' }
   | { kind: 'pending'; requestId: string }
-  | { kind: 'starter'; starterKind: 'sample' | 'empty'; onOutcome: (switched: boolean) => void }
+  | {
+      kind: 'starter'
+      onboarding?: boolean
+      starterKind: 'sample' | 'empty'
+      onOutcome: (switched: boolean) => void
+    }
 
 interface QueuedOpenOperation {
   descriptor: OpenOperationDescriptor
@@ -102,6 +109,9 @@ interface QueuedOpenOperation {
   reject: (reason: unknown) => void
 }
 
+function hasModal() {
+  return !!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')
+}
 function snapshotDraft(): ProjectDraft | null {
   const current = useEditorStore.getState().session
   if (!current) return null
@@ -118,9 +128,13 @@ export default function App() {
     new Map(),
   )
   const [importState, setImportState] = useState<ImportState | null>(null)
+  const [importError, setImportError] = useState<PublicMessage | null>(null)
+  const [saveError, setSaveError] = useState<PublicMessage | null>(null)
+  const [playbackError, setPlaybackError] = useState<PublicMessage | null>(null)
   const [error, setError] = useState<PublicMessage | null>(null)
   const [reportIds, setReportIds] = useState<string[] | null>(null)
   const [exportTrigger, setExportTrigger] = useState<HTMLButtonElement | null>(null)
+  const [showResources, setShowResources] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [settingsNavigationId, setSettingsNavigationId] = useState(0)
   const showOnboarding = useLocaleStore(
@@ -187,7 +201,10 @@ export default function App() {
               player.onTimeUpdate((time) =>
                 usePlaybackStore.getState().setCurrentTime(time, player.getOutputCurrentTime()),
               ),
-              player.onPlayStateChange(usePlaybackStore.getState().setPlaying),
+              player.onPlayStateChange((playing) => {
+                usePlaybackStore.getState().setPlaying(playing)
+                if (playing && playerRef.current === player) setPlaybackError(null)
+              }),
               player.onPreparationStateChange(usePlaybackStore.getState().setPreparing),
               player.onDurationChange((duration) => {
                 usePlaybackStore.getState().setDuration(duration, player.getOutputDuration())
@@ -196,7 +213,9 @@ export default function App() {
                   .setCurrentTime(player.getCurrentTime(), player.getOutputCurrentTime())
               }),
               player.onEnded(() => usePlaybackStore.getState().setPlaying(false)),
-              player.onError((playbackError) => setError(normalizePublicError(playbackError))),
+              player.onError((reason) => {
+                if (playerRef.current === player) setPlaybackError(normalizePublicError(reason))
+              }),
               attachRedactionPreview(player),
             ],
           }
@@ -242,7 +261,12 @@ export default function App() {
         setAudioPlayerInstance(prepared.player)
         loadEditorSession(result, request.retainVisibleEditorState || preserveDirty)
         setWaveforms(prepared.waveforms)
-        setError(null)
+        setPlaybackError(null)
+        if (!request.retainVisibleEditorState && !request.importLedger) {
+          setError(null)
+          setSaveError(null)
+          setImportError(null)
+        }
       },
       async (prepared) => {
         prepared.subscriptions.forEach((unsubscribe) => unsubscribe())
@@ -412,7 +436,7 @@ export default function App() {
             next.set(source.id, new BinaryWaveformDataProvider(source.cache))
         return next
       })
-      if (registrationError) setError(registrationError)
+      if (registrationError) setImportError(registrationError)
     },
     [loadEditorSession],
   )
@@ -443,7 +467,7 @@ export default function App() {
                 transcriptJobMatches(transcriptJob.current, progress) &&
                 sessionMatchesTranscriptJob(useEditorStore.getState().session, progress)
               )
-                setError(normalizePublicError(reason))
+                useSpeechBatchStore.getState().fail(normalizePublicError(reason))
             },
           )
       }),
@@ -591,7 +615,8 @@ export default function App() {
             operation.descriptor.onOutcome(result.outcome === 'switched')
           operation.resolve()
         } catch (reason) {
-          setError(normalizePublicError(reason))
+          if (operation.descriptor.kind !== 'starter' || !operation.descriptor.onboarding)
+            setError(normalizePublicError(reason))
           operation.reject(reason)
         } finally {
           usePreparationProgressStore.getState().end(captured.request.operationId)
@@ -672,10 +697,10 @@ export default function App() {
         }
         invalidateTranscriptJobForSession(useEditorStore.getState().session)
         invalidateImportJobForSession(useEditorStore.getState().session)
-        setError(null)
+        setSaveError(null)
       } catch (reason) {
         if (sameSession(useEditorStore.getState().session, currentSession))
-          setError(normalizePublicError(reason))
+          setSaveError(normalizePublicError(reason))
       }
     },
     [
@@ -699,10 +724,26 @@ export default function App() {
     return switched
   }, [enqueueOpen])
 
+  const [modalOpen, setModalOpen] = useState(false)
+  useEffect(() => {
+    const sync = () => setModalOpen(hasModal())
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['open', 'aria-modal', 'role'],
+    })
+    return () => observer.disconnect()
+  }, [])
+  const menuReady = !!session && !importState && !modalOpen
+  useEffect(() => {
+    window.electronAPI.project.setMenuReady?.(menuReady)
+  }, [menuReady])
   const runProjectCommand = useCallback(
     (command: ProjectCommand) => {
-      if (importState || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]'))
-        return
+      if (!useEditorStore.getState().session || importState || hasModal()) return
       const operation =
         command === 'save'
           ? save(false)
@@ -805,7 +846,7 @@ export default function App() {
         revision: submittedSession.revision,
       }
       usePreparationProgressStore.getState().beginImport(importJob.current, selection.displayName)
-      setError(null)
+      setImportError(null)
       try {
         const imported = await window.electronAPI.audio.startImport({
           workspaceToken: submittedSession.workspaceToken,
@@ -846,7 +887,7 @@ export default function App() {
           importJobMatches(importJob.current, identity) &&
           sessionMatchesTranscriptJob(useEditorStore.getState().session, identity)
         )
-          setError(normalizePublicError(reason))
+          setImportError(normalizePublicError(reason))
       } finally {
         releaseAudioDropCommit(id)
         const identity = {
@@ -882,6 +923,7 @@ export default function App() {
     }
   }, [importState])
 
+  const { confirmAction, confirmation } = useConfirmation()
   const generateTranscript = useCallback(
     async (
       trackId?: string,
@@ -902,12 +944,9 @@ export default function App() {
         revision: currentSession.revision,
       }
       transcriptJob.current = job
-      useSpeechBatchStore.getState().begin()
-      setError(null)
       try {
         const draft = snapshotDraft()
         if (!draft) return
-        speechDraft.current = draft
         const resetsLabels =
           (tasks.text === 'replace' || tasks.speakers === 'replace') &&
           (hasSpeakerRerunImpact(currentSession.speakerIdentities, sourceIds) ||
@@ -919,8 +958,20 @@ export default function App() {
                   analysis.speakerLabelOverrides.length > 0,
               ))
         const confirmSpeakerLabelReset =
-          resetsLabels && window.confirm(t('dialogs.resetSpeakerNames'))
-        if (resetsLabels && !confirmSpeakerLabelReset) return
+          resetsLabels &&
+          (await confirmAction(
+            tasks.text === 'skip' ? 'speakers' : tasks.speakers === 'skip' ? 'text' : 'both',
+          ))
+        if (
+          resetsLabels &&
+          (!confirmSpeakerLabelReset ||
+            !transcriptJobMatches(transcriptJob.current, job) ||
+            !sessionMatchesTranscriptJob(useEditorStore.getState().session, job) ||
+            draft.tracks !== useTimelineStore.getState().tracks)
+        )
+          return
+        speechDraft.current = draft
+        useSpeechBatchStore.getState().begin(tasks.text === 'skip' ? 'speakers' : 'text')
         const unavailable = await window.electronAPI.speechAnalysis.checkAvailability(tasks)
         if (
           transcriptJobMatches(cancelledTranscriptJob.current, job) ||
@@ -960,7 +1011,7 @@ export default function App() {
         )
           if (transcriptJobMatches(cancelledTranscriptJob.current, job))
             useSpeechBatchStore.getState().finishCancelled()
-          else setError(normalizePublicError(reason))
+          else useSpeechBatchStore.getState().fail(normalizePublicError(reason))
       } finally {
         if (transcriptJobMatches(transcriptJob.current, job)) {
           transcriptJob.current = null
@@ -968,7 +1019,7 @@ export default function App() {
         }
       }
     },
-    [applyBackgroundSession, t],
+    [applyBackgroundSession, confirmAction],
   )
 
   const cancelSpeechAnalysis = useCallback(() => {
@@ -980,7 +1031,7 @@ export default function App() {
         transcriptJobMatches(transcriptJob.current, job) &&
         sessionMatchesTranscriptJob(useEditorStore.getState().session, job)
       )
-        setError(normalizePublicError(reason))
+        useSpeechBatchStore.getState().fail(normalizePublicError(reason))
     })
   }, [])
 
@@ -991,6 +1042,11 @@ export default function App() {
       (maximum, clip) => Math.max(maximum, clip.outputStart + clip.sourceEnd - clip.sourceStart),
       0,
     )
+  const openDiagnostics = (ids: string[]) => {
+    setReportIds(ids)
+    setSettingsNavigationId((value) => value + 1)
+    setShowSettings(true)
+  }
   const exportDraft = exportTrigger ? snapshot() : null
 
   return (
@@ -1013,13 +1069,13 @@ export default function App() {
                 ? session.workspace.displayName
                 : t('app.untitled')
             }
-            disabled={!session || Boolean(importState)}
+            disabled={!menuReady}
             onCommand={runProjectCommand}
           />
         </div>
         <div className="project-actions">
           <span className="project-save-state">
-            <i data-dirty={isDirty} />
+            <i data-dirty={isDirty || session?.workspace.kind !== 'saved'} />
             {session?.workspace.kind === 'temporary'
               ? t('app.notSavedProject')
               : isDirty
@@ -1048,41 +1104,47 @@ export default function App() {
         </div>
       </header>
 
-      <LocaleNotice />
+      {!showSettings && !showOnboarding && <LocaleNotice />}
       {error && (
-        <div
-          role="alert"
-          style={{
-            padding: '8px 12px',
-            color: 'var(--color-danger)',
-            borderBottom: '1px solid var(--color-border)',
-          }}
+        <TaskFailure
+          message={error}
+          onDismiss={() => setError(null)}
+          onDiagnostics={openDiagnostics}
         >
-          {publicMessage(t, error)}
-          {error.diagnosticId && (
-            <>
-              <small>
-                {' '}
-                {t('diagnostics.ids')}: {error.diagnosticId}
-              </small>
-              <Button
-                size="sm"
-                onClick={() => {
-                  setReportIds([error.diagnosticId!])
-                  setShowSettings(true)
-                }}
-              >
-                {t('diagnostics.export')}
-              </Button>
-            </>
-          )}
-          {(error.reason === 'speech-alignment-model' ||
-            error.reason === 'speech-models-missing') && (
-            <Button size="sm" onClick={() => setShowSettings(true)}>
-              {t('diagnostics.openSettings')}
-            </Button>
-          )}
-        </div>
+          <Button size="sm" onClick={() => runProjectCommand('open')}>
+            {t('app.openProject')}
+          </Button>
+        </TaskFailure>
+      )}
+      {saveError && (
+        <TaskFailure
+          message={saveError}
+          onDismiss={() => setSaveError(null)}
+          onDiagnostics={openDiagnostics}
+        >
+          <Button size="sm" onClick={() => void save(true)}>
+            {t('app.saveAs')}
+          </Button>
+        </TaskFailure>
+      )}
+      {importError && (
+        <TaskFailure
+          message={importError}
+          onDismiss={() => setImportError(null)}
+          onDiagnostics={openDiagnostics}
+        >
+          <Button
+            size="sm"
+            disabled={!!importState}
+            onClick={() =>
+              void importAudio('copy').catch((reason) =>
+                setImportError(normalizePublicError(reason)),
+              )
+            }
+          >
+            {t('dialogs.importAudio')}
+          </Button>
+        </TaskFailure>
       )}
       <AudioPreparationProgress
         onCancel={() =>
@@ -1129,12 +1191,12 @@ export default function App() {
             isGenerating={isGenerating}
             generatingStatus={generatingStatus}
             onCancel={cancelSpeechAnalysis}
-            onOpenSettings={() => setShowSettings(true)}
-            onOpenDiagnostics={(ids) => {
-              setReportIds(ids)
+            onOpenSettings={() => {
+              setShowResources(true)
               setSettingsNavigationId((value) => value + 1)
               setShowSettings(true)
             }}
+            onOpenDiagnostics={openDiagnostics}
           />
         )}
         transport={(workspaceControls) => (
@@ -1144,16 +1206,27 @@ export default function App() {
           />
         )}
       />
+      {playbackError && (
+        <div className="playback-failure">
+          <TaskFailure
+            message={playbackError}
+            onDismiss={() => setPlaybackError(null)}
+            onDiagnostics={openDiagnostics}
+          />
+        </div>
+      )}
+      {confirmation}
       <MissingMediaDialog />
       {showSettings && (
         <SettingsDialog
           navigationId={settingsNavigationId}
-          initialTab={reportIds ? 'diagnostics' : 'general'}
+          initialTab={reportIds ? 'diagnostics' : showResources ? 'resources' : 'general'}
           diagnosticsRequest={
             reportIds?.length ? { kind: 'failure', diagnosticIds: reportIds } : { kind: 'recent' }
           }
           autoCollect={Boolean(reportIds?.length)}
           onClose={() => {
+            setShowResources(false)
             setShowSettings(false)
             setReportIds(null)
           }}
@@ -1166,6 +1239,7 @@ export default function App() {
             await enqueueOpen({
               kind: 'starter',
               starterKind,
+              onboarding: true,
               onOutcome: (value) => {
                 switched = value
               },

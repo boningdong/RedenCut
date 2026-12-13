@@ -90,7 +90,7 @@ html[data-theme='light'] .preferences-dialog {
   color: var(--theme-preference-on-accent, white);
   border-color: var(--fill);
 }
-.preferences-dialog button.primary:hover {
+.preferences-dialog button.primary:hover:enabled {
   filter: brightness(1.12);
 }
 .preferences-dialog button.outline {
@@ -1376,6 +1376,9 @@ html[data-theme='light'] .preferences-dialog {
 .preferences-dialog .diagnostic-privacy details p {
   margin-top: 8px;
 }
+.preferences-dialog .diagnostic-outcome {
+  margin-top: auto;
+}
 .preferences-dialog .diagnostic-actions {
   display: flex;
   justify-content: space-between;
@@ -1383,7 +1386,6 @@ html[data-theme='light'] .preferences-dialog {
   flex-wrap: wrap;
   gap: 10px;
   padding-top: 16px;
-  margin-top: auto;
   border-top: 1px solid var(--subtle);
 }
 .preferences-dialog .diagnostic-primary-actions {
@@ -1405,19 +1407,6 @@ html[data-theme='light'] .preferences-dialog {
 }
 .preferences-dialog .diagnostic-actions button.diagnostic-secondary:hover:not(:disabled) {
   background: var(--raised);
-}
-.preferences-dialog .diagnostic-actions button.primary {
-  background: var(--fill);
-  border-color: var(--fill);
-  color: white;
-}
-.preferences-dialog .diagnostic-actions button.primary:hover:not(:disabled) {
-  background: var(--fill);
-  filter: brightness(1.09);
-}
-.preferences-dialog .diagnostic-actions button:disabled {
-  opacity: 0.65;
-  cursor: default;
 }
 .preferences-dialog .diagnostic-error,
 .preferences-dialog .diagnostic-warning {
@@ -1471,4 +1460,53 @@ html[data-theme='light'] .preferences-dialog {
   .preferences-dialog .diagnostic-file > span:last-child {
     text-align: left;
   }
+}
+
+.preferences-dialog.confirmation {
+  width: min(400px, 95vw);
+  height: fit-content;
+  min-height: 0;
+  max-height: calc(100dvh - 40px);
+  overflow-wrap: anywhere;
+  padding: 22px;
+  background: var(--panel);
+}
+.preferences-dialog.confirmation h2 {
+  font-size: 18px;
+}
+.preferences-dialog.confirmation p {
+  margin: 10px 0 18px;
+  color: var(--secondary);
+}
+.preferences-dialog.confirmation button {
+  white-space: normal;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 4px 12px;
+}
+.preferences-dialog.confirmation .button-danger {
+  color: var(--danger);
+  border-color: currentColor;
+}
+
+.preferences-dialog .settings-nav .locale-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--secondary);
+  padding: 8px;
+  background: transparent;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.settings-nav .locale-notice span::before {
+  content: '⚠' / '';
+  margin-right: 5px;
+  color: var(--color-warning);
+}
+.preferences-dialog .settings-nav .locale-notice button {
+  color: var(--accent);
+  padding: 2px 0;
 }

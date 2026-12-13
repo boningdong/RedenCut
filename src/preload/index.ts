@@ -2,7 +2,11 @@ import {
   DiagnosticChannels,
   type DiagnosticCollectionRequest,
 } from '../shared/DiagnosticBundleTypes'
-import type { ProjectCommand, ProjectCloseRequest } from '../shared/ProjectCommands'
+import {
+  PROJECT_MENU_READY,
+  type ProjectCommand,
+  type ProjectCloseRequest,
+} from '../shared/ProjectCommands'
 import {
   PREPARED_PCM_CONNECT,
   PREPARED_PCM_PORT,
@@ -206,6 +210,7 @@ const api = {
     cancel: (request) => invokeSafe<void>(invoke, 'media-recovery:cancel', request),
   },
   project: {
+    setMenuReady: (ready: boolean) => ipcRenderer.send(PROJECT_MENU_READY, ready),
     respondToClose: (requestId: string, allowed: boolean) =>
       invoke('project:close-response', requestId, allowed) as Promise<boolean>,
     openStarter: (request: OpenProjectRequest, kind: 'sample' | 'empty') =>

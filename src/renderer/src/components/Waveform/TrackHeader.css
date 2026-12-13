@@ -190,11 +190,41 @@
 
 .waveform-update-status {
   position: sticky;
-  left: 4px;
+  left: 14px;
   top: 0;
   z-index: 8;
-  font-size: 9px;
-  color: var(--color-text-secondary);
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  margin: 22px 14px 0;
+  padding: 4px 9px;
+  font-size: 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  color: var(--color-text-primary);
   background: var(--color-bg-secondary);
   pointer-events: none;
+}
+.waveform-update-status [role='progressbar'] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.waveform-update-status i {
+  width: 14px;
+  height: 14px;
+  mask: radial-gradient(transparent 42%, black 45%);
+  border-radius: 50%;
+}
+.waveform-update-status[data-failed='true'] {
+  color: var(--color-danger);
+}
+.waveform-update-status button {
+  pointer-events: auto;
+  color: var(--color-accent);
+  font: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }

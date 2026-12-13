@@ -62,9 +62,9 @@ import {
 } from '../domain/TimelineSnapTargets'
 import { protectTimelineSnapshot, timelineValuesEqual } from '../domain/TimelineSnapshot'
 import {
-  changesLockedClip,
+  changedLockedClip,
   withoutClipProtection,
-  changesLockedRouting,
+  changedLockedRoutingClip,
   dissolveGroupsAfterRemoval,
   groupMembers,
 } from '../domain/ClipProtection'
@@ -111,10 +111,10 @@ type TimelineSelectionUpdate = Pick<
 >
 
 export type ClipEditBlockReason = 'lockedClip' | 'lockedGroup' | 'protectedMixChild'
-type ClipEditBlockHandler = (reason: ClipEditBlockReason) => void
+type ClipEditBlockHandler = (reason: ClipEditBlockReason, clipId?: string) => void
 
-export function reportClipEditBlock(reason: ClipEditBlockReason): false {
-  useTimelineStore.setState({ clipEditBlock: { reason } })
+export function reportClipEditBlock(reason: ClipEditBlockReason, clipId?: string): false {
+  useTimelineStore.setState({ clipEditBlock: { reason, clipId } })
   return false
 }
 
@@ -147,7 +147,8 @@ function commitTimelineEdit(
       timelineValuesEqual(current.timelineBookmarks, nextBookmarks))
   )
     return false
-  if (changesLockedClip(expected, next, changingLock)) return reportClipEditBlock('lockedClip')
+  const blocker = changedLockedClip(expected, next, changingLock)
+  if (blocker) return reportClipEditBlock('lockedClip', blocker.id)
   protectTimelineSnapshot(expected)
   protectTimelineSnapshot(next)
   useTimelineStore.setState((state) => ({
@@ -194,7 +195,7 @@ interface TimelineState {
   redoStack: HistoryEntry[]
   /** Changes whenever the active project timeline is replaced. */
   projectGeneration: number
-  clipEditBlock: { reason: ClipEditBlockReason } | null
+  clipEditBlock: { reason: ClipEditBlockReason; clipId?: string } | null
 
   // ── Initialisation ─────────────────────────────────────────────────────────
 
@@ -1093,8 +1094,9 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       next = synchronizeMixEdits(expected, next)
     }
     next = dissolveGroupsAfterRemoval(expected, next)
-    if (changesLockedClip(expected, next) || changesLockedRouting(expected, next)) {
-      onBlocked('lockedClip')
+    const locked = changedLockedClip(expected, next) ?? changedLockedRoutingClip(expected, next)
+    if (locked) {
+      onBlocked('lockedClip', locked.id)
       return false
     }
     // Active substitutions cannot become ambiguous or lose their raw source coverage.
@@ -1162,7 +1164,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
       editing &&
       get().tracks.some((track) => track.clips.some((clip) => clip.id === clipId && clip.locked))
     ) {
-      reportClipEditBlock('lockedClip')
+      reportClipEditBlock('lockedClip', clipId)
       return
     }
     const selection = get().timelineSelection

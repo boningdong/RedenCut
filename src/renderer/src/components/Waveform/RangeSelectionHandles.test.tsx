@@ -62,7 +62,7 @@ it('never previews an extension into a protected interval', () => {
       selection={selection}
       pxPerSec={100}
       duration={10}
-      isProtected={(next) => next.end > 5}
+      blockerFor={(next) => (next.end > 5 ? 'locked-neighbor' : undefined)}
       onCommit={onCommit}
       onBlocked={onBlocked}
     />,
@@ -74,5 +74,5 @@ it('never previews an extension into a protected interval', () => {
   expect(useEditorStore.getState().selection).toEqual(selection)
   fireEvent.pointerUp(window, { clientX: 600 })
   expect(onCommit).not.toHaveBeenCalled()
-  expect(onBlocked).toHaveBeenCalledOnce()
+  expect(onBlocked).toHaveBeenCalledExactlyOnceWith('locked-neighbor')
 })

@@ -1,7 +1,7 @@
 import React from 'react'
 
 interface ButtonProps extends React.ComponentPropsWithRef<'button'> {
-  variant?: 'primary' | 'ghost'
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost'
   size?: 'sm' | 'md'
 }
 

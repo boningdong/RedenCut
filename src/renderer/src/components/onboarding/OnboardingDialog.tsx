@@ -16,13 +16,20 @@ export function OnboardingDialog({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
   const skip = () => {
-    if (!pending) void useLocaleStore.getState().setOnboardingDisposition('skipped')
+    if (pending) return
+    setPending(true)
+    void useLocaleStore
+      .getState()
+      .setOnboardingDisposition('skipped')
+      .finally(() => setPending(false))
   }
   const start = async (kind: 'sample' | 'empty') => {
+    if (pending) return
     setPending(true)
     setError(false)
     try {
       if (await onStart(kind)) await useLocaleStore.getState().setOnboardingDisposition('completed')
+      else setError(true)
     } catch {
       setError(true)
     } finally {
@@ -35,22 +42,24 @@ export function OnboardingDialog({
       label={t('settings.welcome')}
       onClose={skip}
     >
-      {step === 'welcome' ? (
-        <WelcomeStep onSkip={skip} onContinue={() => setStep('prepare')} />
-      ) : (
-        <div className="setup-content">
-          {step === 'prepare' ? (
-            <PreparationStep onSkip={skip} onContinue={() => setStep('finish')} />
-          ) : (
-            <StartCreatingStep
-              pending={pending}
-              onStart={(kind) => void start(kind)}
-              onBack={() => setStep('prepare')}
-              onSkip={skip}
-            />
-          )}
-        </div>
-      )}
+      <div style={{ display: 'contents' }} inert={pending}>
+        {step === 'welcome' ? (
+          <WelcomeStep onSkip={skip} onContinue={() => setStep('prepare')} />
+        ) : (
+          <div className="setup-content">
+            {step === 'prepare' ? (
+              <PreparationStep onSkip={skip} onContinue={() => setStep('finish')} />
+            ) : (
+              <StartCreatingStep
+                pending={pending}
+                onStart={(kind) => void start(kind)}
+                onBack={() => setStep('prepare')}
+                onSkip={skip}
+              />
+            )}
+          </div>
+        )}
+      </div>
       <LocaleNotice />
       {error && (
         <p className="error-message" role="alert">

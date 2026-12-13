@@ -4,6 +4,8 @@ import { useTranslation } from '../../i18n/useTranslation'
 import { publicMessage } from '../../i18n/messages'
 import { SpeechProgressStatus } from './SpeechProgressStatus'
 import { TranscriptProgressDetails } from './TranscriptProgressDetails'
+import { TaskFailure } from '../ui/TaskFeedback'
+import { Icon } from '../ui/Icon'
 import { Button } from '../ui/Button'
 
 export function SpeechBatchProgress({
@@ -28,28 +30,73 @@ export function SpeechBatchProgress({
   const cancelled = useSpeechBatchStore((state) => state.cancelled)
   const summary = useSpeechBatchStore((state) => state.summary)
   const dismiss = useSpeechBatchStore((state) => state.dismissSummary)
+  const failure = useSpeechBatchStore((state) => state.failure)
+  const notice = failure && (
+    <TaskFailure message={failure} onDismiss={dismiss} onDiagnostics={onOpenDiagnostics}>
+      {onOpenSettings &&
+        [
+          'speech-alignment-model',
+          'speech-models-missing',
+          'whisper-model-missing',
+          'speech-alignment-resources',
+          'whisper-missing',
+          'runtime-unavailable',
+        ].includes(failure.reason) && (
+          <Button size="sm" onClick={onOpenSettings}>
+            {t('diagnostics.openResources')}
+          </Button>
+        )}
+    </TaskFailure>
+  )
   if (isGenerating)
     return (
-      <SpeechProgressStatus
-        key={progress?.audioSourceId}
-        status={status}
-        progress={progress}
-        textReady={textReady}
-        onCancel={onCancel}
-      />
+      <>
+        {notice}
+        <SpeechProgressStatus
+          key={progress?.audioSourceId}
+          status={status}
+          progress={progress}
+          textReady={textReady}
+          onCancel={onCancel}
+        />
+      </>
     )
-  if (!summary && !cancelled) return null
+  if (!summary && !cancelled) return notice
+  const warning = !!summary?.failures.length
+  const stopped = summary?.cancelled || cancelled
   return (
     <>
-      <div role="status" className="transcript-progress transcript-progress-complete">
+      {notice}
+      <div className="transcript-progress transcript-progress-complete">
         <div className="transcript-progress-row">
-          <span className="transcript-progress-phase">
-            {t(
-              summary?.cancelled || cancelled
-                ? 'transcript.batchStopped'
-                : summary?.failures.length
-                  ? 'transcript.analysisFailed'
-                  : 'transcript.analysisComplete',
+          {(warning || !stopped) && (
+            <Icon
+              name={warning ? 'warning' : 'circleCheck'}
+              style={{
+                flexShrink: 0,
+                color: warning ? 'var(--color-warning)' : 'var(--color-success)',
+              }}
+            />
+          )}
+          <span role={warning ? 'alert' : 'status'} className="transcript-progress-phase">
+            <span>
+              {t(
+                stopped
+                  ? 'transcript.batchStopped'
+                  : summary?.failures.length
+                    ? 'transcript.analysisFailed'
+                    : 'transcript.analysisComplete',
+              )}
+            </span>
+            {summary && summary.failures.length > 0 && (
+              <span className="transcript-progress-meta">
+                {' '}
+                ·{' '}
+                {t('transcript.processedSources', {
+                  completed: summary.completedCount,
+                  count: summary.sourceCount,
+                })}
+              </span>
             )}
           </span>
           <button
@@ -61,7 +108,9 @@ export function SpeechBatchProgress({
           </button>
         </div>
         {summary && (
-          <TranscriptProgressDetails defaultExpanded={summary.failures.length > 0}>
+          <TranscriptProgressDetails
+            label={summary.failures.length ? t('transcript.reviewFailure') : undefined}
+          >
             <p>
               {t(summary.cancelled ? 'transcript.batchCancelled' : 'transcript.batchComplete', {
                 count: summary.sourceCount,
@@ -94,7 +143,7 @@ export function SpeechBatchProgress({
                 )}
                 {failure.error.reason === 'speech-alignment-model' && onOpenSettings && (
                   <Button size="sm" onClick={onOpenSettings}>
-                    {t('diagnostics.openSettings')}
+                    {t('diagnostics.openResources')}
                   </Button>
                 )}
               </div>

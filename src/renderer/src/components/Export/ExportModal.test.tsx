@@ -119,10 +119,10 @@ describe('ExportModal', () => {
       expect(background).not.toHaveBeenCalled()
       expect((screen.getByRole('dialog') as HTMLDialogElement).open).toBe(true)
       fireEvent.click(button)
-      fireEvent.keyDown(button, { key: 'Escape', code: 'Escape' })
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' })
       expect(installed.cancellations).toHaveLength(1)
       expect(onClose).not.toHaveBeenCalled()
-      fireEvent.keyDown(button, { key: 'Escape', code: 'Escape' })
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' })
       expect(installed.cancellations).toHaveLength(1)
       await act(async () => {
         installed.cancellations[0].result.resolve('cancelled')
@@ -146,7 +146,7 @@ describe('ExportModal', () => {
     act(() => useLocaleStore.setState({ resolvedLocale: 'zh-CN' }))
     expect(screen.getByText('无法完成此操作。')).toBeTruthy()
     expect(screen.getByText('格式')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '取消' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy()
     expect(installed.exports).toHaveLength(1)
   })
 
@@ -174,6 +174,9 @@ describe('ExportModal', () => {
     })
     expect(screen.getByRole('heading', { name: 'Export Audio' })).toBeTruthy()
     expect(screen.getByText('50%')).toBeTruthy()
+    const meter = screen.getByRole('progressbar', { name: 'Exporting…' })
+    expect(meter.getAttribute('aria-valuenow')).toBe('50')
+    expect(meter).toMatchObject({ value: 50, max: 100 })
     expect(installed.exports).toHaveLength(1)
     expect(installed.exports[0].request).toMatchObject({
       format: 'flac',
@@ -218,6 +221,9 @@ describe('ExportModal', () => {
       })
     })
     expect(screen.getByText('50%')).toBeTruthy()
+    const meter = screen.getByRole('progressbar', { name: 'Exporting…' })
+    expect(meter.getAttribute('aria-valuenow')).toBe('50')
+    expect(meter).toMatchObject({ value: 50, max: 100 })
     act(() => {
       installed.progress()({
         jobId: 'export-a' as ExportJobId,
@@ -229,14 +235,14 @@ describe('ExportModal', () => {
       })
     })
     expect(screen.getByText('100%')).toBeTruthy()
-    expect(screen.queryByText('Done!')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Exporting…' })).toBeTruthy()
+    expect(screen.queryByText('Export complete')).toBeNull()
+    expect(screen.getByRole('progressbar', { name: 'Exporting…' })).toBeTruthy()
 
     await act(async () => {
       installed.exports[0].result.resolve(result('another-job', TOKEN_A, 7, true))
       await Promise.resolve()
     })
-    expect(screen.queryByText('Done!')).toBeNull()
+    expect(screen.queryByText('Export complete')).toBeNull()
   })
 
   it('keeps the modal open until visible cancellation is acknowledged and settled', async () => {
@@ -246,7 +252,7 @@ describe('ExportModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Export' }))
     await waitFor(() => expect(installed.exports).toHaveLength(1))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel export' }))
     expect(installed.cancellations[0].request).toEqual({
       jobId: 'export-a',
       workspaceToken: TOKEN_A,
@@ -267,7 +273,7 @@ describe('ExportModal', () => {
     render(<ExportModal session={session()} draft={session().draft} onClose={onClose} />)
     fireEvent.click(screen.getByRole('button', { name: 'Export' }))
     await waitFor(() => expect(installed.exports).toHaveLength(1))
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel export' }))
     await waitFor(() => expect(installed.cancellations).toHaveLength(1))
 
     await act(async () => {
@@ -279,10 +285,8 @@ describe('ExportModal', () => {
 
     expect(screen.queryByText('The operation was cancelled.')).toBeNull()
     expect(screen.getByRole('button', { name: 'Cancelling…' })).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Exporting…' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Exporting…' }))
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelling…' }))
     expect(installed.exports).toHaveLength(1)
     expect(onClose).not.toHaveBeenCalled()
 
@@ -299,7 +303,7 @@ describe('ExportModal', () => {
     render(<ExportModal session={session()} draft={session().draft} onClose={onClose} />)
     fireEvent.click(screen.getByRole('button', { name: 'Export' }))
     await waitFor(() => expect(installed.exports).toHaveLength(1))
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel export' }))
     await waitFor(() => expect(installed.cancellations).toHaveLength(1))
 
     await act(async () => {
@@ -308,12 +312,10 @@ describe('ExportModal', () => {
     })
 
     expect(screen.getByText('The operation could not be completed.')).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
     expect(onClose).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel export' }))
     await waitFor(() => expect(installed.cancellations).toHaveLength(2))
     await act(async () => {
       installed.cancellations[1].result.resolve('cancelled')
@@ -334,7 +336,7 @@ describe('ExportModal', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Export' }))
     await waitFor(() => expect(installed.exports).toHaveLength(1))
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel export' }))
     await waitFor(() => expect(installed.cancellations).toHaveLength(1))
 
     view.rerender(
@@ -390,14 +392,12 @@ describe('ExportModal', () => {
       await Promise.resolve()
     })
     expect(screen.queryByText('old export failed')).toBeNull()
-    expect((screen.getByRole('button', { name: 'Exporting…' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull()
 
     await act(async () => {
       installed.exports[1].result.resolve(result('export-b', TOKEN_B, 8, true))
       await Promise.resolve()
     })
-    expect(screen.getByText('Done!')).toBeTruthy()
+    expect(screen.getByText('Export complete')).toBeTruthy()
   })
 })

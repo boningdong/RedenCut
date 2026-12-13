@@ -55,7 +55,7 @@ export function SettingsDialog({
             </button>
           ))}
           <div className="spacer" />
-          <small className="muted">RedenCut</small>
+          <LocaleNotice />
         </nav>
         {tab === 'theme' ? (
           <ThemeSettings heading={heading} />
@@ -63,7 +63,6 @@ export function SettingsDialog({
           <section className="settings-main">
             {heading}
             <div className={`settings-scroll${tab === 'diagnostics' ? ' diagnostics-scroll' : ''}`}>
-              <LocaleNotice />
               {tab === 'general' ? (
                 <GeneralSettings />
               ) : tab === 'diagnostics' ? (

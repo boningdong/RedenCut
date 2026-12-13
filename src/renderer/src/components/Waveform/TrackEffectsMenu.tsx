@@ -1,14 +1,17 @@
-import { useCallback, useRef, useState } from 'react'
+import { useEffect, useCallback, useRef, useState } from 'react'
 import { useTranslation } from '../../i18n/useTranslation'
 import { AudioChoiceMenuRow } from '../ui/AudioChoiceMenuRow'
 import { Icon } from '../ui/Icon'
+import { openWithArrow } from '../ui/MenuTrigger'
 import { TrackControlPopover } from './TrackControlPopover'
 
 export function TrackEffectsMenu({
+  openRequest,
   active,
   normalized,
   onToggleNormalize,
 }: {
+  openRequest?: object
   active: boolean
   normalized: boolean
   onToggleNormalize(): void
@@ -16,6 +19,9 @@ export function TrackEffectsMenu({
   const { t } = useTranslation()
   const anchor = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (openRequest) setOpen(true)
+  }, [openRequest])
   const close = useCallback(() => setOpen(false), [])
   return (
     <>
@@ -25,6 +31,7 @@ export function TrackEffectsMenu({
         aria-pressed={active}
         aria-expanded={open}
         aria-haspopup="menu"
+        onKeyDown={(e) => openWithArrow(e, () => setOpen(true))}
         onClick={() => setOpen(!open)}
       >
         <span className="track-effects-symbol" aria-hidden="true">

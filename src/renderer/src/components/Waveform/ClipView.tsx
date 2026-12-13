@@ -1,3 +1,4 @@
+import { openWithArrow } from '../ui/MenuTrigger'
 import React from 'react'
 import type { Clip, ClipRedaction, Track } from '@shared/ProjectTypes'
 import { hasEnabledClipFade, type ClipFades } from '@shared/ClipFades'
@@ -37,7 +38,7 @@ interface Props {
   onRedactionPin?: React.ComponentProps<typeof ClipRedactionOverlay>['onPin']
   displayedFades?: ClipFades
   fadeMenuOpen?: boolean
-  onFadeMenu?(opener: HTMLButtonElement): void
+  onFadeMenu?(opener: HTMLButtonElement, last?: boolean): void
 }
 export function ClipView({
   clip,
@@ -183,6 +184,9 @@ export function ClipView({
           title={t('clipFades.effectsFor', { name: track.name })}
           aria-haspopup="menu"
           aria-expanded={Boolean(fadeMenuOpen)}
+          onKeyDown={(event) =>
+            openWithArrow(event, (last) => onFadeMenu(event.currentTarget, last))
+          }
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation()

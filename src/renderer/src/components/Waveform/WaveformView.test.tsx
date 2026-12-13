@@ -10,6 +10,7 @@ import { useTranscriptStore } from '../../stores/transcript.store'
 import { useTimelineStore } from '../../stores/TimelineStore'
 import { usePlaybackStore } from '../../stores/PlaybackStore'
 import type { WaveformDataProvider } from './WaveformDataProvider'
+import { WaveformPreparationStatus } from './WaveformPreparationStatus'
 import { WaveformView } from './WaveformView'
 import { TranscriptPanel } from '../Transcript/TranscriptPanel'
 
@@ -177,6 +178,11 @@ describe('WaveformView managed providers', () => {
     fireEvent.wheel(viewport, { deltaX: 20, deltaY: 1 })
     expect(follow.getAttribute('aria-pressed')).toBe('false')
     expect(controls.getByRole('status').textContent).toBe('Follow playback off')
+    Object.defineProperties(scrollbar, { clientWidth: { value: 200 }, scrollWidth: { value: 800 } })
+    fireEvent.keyDown(scrollbar, { key: 'End' })
+    expect([scrollbar.scrollLeft, viewport.scrollLeft]).toEqual([600, 600])
+    fireEvent.keyDown(scrollbar, { key: 'Home' })
+    expect([scrollbar.scrollLeft, viewport.scrollLeft]).toEqual([0, 0])
   })
 
   it('consumes the outside press, release, and click while leaving the following click usable', () => {
@@ -306,9 +312,17 @@ describe('WaveformView managed providers', () => {
     expect(linkButton.querySelector('svg')?.getAttribute('stroke-width')).toBe('1.7')
     expect(linkButton.querySelector('svg')?.getAttribute('stroke-linecap')).toBe('round')
     fireEvent.contextMenu(screen.getByLabelText(`${mix.name} track actions`))
+    for (const item of screen.getAllByRole('menuitem')) {
+      expect(item.querySelector('svg')).toBeTruthy()
+      expect(item.querySelector('kbd')).toBeNull()
+    }
     fireEvent.click(screen.getByRole('menuitem', { name: 'Hide linked recordings' }))
     expect(container.querySelector('[data-lane="child"]')).toBeNull()
     fireEvent.contextMenu(screen.getByLabelText(`${mix.name} track actions`))
+    for (const item of screen.getAllByRole('menuitem')) {
+      expect(item.querySelector('svg')).toBeTruthy()
+      expect(item.querySelector('kbd')).toBeNull()
+    }
     fireEvent.click(screen.getByRole('menuitem', { name: 'Show linked recordings' }))
     expect(container.querySelector('[data-lane="child"]')).not.toBeNull()
     fireEvent.click(linkButton)
@@ -407,20 +421,47 @@ describe('WaveformView managed providers', () => {
     })
   })
 
+  function applyLink() {
+    fireEvent.click(screen.getAllByLabelText('Linked recordings')[0])
+    fireEvent.click(screen.getByLabelText('Microphone'))
+    fireEvent.click(
+      screen.getByLabelText('These recordings are already aligned. Preserve their current timing.'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Link to Mix' }))
+  }
+
+  it('keeps a repeated Mix hint for two seconds after the latest successful link', async () => {
+    const { timeline } = setupMixTracks()
+    render(<WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />)
+    vi.useFakeTimers()
+    try {
+      const hint = 'Links updated · Undo available'
+      applyLink()
+      expect(screen.getByText(hint)).toBeTruthy()
+      await act(async () => {
+        vi.advanceTimersByTime(1500)
+        await timeline().undo()
+      })
+      expect(timeline().tracks[0].mixLink).toBeUndefined()
+      applyLink()
+      expect(timeline().tracks[0].mixLink?.stemTrackIds).toEqual(['child'])
+      await act(async () => {
+        vi.advanceTimersByTime(1999)
+      })
+      expect(screen.getByText(hint)).toBeTruthy()
+      await act(async () => {
+        vi.advanceTimersByTime(1)
+      })
+      expect(screen.queryByText(hint)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('explains why enrolling a protected recording fails and allows the same link after unlock', () => {
     const { timeline } = setupMixTracks()
     timeline().setClipsLocked(['child-clip'], true)
     render(<WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />)
-    const applyLink = () => {
-      fireEvent.click(screen.getAllByLabelText('Linked recordings')[0])
-      fireEvent.click(screen.getByLabelText('Microphone'))
-      fireEvent.click(
-        screen.getByLabelText(
-          'These recordings are already aligned. Preserve their current timing.',
-        ),
-      )
-      fireEvent.click(screen.getByRole('button', { name: 'Link to Mix' }))
-    }
     applyLink()
     expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
       'Ungroup and unlock the clips on this track before linking it to a Mix.',
@@ -558,33 +599,38 @@ describe('WaveformView managed providers', () => {
     },
   )
 
-  it('keeps the stem and replacement when confirmed removal would edit a locked master', () => {
+  it('keeps the stem and replacement when confirmed removal would edit a locked master', async () => {
     const { timeline, mix } = setupMixTracks()
     timeline().setMixLink(mix.id, ['child'])
     timeline().replaceMixSources(mix.id, 2, 4, ['child'])
     timeline().setClipsLocked([mix.clips[0].id], true)
-    const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true)
-    try {
-      render(<WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />)
-      const remove = screen.getByRole('button', { name: 'Remove Microphone' })
-      const { tracks, undoStack } = timeline()
-      fireEvent.click(remove)
-      expect(confirmation).toHaveBeenCalledWith(
-        'Removing this recording restores every affected replacement interval to Mix. Continue?',
-      )
-      expect(timeline().tracks).toBe(tracks)
-      expect(timeline().undoStack).toBe(undoStack)
-      expect(timeline().clipEditBlock?.reason).toBe('lockedClip')
-      act(() => {
-        timeline().setClipsLocked([mix.clips[0].id], false)
-      })
-      fireEvent.click(remove)
-      expect(confirmation).toHaveBeenCalledTimes(2)
-      expect(timeline().tracks).toHaveLength(1)
-      expect(timeline().tracks[0].clips[0].sourceOverrides).toEqual([])
-    } finally {
-      confirmation.mockRestore()
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true
+      this.querySelector('button')?.focus()
     }
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false
+    }
+    render(<WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />)
+    const remove = screen.getByRole('button', { name: 'Remove Microphone' })
+    const { tracks, undoStack } = timeline()
+    fireEvent.click(remove)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Remove recording' }))
+    })
+    expect(timeline().tracks).toBe(tracks)
+    expect(timeline().undoStack).toBe(undoStack)
+    expect(timeline().clipEditBlock?.reason).toBe('lockedClip')
+    act(() => {
+      timeline().setClipsLocked([mix.clips[0].id], false)
+    })
+    fireEvent.click(remove)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Remove recording' }))
+    })
+
+    expect(timeline().tracks).toHaveLength(1)
+    expect(timeline().tracks[0].clips[0].sourceOverrides).toEqual([])
   })
 
   it('clears stale replacement handles when history restores a larger applied interval', () => {
@@ -907,4 +953,21 @@ describe('WaveformView managed providers', () => {
     })
     transcript.remove()
   })
+})
+
+it('identifies Auto Level failures without attributing ordinary routing failures to it', () => {
+  const open = vi.fn()
+  const status = (autoLevel: boolean) => (
+    <WaveformPreparationStatus
+      display={{ autoLevel, failed: true, updating: false }}
+      onOpenEffects={open}
+    />
+  )
+  const { rerender } = render(status(true))
+  expect(screen.getByRole('alert').textContent).toBe('Auto Level · Waveform update failed')
+  fireEvent.click(screen.getByRole('button', { name: 'Open Effects' }))
+  expect(open).toHaveBeenCalledOnce()
+  rerender(status(false))
+  expect(screen.getByRole('alert').textContent).toBe('Waveform update failed')
+  expect(screen.queryByRole('button')).toBeNull()
 })

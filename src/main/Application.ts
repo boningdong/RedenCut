@@ -1,6 +1,6 @@
 import { DiagnosticChannels } from '../shared/DiagnosticBundleTypes'
 import { appLogger } from './logging/AppLogger'
-import { installProjectMenu } from './ProjectMenu'
+import { registerProjectMenu } from './ProjectMenu'
 import { ProjectCloseGuard } from './project/ProjectCloseGuard'
 import { registerPreparedAudioIpc } from './ipc/PreparedAudioIpc'
 import { MediaRecoveryCoordinator } from './project/MediaRecoveryCoordinator'
@@ -296,22 +296,21 @@ export function startRedenCut(
         return editor
       }
       let window = createEditorWindow()
-      const updateMenu = () =>
-        installProjectMenu(
-          appPreferences.getSnapshot().resolvedLocale,
-          (command) => {
-            void ensureWindow()
-              .then(() => window.webContents.send('project:command', command))
-              .catch(appLogger.reportError)
-          },
-          () => {
-            void ensureWindow()
-              .then(() => window.webContents.send(DiagnosticChannels.Open))
-              .catch(appLogger.reportError)
-          },
-        )
-      appPreferences.subscribe(updateMenu)
-      updateMenu()
+      const menu = registerProjectMenu(
+        window,
+        () => appPreferences.getSnapshot().resolvedLocale,
+        (command) => {
+          void ensureWindow()
+            .then(() => window.webContents.send('project:command', command))
+            .catch(appLogger.reportError)
+        },
+        () => {
+          void ensureWindow()
+            .then(() => window.webContents.send(DiagnosticChannels.Open))
+            .catch(appLogger.reportError)
+        },
+      )
+      appPreferences.subscribe(menu.refresh)
       const protectWindow = () => {
         window.on('close', (event) => {
           if (closeAllowed) return
@@ -376,6 +375,7 @@ export function startRedenCut(
       const ensureWindow = async () => {
         if (window.isDestroyed()) {
           window = createEditorWindow()
+          menu.replace(window)
           closeAllowed = false
           protectWindow()
           observeRendererLoad()

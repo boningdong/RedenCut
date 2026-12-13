@@ -16,3 +16,14 @@ it('opens project commands from the name and returns focus on Escape', () => {
   fireEvent.click(screen.getByRole('menuitem', { name: 'New Project' }))
   expect(command).toHaveBeenCalledWith('new')
 })
+
+it.each([
+  ['ArrowUp', 'Close Project'],
+  ['ArrowDown', 'New Project'],
+])('opens on %s at %s', (key, name) => {
+  render(<ProjectMenu name="Episode" disabled={false} onCommand={vi.fn()} />)
+  const trigger = screen.getByRole('button')
+  fireEvent.keyDown(trigger, { key })
+  expect(document.activeElement).toBe(screen.getByRole('menuitem', { name }))
+  expect(screen.getByRole('menu').querySelectorAll('kbd')).toHaveLength(5)
+})

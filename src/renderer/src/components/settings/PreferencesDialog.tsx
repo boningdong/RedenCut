@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import './preferences.css'
 export function PreferencesDialog({
   children,
@@ -12,16 +12,12 @@ export function PreferencesDialog({
   label: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!
     if (!dialog.open) dialog.showModal()
     return () => dialog.close()
   }, [])
-  const dismiss = () => {
-    // Native close restores the opener while the dialog is still attached.
-    ref.current?.close()
-    onClose()
-  }
+  // Only the owner can authorize unmount; layout cleanup closes while attached.
   return (
     <dialog
       ref={ref}
@@ -29,7 +25,7 @@ export function PreferencesDialog({
       aria-label={label}
       onCancel={(event) => {
         event.preventDefault()
-        dismiss()
+        onClose()
       }}
       onKeyDown={(event) => {
         event.stopPropagation()
@@ -41,7 +37,7 @@ export function PreferencesDialog({
         )
           return
         event.preventDefault()
-        dismiss()
+        onClose()
       }}
     >
       {children}
