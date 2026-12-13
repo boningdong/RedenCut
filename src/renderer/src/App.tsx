@@ -126,6 +126,7 @@ export default function App() {
   const [error, setError] = useState<PublicMessage | null>(null)
   const [reportIds, setReportIds] = useState<string[] | null>(null)
   const [exportTrigger, setExportTrigger] = useState<HTMLButtonElement | null>(null)
+  const [showResources, setShowResources] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [settingsNavigationId, setSettingsNavigationId] = useState(0)
   const showOnboarding = useLocaleStore(
@@ -455,7 +456,7 @@ export default function App() {
                 transcriptJobMatches(transcriptJob.current, progress) &&
                 sessionMatchesTranscriptJob(useEditorStore.getState().session, progress)
               )
-                setError(normalizePublicError(reason))
+                useSpeechBatchStore.getState().fail(normalizePublicError(reason))
             },
           )
       }),
@@ -985,7 +986,7 @@ export default function App() {
         )
           if (transcriptJobMatches(cancelledTranscriptJob.current, job))
             useSpeechBatchStore.getState().finishCancelled()
-          else setError(normalizePublicError(reason))
+          else useSpeechBatchStore.getState().fail(normalizePublicError(reason))
       } finally {
         if (transcriptJobMatches(transcriptJob.current, job)) {
           transcriptJob.current = null
@@ -1005,7 +1006,7 @@ export default function App() {
         transcriptJobMatches(transcriptJob.current, job) &&
         sessionMatchesTranscriptJob(useEditorStore.getState().session, job)
       )
-        setError(normalizePublicError(reason))
+        useSpeechBatchStore.getState().fail(normalizePublicError(reason))
     })
   }, [])
 
@@ -1165,12 +1166,12 @@ export default function App() {
             isGenerating={isGenerating}
             generatingStatus={generatingStatus}
             onCancel={cancelSpeechAnalysis}
-            onOpenSettings={() => setShowSettings(true)}
-            onOpenDiagnostics={(ids) => {
-              setReportIds(ids)
+            onOpenSettings={() => {
+              setShowResources(true)
               setSettingsNavigationId((value) => value + 1)
               setShowSettings(true)
             }}
+            onOpenDiagnostics={openDiagnostics}
           />
         )}
         transport={(workspaceControls) => (
@@ -1192,12 +1193,13 @@ export default function App() {
       {showSettings && (
         <SettingsDialog
           navigationId={settingsNavigationId}
-          initialTab={reportIds ? 'diagnostics' : 'general'}
+          initialTab={reportIds ? 'diagnostics' : showResources ? 'resources' : 'general'}
           diagnosticsRequest={
             reportIds?.length ? { kind: 'failure', diagnosticIds: reportIds } : { kind: 'recent' }
           }
           autoCollect={Boolean(reportIds?.length)}
           onClose={() => {
+            setShowResources(false)
             setShowSettings(false)
             setReportIds(null)
           }}

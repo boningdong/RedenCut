@@ -122,11 +122,13 @@ vi.mock('./components/Transcript/TranscriptPanel', () => ({
   }) => (
     <div>
       {workspaceControls}
+      <SpeechBatchProgress isGenerating={isGenerating} status={null} />
       <button onClick={() => onGenerate('track-1')}>Generate transcript</button>
       <button onClick={onCancel}>Cancel speech</button>
       <button onClick={() => onRun({ kind: 'all' }, { text: 'replace', speakers: 'replace' })}>
         Regenerate transcript
       </button>
+      <SpeechBatchProgress isGenerating={isGenerating} status={null} />
       <button onClick={() => onGenerate()}>Generate all</button>
       <span data-testid="generation-state">
         {String(isGenerating)}:{generatingStatus?.stage}
@@ -135,6 +137,7 @@ vi.mock('./components/Transcript/TranscriptPanel', () => ({
   ),
 }))
 
+import { SpeechBatchProgress } from './components/Transcript/SpeechBatchProgress'
 import App from './App'
 
 const SOURCE_A = '00000000-0000-4000-8000-000000000001' as AudioSourceId

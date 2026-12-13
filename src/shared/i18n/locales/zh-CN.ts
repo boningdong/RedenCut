@@ -1,6 +1,7 @@
 import type { TranslationResource } from './en'
 export const simplifiedChineseResources = {
   diagnostics: {
+    openResources: '打开模型和依赖项',
     title: '诊断',
     description: '收集最近的应用事件和日志，帮助排查问题。',
     privacy:

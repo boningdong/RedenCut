@@ -1,5 +1,6 @@
 export const englishResources = {
   diagnostics: {
+    openResources: 'Open Models & dependencies',
     title: 'Diagnostics',
     description: 'Collect recent logs to help investigate a problem.',
     privacy:
