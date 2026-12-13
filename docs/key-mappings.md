@@ -271,5 +271,5 @@ Temporary workspaces show Not saved as a project. Populated temporary workspaces
 Native window close and Quit wait for the protected transition before releasing the window or application resources; repeated requests share one pending decision.
 
 Track Name, Mute and Solo edits share chronological Undo/Redo with timeline and level edits. Reopening the rename field reads the current restored name. Marquee selection excludes read-only linked children. Saving unchanged Mix membership closes without an error.
-The focused timeline scrollbar handles its navigation keys and retains unrelated project shortcuts, including Save and Undo/Redo.
+The focused timeline scrollbar pans to the start with Home and the end with End, handles its arrow keys and retains unrelated project shortcuts, including Save and Undo/Redo.
 Export is a modal dialog: keyboard input cannot edit the background, Escape follows the export cancellation flow, and closing restores focus to the opening Export button when it is still available.

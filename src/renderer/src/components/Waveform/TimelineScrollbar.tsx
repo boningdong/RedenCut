@@ -61,6 +61,16 @@ export function TimelineScrollbar({
           ) {
             event.stopPropagation()
             if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) onManualPan?.()
+            // Chromium's native Home/End apply to the vertical axis, even on this horizontal rail.
+            if (event.key === 'Home' || event.key === 'End') {
+              event.preventDefault()
+              const rail = event.currentTarget
+              const left =
+                event.key === 'Home' ? 0 : Math.max(0, rail.scrollWidth - rail.clientWidth)
+              mirroredLeft.current = null
+              rail.scrollLeft = left
+              if (viewport.current) viewport.current.scrollLeft = left
+            }
           }
         }}
         onScroll={(event) => {

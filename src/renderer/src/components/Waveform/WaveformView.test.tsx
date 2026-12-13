@@ -178,6 +178,11 @@ describe('WaveformView managed providers', () => {
     fireEvent.wheel(viewport, { deltaX: 20, deltaY: 1 })
     expect(follow.getAttribute('aria-pressed')).toBe('false')
     expect(controls.getByRole('status').textContent).toBe('Follow playback off')
+    Object.defineProperties(scrollbar, { clientWidth: { value: 200 }, scrollWidth: { value: 800 } })
+    fireEvent.keyDown(scrollbar, { key: 'End' })
+    expect([scrollbar.scrollLeft, viewport.scrollLeft]).toEqual([600, 600])
+    fireEvent.keyDown(scrollbar, { key: 'Home' })
+    expect([scrollbar.scrollLeft, viewport.scrollLeft]).toEqual([0, 0])
   })
 
   it('consumes the outside press, release, and click while leaving the following click usable', () => {
