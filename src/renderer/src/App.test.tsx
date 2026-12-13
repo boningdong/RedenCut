@@ -1,5 +1,6 @@
 import { usePreparationProgressStore } from './stores/PreparationProgressStore'
 import { useSpeechBatchStore } from './stores/speechBatch.store'
+import type { SpeechTaskSelection } from '@shared/SpeechTaskPlanner'
 import type { PublicMessage } from '@shared/publicMessages'
 // @vitest-environment jsdom
 
@@ -115,10 +116,7 @@ vi.mock('./components/Transcript/TranscriptPanel', () => ({
   }: {
     workspaceControls?: React.ReactNode
     onGenerate: (trackId?: string) => void
-    onRun: (
-      scope: { kind: 'all' },
-      tasks: import('@shared/SpeechTaskPlanner').SpeechTaskSelection,
-    ) => void
+    onRun: (scope: { kind: 'all' }, tasks: SpeechTaskSelection) => void
     isGenerating: boolean
     onCancel?: () => void
     generatingStatus: { stage: string } | null
@@ -673,6 +671,14 @@ describe('App transcription job identity', () => {
       HTMLDialogElement.prototype.close = function () {
         this.open = false
       }
+      const previous = {
+        sourceCount: 1,
+        completedCount: 1,
+        reusedCount: 0,
+        cancelled: false,
+        failures: [],
+      }
+      act(() => useSpeechBatchStore.getState().finish(previous))
       fireEvent.click(screen.getByRole('button', { name: trigger }))
       expect(screen.getByRole('dialog', { name: 'Reset speaker information?' })).toBeTruthy()
       expect(screen.queryByRole('progressbar')).toBeNull()
@@ -682,6 +688,7 @@ describe('App transcription job identity', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
       })
       expect(requests).toHaveLength(0)
+      expect(useSpeechBatchStore.getState().summary).toBe(previous)
       act(() => useLocaleStore.setState({ resolvedLocale: 'zh-CN' }))
       fireEvent.click(screen.getByRole('button', { name: trigger }))
       expect(screen.queryByRole('progressbar')).toBeNull()
