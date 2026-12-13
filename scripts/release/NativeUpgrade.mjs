@@ -160,20 +160,50 @@ async function exercise(intent) {
     const shot = (name) => page.screenshot({ path: join(evidence, `${intent}-${name}.png`) })
     await click('Set up later')
     await click('Later')
-    // Exercise the installed macOS menu, not a renderer or updater test command.
-    run(
-      'osascript',
-      '-e',
-      `tell application "System Events"
-      tell first application process whose unix id is ${pid}
-        set frontmost to true
-        click menu item "Check for Updates…" of menu 1 of menu bar item 2 of menu bar 1
-      end tell
-    end tell`,
+    const changeLanguage = async (settings, locale, close) => {
+      await click(settings)
+      const dialog = page.getByRole('dialog')
+      await dialog.locator('select').selectOption(locale)
+      await dialog.getByRole('button', { name: close, exact: true }).click()
+      await dialog.waitFor({ state: 'hidden' })
+    }
+    const checkMenu = async (locale, command, expected, action) => {
+      const title = page.locator('#update-title')
+      await title.waitFor({ state: 'hidden' })
+      // Read the installed command from Accessibility, then invoke that same item.
+      const label = run(
+        'osascript',
+        '-e',
+        `tell application "System Events"
+          tell first application process whose unix id is ${pid}
+            set frontmost to true
+            set entry to menu item "${command}" of menu 1 of menu bar item 2 of menu bar 1
+            set actualLabel to name of entry
+            click entry
+            return actualLabel
+          end tell
+        end tell`,
+      )
+      assert.equal(label, command)
+      trace('menu', { pid, locale, label })
+      await page.getByRole('button', { name: action, exact: true }).waitFor()
+      const feedback = await title.innerText()
+      await shot(`manual-check-${locale}`)
+      assert.equal(feedback, expected)
+      trace('menu-feedback', { pid, locale, feedback })
+    }
+    if (intent === 'restart') {
+      await changeLanguage('Settings', 'zh-CN', '关闭')
+      await checkMenu('zh-CN', '检查更新…', `RedenCut ${pair.target} 已发布`, '立即更新')
+      await click('稍后')
+      await changeLanguage('设置', 'en', 'Close')
+    }
+    await checkMenu(
+      'en',
+      'Check for Updates…',
+      `RedenCut ${pair.target} is available`,
+      'Update Now',
     )
-    await page.getByRole('button', { name: 'Update Now' }).waitFor()
-    await shot('manual-check')
-    trace('menu', 'Check for Updates…')
     await click('Update Now')
     await page.keyboard.press('b')
     const dirty = page.locator('[data-redencut-dirty="true"]')

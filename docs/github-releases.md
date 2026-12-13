@@ -48,6 +48,8 @@ Use a disposable Apple Silicon GUI runner with Accessibility permission for Syst
 The workflow installs the older app under a writable run directory with a unique test bundle ID, profile and updater cache.
 It opens the native app menu, downloads the actual ZIP through the local feed, adds a bookmark, cancels the dirty sheet, and then accepts it.
 Inspect `native-update-evidence-<attempt>` for `restart.jsonl`, `quit.jsonl` and screenshots.
+The restart pass switches Settings to Chinese, invokes **检查更新…** from the macOS app menu, checks the Chinese target version notice, then restores English.
+Compare the `menu` and `menu-feedback` records with `restart-manual-check-zh-CN.png` and the English screenshots from both passes.
 The automatic restart must produce a second live process on its own; the independent Quit run must stay closed for 15 seconds after replacement before a manual launch.
 Missing UI permissions, absent traces, failed validation or wrong versions fail the rehearsal.
 
