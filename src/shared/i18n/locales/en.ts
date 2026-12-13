@@ -638,6 +638,7 @@ export const englishResources = {
     channelCount: '{{count}} ch',
   },
   transcript: {
+    processedSources: '{{completed}} of {{count}} sources processed',
     reviewFailure: 'Review failed sources',
     playbackNavigation: 'Playback navigation',
     followPlayback: 'Follow playback',

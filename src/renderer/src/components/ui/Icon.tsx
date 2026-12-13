@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 
 const paths = {
+  warning: 'M12 3 2 21h20L12 3ZM12 9v5m0 3v.2',
   activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
   monitor: 'M4 3h16a1 1 0 0 1 1 1v12H3V4a1 1 0 0 1 1-1M8 21h8M12 16v5',
   saveAs: 'M12 3v12m-5-5 5 5 5-5M4 16v5h9m6-5v6m-3-3h6',

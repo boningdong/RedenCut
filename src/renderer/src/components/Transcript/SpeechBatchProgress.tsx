@@ -5,6 +5,7 @@ import { publicMessage } from '../../i18n/messages'
 import { SpeechProgressStatus } from './SpeechProgressStatus'
 import { TranscriptProgressDetails } from './TranscriptProgressDetails'
 import { TaskFailure } from '../ui/TaskFeedback'
+import { Icon } from '../ui/Icon'
 import { Button } from '../ui/Button'
 
 export function SpeechBatchProgress({
@@ -61,21 +62,41 @@ export function SpeechBatchProgress({
       </>
     )
   if (!summary && !cancelled) return notice
+  const warning = !!(summary?.failures.length || summary?.cancelled || cancelled)
   return (
     <>
       {notice}
       <div className="transcript-progress transcript-progress-complete">
         <div className="transcript-progress-row">
+          <Icon
+            name={warning ? 'warning' : 'circleCheck'}
+            style={{
+              flexShrink: 0,
+              color: warning ? 'var(--color-danger)' : 'var(--color-success)',
+            }}
+          />
           <span
             role={summary?.failures.length ? 'alert' : 'status'}
             className="transcript-progress-phase"
           >
-            {t(
-              summary?.cancelled || cancelled
-                ? 'transcript.batchStopped'
-                : summary?.failures.length
-                  ? 'transcript.analysisFailed'
-                  : 'transcript.analysisComplete',
+            <span>
+              {t(
+                summary?.cancelled || cancelled
+                  ? 'transcript.batchStopped'
+                  : summary?.failures.length
+                    ? 'transcript.analysisFailed'
+                    : 'transcript.analysisComplete',
+              )}
+            </span>
+            {summary && summary.failures.length > 0 && (
+              <span className="transcript-progress-meta">
+                {' '}
+                ·{' '}
+                {t('transcript.processedSources', {
+                  completed: summary.completedCount,
+                  count: summary.sourceCount,
+                })}
+              </span>
             )}
           </span>
           <button

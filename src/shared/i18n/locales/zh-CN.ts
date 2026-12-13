@@ -614,6 +614,7 @@ export const simplifiedChineseResources = {
     channelCount: '{{count}} 个声道',
   },
   transcript: {
+    processedSources: '已处理 {{completed}} / {{count}} 个音频源',
     reviewFailure: '查看失败的来源',
     playbackNavigation: '播放位置导航',
     followPlayback: '跟随播放',
