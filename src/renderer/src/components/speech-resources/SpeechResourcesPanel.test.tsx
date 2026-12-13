@@ -111,8 +111,8 @@ it.each([
   const snapshot = useResourcesStore.getState().snapshot!
   snapshot.resources[0] = { ...snapshot.resources[0], status: 'failed', error }
   render(<SpeechResourcesPanel />)
-  expect(screen.getByRole('status', { name: `Transcription model: ${label}` })).toBeTruthy()
-  expect(screen.getByRole('alert').textContent).toContain(help)
+  expect(screen.getByRole('alert', { name: `Transcription model: ${label}` })).toBeTruthy()
+  expect(screen.getByText((text) => text.includes(help))).toBeTruthy()
 })
 
 it('shows development instructions, blocks model downloads, and unlocks after validation', async () => {
