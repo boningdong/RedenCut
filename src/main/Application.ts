@@ -1,4 +1,7 @@
 import { DiagnosticChannels } from '../shared/DiagnosticBundleTypes'
+import { UpdateChannels } from '../shared/UpdateTypes'
+import { UpdateController, type UpdateSource } from './updates/UpdateController'
+import { macUpdates } from './updates/MacUpdates'
 import { appLogger } from './logging/AppLogger'
 import { registerProjectMenu } from './ProjectMenu'
 import { ProjectCloseGuard } from './project/ProjectCloseGuard'
@@ -62,6 +65,7 @@ import { AudioDropSessions, type AudioDropSource } from './audio/import/AudioDro
 export function startRedenCut(
   audioDropSource?: AudioDropSource,
   mainOutputDirectory = __dirname,
+  updateFixture?: (check: () => void) => UpdateSource,
 ): void {
   // Isolation must precede the single-instance lock and all workspace initialization.
   const harnessMode = configureHarnessStartup(app, process.env)
@@ -105,7 +109,7 @@ export function startRedenCut(
         { scheme: 'redencut', privileges: { secure: true, supportFetchAPI: true, stream: true } },
       ])
     },
-    initialize: async () => {
+    initialize: async (restart) => {
       if (process.platform === 'darwin') app.dock?.setIcon(appIcon)
       await appLogger.initialize(app.getPath('logs'))
       const diagnosticLog = await DiagnosticLog.create(app.getPath('logs'))
@@ -296,6 +300,37 @@ export function startRedenCut(
         return editor
       }
       let window = createEditorWindow()
+      const checkUpdates = () => {
+        void ensureWindow()
+          .then(() => {
+            if (window.isMinimized()) window.restore()
+            window.show()
+            return updates?.check(true)
+          })
+          .catch(appLogger.reportError)
+      }
+      const source = harnessMode && updateFixture ? updateFixture(checkUpdates) : macUpdates()
+      const updates = source
+        ? new UpdateController(
+            app.getVersion(),
+            source,
+            (snapshot) => {
+              if (!window.isDestroyed()) window.webContents.send(UpdateChannels.changed, snapshot)
+            },
+            restart,
+          )
+        : undefined
+      const ownsEditor = (event: Electron.IpcMainInvokeEvent) =>
+        !window.isDestroyed() &&
+        event.sender === window.webContents &&
+        !!event.senderFrame &&
+        event.senderFrame === window.webContents.mainFrame
+      ipcMain.handle(UpdateChannels.read, (event) =>
+        ownsEditor(event) ? (updates?.snapshot ?? null) : null,
+      )
+      ipcMain.handle(UpdateChannels.action, (event, action, version) => {
+        if (ownsEditor(event)) return updates?.action(action, version)
+      })
       const menu = registerProjectMenu(
         window,
         () => appPreferences.getSnapshot().resolvedLocale,
@@ -309,6 +344,7 @@ export function startRedenCut(
             .then(() => window.webContents.send(DiagnosticChannels.Open))
             .catch(appLogger.reportError)
         },
+        updates ? checkUpdates : undefined,
       )
       appPreferences.subscribe(menu.refresh)
       const protectWindow = () => {
@@ -386,6 +422,7 @@ export function startRedenCut(
       }
       observeRendererLoad()
       protectWindow()
+      updates?.start()
       app.on('activate', () => {
         void ensureWindow().catch(appLogger.reportError)
       })
@@ -408,6 +445,7 @@ export function startRedenCut(
           return allowed
         },
         shutdown: async () => {
+          updates?.stop()
           await Promise.all([developmentEnvironment?.shutdown(), resources.shutdown()])
           await mediaRecovery.shutdown()
           await barrier.shutdown()

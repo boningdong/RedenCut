@@ -1,4 +1,5 @@
 export const englishResources = {
+  updates: { check: 'Check for Updates…' },
   diagnostics: {
     openResources: 'Open Models & dependencies',
     title: 'Diagnostics',

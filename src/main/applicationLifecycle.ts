@@ -28,7 +28,7 @@ interface ApplicationRuntime {
 interface ApplicationLifecycleDependencies {
   app: ApplicationLike
   preparePrimary?: () => void
-  initialize(): Promise<ApplicationRuntime>
+  initialize(restart: (install: () => void) => void): Promise<ApplicationRuntime>
   reportDiagnostic?: (error: unknown) => void
 }
 
@@ -53,6 +53,7 @@ export function startApplicationLifecycle({
   let shutdownComplete = false
   let shutdownPending = false
   let decidingQuit = false
+  let requestedInstall: (() => void) | undefined
 
   const drain = async () => {
     if (draining || !runtime || shuttingDown) return
@@ -102,6 +103,8 @@ export function startApplicationLifecycle({
     if (runtime?.canShutdown && !shuttingDown) {
       event?.preventDefault()
       decidingQuit = true
+      const install = requestedInstall
+      requestedInstall = undefined
       void runtime
         .canShutdown()
         .then(async (allowed) => {
@@ -112,7 +115,8 @@ export function startApplicationLifecycle({
             .then(() => runtime?.shutdown())
             .catch(reportDiagnostic)
           shutdownComplete = true
-          app.quit()
+          if (install) install()
+          else app.quit()
         })
         .catch(reportDiagnostic)
         .finally(() => {
@@ -140,7 +144,11 @@ export function startApplicationLifecycle({
   void app
     .whenReady()
     .then(async () => {
-      runtime = await initialize()
+      runtime = await initialize((install) => {
+        if (!runtime || decidingQuit || shuttingDown || requestedInstall) return
+        requestedInstall = install
+        app.quit()
+      })
       await drain()
     })
     .catch(reportDiagnostic)
