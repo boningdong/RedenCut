@@ -12,6 +12,7 @@ import {
   readReleaseState,
 } from './ReleaseState.mjs'
 import { signingIdentity } from './MacSigning.mjs'
+import { nativePair } from './NativePair.mjs'
 import { verifyBuildRecord } from '../ci/BuildArtifact.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -47,8 +48,19 @@ export async function prepareRelease({
     ((command, args) => {
       execFileSync(command, args, { cwd: root, env: environment, stdio: 'inherit' })
     })
-  const initial = await readReleaseState(root)
+  const source = await readReleaseState(root)
   const mode = signingIdentity(environment)?.mode ?? 'standard'
+  const pair = mode === 'update-test' ? nativePair(environment) : null
+  const initial = pair
+    ? {
+        ...source,
+        sourceVersion: source.version,
+        version: pair.target,
+        tag: `v${pair.target}`,
+        filename: `RedenCut-${pair.target}-arm64.dmg`,
+        prerelease: false,
+      }
+    : source
   const destination = join(root, 'dist-electron', 'releases', initial.tag)
   await mkdir(destination, { recursive: true })
   // A failed new build must never leave an older record eligible for upload.
@@ -74,7 +86,7 @@ export async function prepareRelease({
   await execute('hdiutil', ['verify', join(packaged, initial.filename)])
   if (buildRecord) await verifyBuildRecord({ root, recordPath: buildRecord, platform, arch })
   const final = await readReleaseState(root)
-  if (JSON.stringify(final) !== JSON.stringify(initial))
+  if (JSON.stringify(final) !== JSON.stringify(source))
     throw new Error('Source changed during release preparation; rebuild from a stable checkout.')
   const artifact = join(destination, initial.filename)
   await copyFile(join(packaged, initial.filename), artifact)

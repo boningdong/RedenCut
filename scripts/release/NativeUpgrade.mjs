@@ -1,0 +1,258 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { createServer } from 'node:http'
+import {
+  createReadStream,
+  existsSync,
+  readFileSync,
+  appendFileSync,
+  mkdirSync,
+  rmSync,
+  statSync,
+  realpathSync,
+} from 'node:fs'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { once } from 'node:events'
+import { _electron as electron } from 'playwright'
+import { nativePair } from './NativePair.mjs'
+import { verifyInventory } from './ReleaseState.mjs'
+
+assert.equal(process.platform, 'darwin')
+assert.equal(process.arch, 'arm64')
+const pair = nativePair(process.env)
+const root = resolve('dist-electron')
+const evidence = join(root, 'update-evidence')
+mkdirSync(evidence, { recursive: true })
+const directory = join(root, 'releases', `v${pair.target}`)
+const record = JSON.parse(readFileSync(join(directory, 'release.json'), 'utf8'))
+assert.equal(record.commit, process.env.GITHUB_SHA)
+assert.equal(record.mode, 'update-test')
+assert.equal(record.version, pair.target)
+await verifyInventory(directory, record, record, true)
+const zip = `RedenCut-${pair.target}-arm64.zip`
+const profile = join(homedir(), 'Library/Application Support', pair.identity)
+const launches = join(profile, 'launches.jsonl')
+const cache = join(homedir(), 'Library/Caches')
+const owned = [
+  profile,
+  join(cache, pair.updaterCacheDirName),
+  join(cache, pair.identity),
+  join(cache, `${pair.identity}.ShipIt`),
+]
+const history = () =>
+  existsSync(launches)
+    ? readFileSync(launches, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line))
+    : []
+const run = (tool, ...args) => execFileSync(tool, args, { encoding: 'utf8', timeout: 60000 }).trim()
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+async function wait(label, probe, timeout = 120000) {
+  const end = Date.now() + timeout
+  while (Date.now() < end) {
+    const result = probe()
+    if (result) return result
+    await delay(250)
+  }
+  throw new Error(`Timed out: ${label}`)
+}
+function verify(app, version) {
+  const plist = join(app, 'Contents/Info.plist')
+  assert.equal(run('plutil', '-extract', 'CFBundleIdentifier', 'raw', plist), pair.identity)
+  assert.equal(run('plutil', '-extract', 'CFBundleShortVersionString', 'raw', plist), version)
+  run(
+    'codesign',
+    '--verify',
+    '--deep',
+    '--strict',
+    '-R',
+    `anchor apple generic and certificate leaf[subject.OU] = "${process.env.REDENCUT_TEAM}"`,
+    app,
+  )
+  run('xcrun', 'stapler', 'validate', app)
+}
+function sheet(pid, button) {
+  const answer = run(
+    'osascript',
+    '-e',
+    `tell application "System Events"
+    tell first application process whose unix id is ${pid}
+      set frontmost to true
+      repeat 150 times
+        if exists sheet 1 of window 1 then exit repeat
+        delay 0.1
+      end repeat
+      tell sheet 1 of window 1
+        set choices to name of every button
+        if choices does not contain "Don't Save" or choices does not contain "Cancel" then error "Unexpected sheet"
+        ${button ? `click button "${button}"` : ''}
+        return choices
+      end tell
+    end tell
+  end tell`,
+  )
+  return answer
+}
+async function exercise(intent) {
+  const trace = (event, detail) =>
+    appendFileSync(
+      join(evidence, `${intent}.jsonl`),
+      JSON.stringify({ at: Date.now(), event, detail }) + '\n',
+    )
+  trace('candidate', {
+    commit: record.commit,
+    files: record.files,
+    identity: pair.identity,
+    team: process.env.REDENCUT_TEAM,
+  })
+  const requests = []
+  const server = createServer((req, res) => {
+    const path = new URL(req.url, pair.url).pathname
+    const name = path === '/latest-mac.yml' ? 'test-mac.yml' : path === `/${zip}` ? zip : null
+    if (!name || req.method !== 'GET') {
+      res.writeHead(404).end()
+      return
+    }
+    const file = join(directory, name)
+    const size = statSync(file).size
+    res.writeHead(200, {
+      'Content-Length': size,
+      'Content-Type': name === zip ? 'application/zip' : 'application/yaml',
+    })
+    res.on('finish', () => {
+      requests.push(name)
+      trace('served', { name, size })
+    })
+    createReadStream(file)
+      .on('error', () => res.destroy())
+      .pipe(res)
+  })
+  const install = join(root, `installed-${intent}`)
+  const app = join(install, 'RedenCut.app')
+  const executablePath = join(app, 'Contents/MacOS/RedenCut')
+  let session
+  try {
+    for (const path of owned)
+      assert.ok(!existsSync(path), `Expected fresh native test state: ${path}`)
+    mkdirSync(install)
+    run('ditto', join(root, 'update-previous/mac-arm64/RedenCut.app'), app)
+    verify(app, pair.previous)
+    server.listen(Number(new URL(pair.url).port), '127.0.0.1')
+    await once(server, 'listening')
+    session = await electron.launch({ executablePath, args: ['--lang=en-US'], timeout: 90000 })
+    const page = await session.firstWindow()
+    const pid = session.process().pid
+    const first = await wait('old launch', () => history()[0])
+    assert.equal(first.pid, pid)
+    assert.equal(first.version, pair.previous)
+    trace('old-running', first)
+    const click = (name) => page.getByRole('button', { name, exact: true }).click()
+    const shot = (name) => page.screenshot({ path: join(evidence, `${intent}-${name}.png`) })
+    await click('Set up later')
+    await click('Later')
+    // Exercise the installed macOS menu, not a renderer or updater test command.
+    run(
+      'osascript',
+      '-e',
+      `tell application "System Events"
+      tell first application process whose unix id is ${pid}
+        set frontmost to true
+        click menu item "Check for Updates…" of menu 1 of menu bar item 2 of menu bar 1
+      end tell
+    end tell`,
+    )
+    await page.getByRole('button', { name: 'Update Now' }).waitFor()
+    await shot('manual-check')
+    trace('menu', 'Check for Updates…')
+    await click('Update Now')
+    await page.keyboard.press('b')
+    const dirty = page.locator('[data-redencut-dirty="true"]')
+    await dirty.waitFor()
+    const ready = page.getByRole('button', { name: 'Restart to update', exact: true })
+    await ready.waitFor({ timeout: 300000 })
+    assert.ok(requests.includes(zip) && requests.includes('test-mac.yml'))
+    assert.equal(history().length, 1)
+    await shot('ready')
+    const depart = () => (intent === 'restart' ? ready.click() : page.keyboard.press('Meta+q'))
+    await depart()
+    trace('dirty-prompt', sheet(pid))
+    run('screencapture', '-x', join(evidence, `${intent}-dirty.png`))
+    sheet(pid, 'Cancel')
+    await dirty.waitFor()
+    await ready.waitFor()
+    assert.ok(alive(pid))
+    assert.equal(history().length, 1)
+    await shot('cancelled')
+    trace('cancelled', pid)
+    await depart()
+    trace('accepted', sheet(pid, "Don't Save"))
+    await wait('old process exit', () => !alive(pid))
+    trace('old-exit', pid)
+    await wait('bundle replacement', () => {
+      try {
+        return (
+          run(
+            'plutil',
+            '-extract',
+            'CFBundleShortVersionString',
+            'raw',
+            join(app, 'Contents/Info.plist'),
+          ) === pair.target
+        )
+      } catch {
+        return false
+      }
+    })
+    verify(app, pair.target)
+    trace('disk-version', pair.target)
+    if (intent === 'quit') {
+      const end = Date.now() + 15000
+      do {
+        assert.equal(history().length, 1, 'Ordinary quit relaunched')
+        assert.ok(
+          !run('ps', '-axo', 'command=')
+            .split('\n')
+            .some((line) => line.trim().startsWith(executablePath)),
+        )
+        await delay(300)
+      } while (Date.now() < end)
+      trace('stayed-closed', 15000)
+      run('open', '-n', app)
+      trace('manual-launch', pair.target)
+    }
+    const next = await wait('new process', () => history()[1])
+    assert.equal(next.version, pair.target)
+    assert.notEqual(next.pid, pid)
+    assert.equal(realpathSync(next.executable), realpathSync(executablePath))
+    assert.ok(alive(next.pid))
+    assert.equal(history().length, 2)
+    trace('new-running', next)
+  } catch (error) {
+    trace('failure', String(error))
+    throw error
+  } finally {
+    server.closeAllConnections()
+    server.close()
+    for (const item of history()) {
+      if (item.executable === executablePath && alive(item.pid)) {
+        process.kill(item.pid, 'SIGKILL')
+        await wait('cleanup', () => !alive(item.pid))
+      }
+    }
+    if (session?.process().exitCode === null) session.process().kill('SIGKILL')
+    for (const path of [...owned, install]) rmSync(path, { recursive: true, force: true })
+  }
+}
+for (const path of owned) assert.ok(!existsSync(path), 'Refusing to reuse a preexisting profile')
+await exercise('restart')
+await exercise('quit')

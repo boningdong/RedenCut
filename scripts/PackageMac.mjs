@@ -10,6 +10,7 @@ import { stageSignedMacResources } from './release/StageSignedMacResources.mjs'
 import { checkRuntime } from './runtime/CheckRuntime.mjs'
 import { verifyBuildRecord } from './ci/BuildArtifact.mjs'
 import { buildMacAudioDrop } from './BuildMacAudioDrop.mjs'
+import { nativePair } from './release/NativePair.mjs'
 import { signingIdentity, sealApp, sealImage, zipApp } from './release/MacSigning.mjs'
 
 const repository = dirname(dirname(fileURLToPath(import.meta.url)))
@@ -55,8 +56,13 @@ async function main() {
   const configuration = require('../electron-builder.config.cjs')
   const identity = signingIdentity(process.env)
   const mode = identity?.mode ?? 'standard'
-  const version = require('../package.json').version
-  const config = { mode, identity: configuration.appId, updaterCacheDirName: 'redencut-updater' }
+  const pair = mode === 'update-test' ? nativePair(process.env) : null
+  const version = pair?.target ?? require('../package.json').version
+  const config = pair ?? {
+    mode,
+    identity: configuration.appId,
+    updaterCacheDirName: 'redencut-updater',
+  }
   if (process.platform !== 'darwin' || process.arch !== 'arm64')
     throw new Error('The managed release runtime currently supports macOS arm64 only.')
 
@@ -74,32 +80,50 @@ async function main() {
     const stagingArguments = ['--resources-dir', resources]
     if (options.modelsPath) stagingArguments.push('--models-path', options.modelsPath)
     await stageReleaseResources(stagingArguments)
-    await build({
-      projectDir: repository,
-      targets: Platform.MAC.createTarget(options.directory ? 'dir' : 'dmg'),
-      publish: 'never',
-      config: {
-        ...configuration,
-        forceCodeSigning: !!identity,
-        mac: {
-          ...configuration.mac,
-          ...(identity ? { identity: identity.team } : {}),
-          extraResources: [
-            ...configuration.mac.extraResources,
-            { from: audioDrop, to: 'native/AudioDrop.node' },
-          ],
-        },
-        afterSign: ({ appOutDir }) =>
-          stageSignedMacResources({
-            appPath: join(appOutDir, `${configuration.productName}.app`),
-            resourcesPath: resources,
-            entitlementsPath: join(repository, configuration.mac.entitlements),
-            ...(identity
-              ? { sign: (app, entitlements) => sealApp(identity, app, entitlements, config) }
+    const bundle = async (old = false) =>
+      build({
+        projectDir: repository,
+        targets: Platform.MAC.createTarget(old || options.directory ? 'dir' : 'dmg'),
+        publish: 'never',
+        config: {
+          ...configuration,
+          ...(pair
+            ? {
+                appId: pair.identity,
+                extraMetadata: { version: old ? pair.previous : pair.target },
+                directories: {
+                  output: old ? 'dist-electron/update-previous' : configuration.directories.output,
+                },
+              }
+            : {}),
+          forceCodeSigning: !!identity,
+          mac: {
+            ...configuration.mac,
+            ...(pair
+              ? {
+                  bundleVersion: old ? pair.previous : pair.target,
+                  bundleShortVersion: old ? pair.previous : pair.target,
+                }
               : {}),
-          }),
-      },
-    })
+            ...(identity ? { identity: identity.team } : {}),
+            extraResources: [
+              ...configuration.mac.extraResources,
+              { from: audioDrop, to: 'native/AudioDrop.node' },
+            ],
+          },
+          afterSign: ({ appOutDir }) =>
+            stageSignedMacResources({
+              appPath: join(appOutDir, `${configuration.productName}.app`),
+              resourcesPath: resources,
+              entitlementsPath: join(repository, configuration.mac.entitlements),
+              ...(identity
+                ? { sign: (app, entitlements) => sealApp(identity, app, entitlements, config) }
+                : {}),
+            }),
+        },
+      })
+    if (pair) await bundle(true)
+    await bundle()
     const appPath = join(repository, configuration.directories.output, 'mac-arm64/RedenCut.app')
     if (identity && !options.directory) {
       const prefix = join(repository, configuration.directories.output, `RedenCut-${version}-arm64`)
@@ -107,7 +131,7 @@ async function main() {
       await rm(`${prefix}.zip`, { force: true })
       zipApp(appPath, `${prefix}.zip`)
     }
-    await verifyMacDocumentType(appPath)
+    await verifyMacDocumentType(appPath, config.identity)
     const packagedAudioDrop = join(appPath, 'Contents/Resources/native/AudioDrop.node')
     execFileSync('xcrun', ['lipo', packagedAudioDrop, '-verify_arch', 'arm64'])
     execFileSync('codesign', ['--verify', '--strict', packagedAudioDrop])

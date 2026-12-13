@@ -1,12 +1,12 @@
 import { app, autoUpdater as native, shell } from 'electron'
-import { readFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MacUpdater } from 'electron-updater'
 import { latestRelease, releaseDirectory } from './ReleaseFeed'
 import type { UpdateSource } from './UpdateController'
 
 // Only the sealed package can select a feed. No environment or renderer override.
-export function macUpdates(): UpdateSource | undefined {
+function packageConfig() {
   if (!app.isPackaged || process.platform !== 'darwin' || process.arch !== 'arm64') return
   let config
   try {
@@ -23,6 +23,35 @@ export function macUpdates(): UpdateSource | undefined {
       !/^\d+\.\d+\.\d+$/.test(config.target))
   )
     return
+  if (test && config.url !== 'http://127.0.0.1:49372/') return
+  return config
+}
+
+// A Squirrel relaunch does not retain command-line profile flags.
+export function isolateUpgradeRun() {
+  const config = packageConfig()
+  if (config?.mode !== 'update-test') return
+  const profile = join(app.getPath('appData'), config.identity)
+  mkdirSync(profile, { recursive: true })
+  app.setPath('userData', profile)
+  app.setPath('sessionData', profile)
+  app.setAppLogsPath(join(profile, 'logs'))
+  app.once('ready', () => {
+    appendFileSync(
+      join(profile, 'launches.jsonl'),
+      JSON.stringify({
+        pid: process.pid,
+        version: app.getVersion(),
+        executable: process.execPath,
+        at: Date.now(),
+      }) + '\n',
+    )
+  })
+}
+export function macUpdates(): UpdateSource | undefined {
+  const config = packageConfig()
+  if (!config) return
+  const test = config.mode === 'update-test'
   const updater = new MacUpdater()
   updater.logger = null
   updater.allowDowngrade = false

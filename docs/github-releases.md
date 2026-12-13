@@ -40,6 +40,16 @@ Use `release.json` to distinguish candidates built from different commits with t
 Actions artifacts are retained for seven days; download the candidate before expiry.
 The test needs the same `HF_TOKEN` setup as a formal release and builds the native runtime afresh.
 
+### Native upgrade rehearsal
+
+`update-test` overrides only packaged versions (`0.0.1` → `0.0.2`), retaining the checkout version as `sourceVersion` in `v0.0.2/release.json`.
+Use a disposable Apple Silicon GUI runner with Accessibility permission for System Events and screenshot access, English menus, and loopback port 49372 available.
+The workflow installs the older app under a writable run directory with a unique test bundle ID, profile and updater cache.
+It opens the native app menu, downloads the actual ZIP through the local feed, adds a bookmark, cancels the dirty sheet, and then accepts it.
+Inspect `native-update-evidence-<attempt>` for `restart.jsonl`, `quit.jsonl` and screenshots.
+The automatic restart must produce a second live process on its own; the independent Quit run must stay closed for 15 seconds after replacement before a manual launch.
+Missing UI permissions, absent traces, failed validation or wrong versions fail the rehearsal.
+
 ## One-time repository setup
 
 1. Merge the packaging and release workflow commits into `main` before creating the first release tag.
