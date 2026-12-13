@@ -13,6 +13,7 @@ import type { Track } from '@shared/ProjectTypes'
 import { useTimelineStore } from '../../stores/TimelineStore'
 
 interface TrackHeaderProps {
+  effectsRequest?: object
   track: Track
   color?: string
   /** Called when user clicks Remove — parent decides whether to confirm. */
@@ -28,6 +29,7 @@ interface TrackHeaderProps {
 }
 
 export function TrackHeader({
+  effectsRequest,
   track,
   color = trackPresentationColor(track.color),
   onRemove,
@@ -195,6 +197,7 @@ export function TrackHeader({
             onCommit={(value) => setTrackVolume(track.id, value)}
           />
           <TrackEffectsMenu
+            openRequest={effectsRequest}
             active={track.effects.some((effect) => effect.enabled)}
             normalized={!!getNormalizeEffect(track)}
             onToggleNormalize={() => toggleTrackNormalize(track.id)}

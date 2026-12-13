@@ -457,6 +457,7 @@ export const englishResources = {
     preview: 'Waveform previews your changes as you edit.',
   },
   waveform: {
+    openEffects: 'Open Effects',
     playbackNavigation: 'Timeline playback navigation',
     followPlayback: 'Follow playback',
     jumpToPlayhead: 'Jump to playhead',

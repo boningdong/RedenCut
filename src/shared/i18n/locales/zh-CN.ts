@@ -438,6 +438,7 @@ export const simplifiedChineseResources = {
     preview: '编辑时可在波形中预览更改。',
   },
   waveform: {
+    openEffects: '打开效果',
     playbackNavigation: '时间轴播放位置导航',
     followPlayback: '跟随播放',
     jumpToPlayhead: '跳转到播放头',

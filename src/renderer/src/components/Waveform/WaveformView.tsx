@@ -154,6 +154,7 @@ export function WaveformView({
 }: WaveformViewProps) {
   const { t } = useTranslation()
   const clipboardAvailable = useTimelineClipboardStore((state) => state.contents !== null)
+  const [effectsRequest, requestEffects] = useState<{ trackId: string }>()
   const [mixFeedback, setMixFeedback] = useState('')
   useEffect(() => {
     if (!mixFeedback) return
@@ -828,6 +829,9 @@ export function WaveformView({
                   }}
                 >
                   <TrackHeader
+                    effectsRequest={
+                      effectsRequest?.trackId === track.id ? effectsRequest : undefined
+                    }
                     track={track}
                     color={trackColors.get(track.id)}
                     onRemove={handleRemoveTrack}
@@ -992,7 +996,10 @@ export function WaveformView({
                     >
                       {(waveformDisplays.get(track.id)?.updating ||
                         waveformDisplays.get(track.id)?.failed) && (
-                        <WaveformPreparationStatus display={waveformDisplays.get(track.id)!} />
+                        <WaveformPreparationStatus
+                          onOpenEffects={() => requestEffects({ trackId: track.id })}
+                          display={waveformDisplays.get(track.id)!}
+                        />
                       )}
                       {track.clips.map((clip) => {
                         const proposed = previewClips.get(clip.id)
