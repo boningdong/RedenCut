@@ -12,7 +12,8 @@ import type { SpeechTaskSelection } from '@shared/SpeechTaskPlanner'
 import { saveSpeakerIdentities } from './actions/SpeakerIdentityActions'
 import { useSpeechBatchStore } from './stores/speechBatch.store'
 import type { PublicMessage } from '@shared/publicMessages'
-import { normalizePublicError, publicMessage } from './i18n/messages'
+import { TaskFailure } from './components/ui/TaskFeedback'
+import { normalizePublicError } from './i18n/messages'
 import { useTranslation } from './i18n/useTranslation'
 import { SettingsDialog } from './components/settings/SettingsDialog'
 import { OnboardingDialog } from './components/onboarding/OnboardingDialog'
@@ -119,6 +120,9 @@ export default function App() {
     new Map(),
   )
   const [importState, setImportState] = useState<ImportState | null>(null)
+  const [importError, setImportError] = useState<PublicMessage | null>(null)
+  const [saveError, setSaveError] = useState<PublicMessage | null>(null)
+  const [playbackError, setPlaybackError] = useState<PublicMessage | null>(null)
   const [error, setError] = useState<PublicMessage | null>(null)
   const [reportIds, setReportIds] = useState<string[] | null>(null)
   const [exportTrigger, setExportTrigger] = useState<HTMLButtonElement | null>(null)
@@ -197,7 +201,9 @@ export default function App() {
                   .setCurrentTime(player.getCurrentTime(), player.getOutputCurrentTime())
               }),
               player.onEnded(() => usePlaybackStore.getState().setPlaying(false)),
-              player.onError((playbackError) => setError(normalizePublicError(playbackError))),
+              player.onError((reason) => {
+                if (playerRef.current === player) setPlaybackError(normalizePublicError(reason))
+              }),
               attachRedactionPreview(player),
             ],
           }
@@ -243,7 +249,12 @@ export default function App() {
         setAudioPlayerInstance(prepared.player)
         loadEditorSession(result, request.retainVisibleEditorState || preserveDirty)
         setWaveforms(prepared.waveforms)
-        setError(null)
+        setPlaybackError(null)
+        if (!request.retainVisibleEditorState && !request.importLedger) {
+          setError(null)
+          setSaveError(null)
+          setImportError(null)
+        }
       },
       async (prepared) => {
         prepared.subscriptions.forEach((unsubscribe) => unsubscribe())
@@ -413,7 +424,7 @@ export default function App() {
             next.set(source.id, new BinaryWaveformDataProvider(source.cache))
         return next
       })
-      if (registrationError) setError(registrationError)
+      if (registrationError) setImportError(registrationError)
     },
     [loadEditorSession],
   )
@@ -673,10 +684,10 @@ export default function App() {
         }
         invalidateTranscriptJobForSession(useEditorStore.getState().session)
         invalidateImportJobForSession(useEditorStore.getState().session)
-        setError(null)
+        setSaveError(null)
       } catch (reason) {
         if (sameSession(useEditorStore.getState().session, currentSession))
-          setError(normalizePublicError(reason))
+          setSaveError(normalizePublicError(reason))
       }
     },
     [
@@ -806,7 +817,7 @@ export default function App() {
         revision: submittedSession.revision,
       }
       usePreparationProgressStore.getState().beginImport(importJob.current, selection.displayName)
-      setError(null)
+      setImportError(null)
       try {
         const imported = await window.electronAPI.audio.startImport({
           workspaceToken: submittedSession.workspaceToken,
@@ -847,7 +858,7 @@ export default function App() {
           importJobMatches(importJob.current, identity) &&
           sessionMatchesTranscriptJob(useEditorStore.getState().session, identity)
         )
-          setError(normalizePublicError(reason))
+          setImportError(normalizePublicError(reason))
       } finally {
         releaseAudioDropCommit(id)
         const identity = {
@@ -905,7 +916,6 @@ export default function App() {
       }
       transcriptJob.current = job
       useSpeechBatchStore.getState().begin()
-      setError(null)
       try {
         const draft = snapshotDraft()
         if (!draft) return
@@ -1006,6 +1016,11 @@ export default function App() {
       (maximum, clip) => Math.max(maximum, clip.outputStart + clip.sourceEnd - clip.sourceStart),
       0,
     )
+  const openDiagnostics = (ids: string[]) => {
+    setReportIds(ids)
+    setSettingsNavigationId((value) => value + 1)
+    setShowSettings(true)
+  }
   const exportDraft = exportTrigger ? snapshot() : null
 
   return (
@@ -1034,7 +1049,7 @@ export default function App() {
         </div>
         <div className="project-actions">
           <span className="project-save-state">
-            <i data-dirty={isDirty} />
+            <i data-dirty={isDirty || session?.workspace.kind !== 'saved'} />
             {session?.workspace.kind === 'temporary'
               ? t('app.notSavedProject')
               : isDirty
@@ -1065,39 +1080,45 @@ export default function App() {
 
       <LocaleNotice />
       {error && (
-        <div
-          role="alert"
-          style={{
-            padding: '8px 12px',
-            color: 'var(--color-danger)',
-            borderBottom: '1px solid var(--color-border)',
-          }}
+        <TaskFailure
+          message={error}
+          onDismiss={() => setError(null)}
+          onDiagnostics={openDiagnostics}
         >
-          {publicMessage(t, error)}
-          {error.diagnosticId && (
-            <>
-              <small>
-                {' '}
-                {t('diagnostics.ids')}: {error.diagnosticId}
-              </small>
-              <Button
-                size="sm"
-                onClick={() => {
-                  setReportIds([error.diagnosticId!])
-                  setShowSettings(true)
-                }}
-              >
-                {t('diagnostics.export')}
-              </Button>
-            </>
-          )}
-          {(error.reason === 'speech-alignment-model' ||
-            error.reason === 'speech-models-missing') && (
-            <Button size="sm" onClick={() => setShowSettings(true)}>
-              {t('diagnostics.openSettings')}
-            </Button>
-          )}
-        </div>
+          <Button size="sm" onClick={() => runProjectCommand('open')}>
+            {t('app.openProject')}
+          </Button>
+        </TaskFailure>
+      )}
+      {saveError && (
+        <TaskFailure
+          message={saveError}
+          onDismiss={() => setSaveError(null)}
+          onDiagnostics={openDiagnostics}
+        >
+          <Button size="sm" onClick={() => void save(true)}>
+            {t('app.saveAs')}
+          </Button>
+        </TaskFailure>
+      )}
+      {importError && (
+        <TaskFailure
+          message={importError}
+          onDismiss={() => setImportError(null)}
+          onDiagnostics={openDiagnostics}
+        >
+          <Button
+            size="sm"
+            disabled={!!importState}
+            onClick={() =>
+              void importAudio('copy').catch((reason) =>
+                setImportError(normalizePublicError(reason)),
+              )
+            }
+          >
+            {t('dialogs.importAudio')}
+          </Button>
+        </TaskFailure>
       )}
       <AudioPreparationProgress
         onCancel={() =>
@@ -1159,6 +1180,13 @@ export default function App() {
           />
         )}
       />
+      {playbackError && (
+        <TaskFailure
+          message={playbackError}
+          onDismiss={() => setPlaybackError(null)}
+          onDiagnostics={openDiagnostics}
+        />
+      )}
       {confirmation}
       <MissingMediaDialog />
       {showSettings && (

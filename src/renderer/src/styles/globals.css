@@ -139,7 +139,8 @@ summary:focus-visible,
   background: #70b7b1;
 }
 .project-save-state i[data-dirty='true'] {
-  background: var(--color-warning);
+  background: transparent;
+  border: 1px solid currentColor;
 }
 .project-actions {
   display: flex;
@@ -1137,6 +1138,10 @@ button.transport-time-basis:is(:hover, :focus-visible) {
   outline-offset: -1px;
 }
 
+.project-header ~ .task-feedback {
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--color-border);
+}
 .task-feedback {
   display: flex;
   align-items: center;

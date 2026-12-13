@@ -1059,12 +1059,12 @@ describe('App transcription job identity', () => {
     api.audio.cancelImport.mockResolvedValueOnce('commit-won')
     fireEvent.click(screen.getByRole('button', { name: 'Add Track' }))
     await waitFor(() => expect(api.audio.startImport).toHaveBeenCalledOnce())
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel import' }))
     await waitFor(() => expect(api.audio.cancelImport).toHaveBeenCalledOnce())
     expect(screen.getByText('Cancelling…')).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
+    expect(
+      (screen.getByRole('button', { name: 'Cancel import' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
     mocks.registerAudioSource.mockReturnValueOnce(registration.promise)
     importing.resolve({ workspaceToken: TOKEN_A, revision: 1, jobId: 'job-a', value: imported })
     await waitFor(() => expect(screen.getByText('Preparing editor…')).toBeTruthy())

@@ -37,8 +37,8 @@ export function AudioPreparationProgress({ onCancel }: { onCancel: () => void })
       )}
       {percent !== undefined && <span className="audio-preparation-percent">{percent}%</span>}
       {importing && (
-        <Button size="sm" variant="ghost" disabled={!importing.canCancel} onClick={onCancel}>
-          {t(active.kind === 'open' ? 'preparation.cancelImport' : 'common.cancel')}
+        <Button size="sm" variant="secondary" disabled={!importing.canCancel} onClick={onCancel}>
+          {t('preparation.cancelImport')}
         </Button>
       )}
       <div

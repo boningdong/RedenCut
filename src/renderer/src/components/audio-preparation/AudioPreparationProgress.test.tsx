@@ -32,7 +32,7 @@ it('shows phase fraction, full filename tooltip and cancellation', () => {
   render(<AudioPreparationProgress onCancel={cancel} />)
   expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('42')
   expect(screen.getByTitle('long voice recording.wav')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel import' }))
   expect(cancel).toHaveBeenCalledOnce()
 })
 
