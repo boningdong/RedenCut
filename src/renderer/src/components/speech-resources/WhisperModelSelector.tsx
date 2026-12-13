@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from '../../i18n/useTranslation'
 import { useResourcesStore } from '../../stores/resources.store'
+import { openWithArrow } from '../ui/MenuTrigger'
 import { Icon } from '../ui/Icon'
 
 export function WhisperModelSelector({ disabled }: { disabled: boolean }) {
@@ -8,6 +9,7 @@ export function WhisperModelSelector({ disabled }: { disabled: boolean }) {
   const store = useResourcesStore()
   const models = store.snapshot?.whisperModels ?? []
   const selected = models.find((m) => m.id === store.snapshot?.selectedWhisperModelId)
+  const focusLast = useRef(false)
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -43,9 +45,10 @@ export function WhisperModelSelector({ disabled }: { disabled: boolean }) {
       if (!root.current?.contains(event.target as Node)) setOpen(false)
     }
     document.addEventListener('pointerdown', close)
-    root.current
-      ?.querySelector<HTMLButtonElement>('[aria-checked="true"]')
-      ?.focus({ preventScroll: true })
+    const buttons = root.current?.querySelectorAll<HTMLButtonElement>(
+      '[role=menuitemradio]:enabled',
+    )
+    buttons?.[focusLast.current ? buttons.length - 1 : 0]?.focus({ preventScroll: true })
     return () => document.removeEventListener('pointerdown', close)
   }, [open])
   if (!selected) return null
@@ -54,7 +57,7 @@ export function WhisperModelSelector({ disabled }: { disabled: boolean }) {
       className="whisper-selector"
       ref={root}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        if (open && event.key === 'Escape') {
           event.preventDefault()
           event.stopPropagation()
           setOpen(false)
@@ -87,7 +90,16 @@ export function WhisperModelSelector({ disabled }: { disabled: boolean }) {
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled || store.pending}
-        onClick={() => setOpen(!open)}
+        onKeyDown={(event) =>
+          openWithArrow(event, (last) => {
+            focusLast.current = last
+            setOpen(true)
+          })
+        }
+        onClick={() => {
+          focusLast.current = false
+          setOpen(!open)
+        }}
       >
         {t('settings.changeModel')}
         <Icon name="chevron" />

@@ -26,7 +26,7 @@ function isPrimaryPress(event: PointerEvent) {
   return event.isPrimary && event.button === 0
 }
 
-function consumeDismissalClick(pointerId: number) {
+export function consumeDismissalClick(pointerId: number) {
   // The menu unmounts on press, but the same gesture can still release and click underneath it.
   const guard = new AbortController()
   const options = { capture: true, signal: guard.signal }
@@ -71,7 +71,7 @@ export function EditorContextMenu({
   y,
   items,
   label,
-  consumeOutsidePrimaryClick = false,
+  consumeOutsidePrimaryClick = true,
   outsideClickException,
   width,
   focusLast = false,
@@ -121,7 +121,8 @@ export function EditorContextMenu({
       parent.right + width <= window.innerWidth - 8 ? parent.right - 3 : parent.left - width + 3
     child.style.left = `${Math.max(8, left)}px`
     child.style.top = `${Math.max(8, Math.min(row.top, window.innerHeight - height - 8))}px`
-    if (submenu.focus) child.querySelector('button')?.focus({ preventScroll: true })
+    if (submenu.focus)
+      child.querySelector<HTMLButtonElement>('button:enabled')?.focus({ preventScroll: true })
   }, [submenu])
   useEffect(() => {
     const inside = (event: Event) =>
@@ -129,6 +130,13 @@ export function EditorContextMenu({
       outsideClickException?.contains(event.target as Node)
     const dismissOutsidePrimaryPress = (event: PointerEvent) => {
       if (!ref.current || !isPrimaryPress(event) || inside(event)) return
+      if (
+        event.target instanceof Element &&
+        event.target.closest('button[aria-haspopup="menu"]:enabled')
+      ) {
+        onClose()
+        return
+      }
       event.preventDefault()
       event.stopPropagation()
       consumeDismissalClick(event.pointerId)

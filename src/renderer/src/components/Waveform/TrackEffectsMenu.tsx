@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from '../../i18n/useTranslation'
 import { AudioChoiceMenuRow } from '../ui/AudioChoiceMenuRow'
 import { Icon } from '../ui/Icon'
+import { openWithArrow } from '../ui/MenuTrigger'
 import { TrackControlPopover } from './TrackControlPopover'
 
 export function TrackEffectsMenu({
@@ -25,6 +26,7 @@ export function TrackEffectsMenu({
         aria-pressed={active}
         aria-expanded={open}
         aria-haspopup="menu"
+        onKeyDown={(e) => openWithArrow(e, () => setOpen(true))}
         onClick={() => setOpen(!open)}
       >
         <span className="track-effects-symbol" aria-hidden="true">

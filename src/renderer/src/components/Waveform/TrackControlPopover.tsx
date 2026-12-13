@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { consumeDismissalClick } from '../ui/EditorContextMenu'
 import { createPortal } from 'react-dom'
 import { useAnchoredPopover } from './UseAnchoredPopover'
 
@@ -27,12 +28,27 @@ export function TrackControlPopover({
       if (
         !panel.current?.contains(event.target as Node) &&
         !anchor.current?.contains(event.target as Node)
-      )
+      ) {
+        if (
+          role === 'menu' &&
+          event.button === 0 &&
+          event.isPrimary &&
+          !(
+            event.target instanceof Element &&
+            event.target.closest('button[aria-haspopup="menu"]:enabled')
+          )
+        ) {
+          event.preventDefault()
+          event.stopPropagation()
+          consumeDismissalClick(event.pointerId)
+          anchor.current?.focus()
+        }
         onClose()
+      }
     }
-    window.addEventListener('pointerdown', outside)
-    return () => window.removeEventListener('pointerdown', outside)
-  }, [anchor, onClose])
+    window.addEventListener('pointerdown', outside, true)
+    return () => window.removeEventListener('pointerdown', outside, true)
+  }, [anchor, onClose, role])
   return createPortal(
     <div
       ref={panel}

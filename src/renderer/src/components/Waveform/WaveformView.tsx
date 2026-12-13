@@ -8,6 +8,8 @@ import { LinkedClipWaveform } from './LinkedClipWaveform'
 import { MixLinkDialog } from './MixLinkDialog'
 import { SourceOverridePopover } from './SourceOverridePopover'
 import { MixClipWaveform } from './MixClipWaveform'
+import { useCommandMenu, openWithArrow } from '../ui/MenuTrigger'
+import { EditorContextMenu } from '../ui/EditorContextMenu'
 import { useTimelineContextMenu } from './UseTimelineContextMenu'
 import { useClipFadeEditor } from './UseClipFadeEditor'
 import './ClipFades.css'
@@ -280,6 +282,7 @@ export function WaveformView({
     audioPanel.current?.focus({ preventScroll: true })
   }, [])
   const clipFades = useClipFadeEditor(audioPanel, tracks, projectGeneration)
+  const clipActions = useCommandMenu()
   const contextMenu = useTimelineContextMenu(
     focusTimeline,
     () => setActionFailed(true),
@@ -669,54 +672,40 @@ export function WaveformView({
         >
           <Icon name="trash" />
         </button>
-        <details
-          className="clip-actions"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              event.currentTarget.open = false
-            }
-          }}
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-              event.currentTarget.open = false
-          }}
+        <button
+          {...clipActions.trigger}
+          aria-label={t('waveform.clipActions')}
+          title={t('waveform.clipActions')}
         >
-          <summary aria-label={t('waveform.clipActions')} title={t('waveform.clipActions')}>
-            ···
-          </summary>
-          <div className="clip-actions-menu">
-            {(
+          ···
+        </button>
+        {clipActions.menu && (
+          <EditorContextMenu
+            {...clipActions.menu}
+            label={t('waveform.clipActions')}
+            onClose={clipActions.close}
+            items={(
               [
-                ['copyClips', 'C', copyClips],
-                ['cutClips', 'X', cutClips],
-                ['pasteClips', 'V', pasteClips],
-                ['duplicateClips', 'D', duplicateClips],
+                ['copyClips', copyClips, 'copy'],
+                ['cutClips', cutClips, 'split'],
+                ['pasteClips', pasteClips, 'paste'],
+                ['duplicateClips', duplicateClips, 'duplicate'],
               ] as const
-            ).map(([key, shortcut, action]) => (
-              <button
-                key={key}
-                disabled={
-                  hasTranscriptSelection ||
-                  (key === 'pasteClips' ? !clipboardAvailable : !selectedClipIds.length)
-                }
-                onClick={(event) => {
-                  const before = useTimelineStore.getState().clipEditBlock
-                  setActionFailed(!action() && useTimelineStore.getState().clipEditBlock === before)
-                  event.currentTarget.closest('details')?.removeAttribute('open')
-                  audioPanel.current?.focus()
-                }}
-              >
-                <span>{t(`waveform.${key}`)}</span>
-                <kbd>
-                  {navigator.platform.includes('Mac') ? '⌘' : 'Ctrl+'}
-                  {shortcut}
-                </kbd>
-              </button>
-            ))}
-          </div>
-        </details>
+            ).map(([key, action, icon]) => ({
+              id: key,
+              label: t(`waveform.${key}`),
+              icon,
+              disabled:
+                hasTranscriptSelection ||
+                (key === 'pasteClips' ? !clipboardAvailable : !selectedClipIds.length),
+              action: () => {
+                const before = useTimelineStore.getState().clipEditBlock
+                setActionFailed(!action() && useTimelineStore.getState().clipEditBlock === before)
+                audioPanel.current?.focus()
+              },
+            }))}
+          />
+        )}
         <span className="transport-separator" />
         <button
           type="button"
@@ -725,6 +714,11 @@ export function WaveformView({
           title={t('clipFades.effects')}
           aria-haspopup="menu"
           aria-expanded={clipFades.toolbarMenuOpen}
+          onKeyDown={(event) =>
+            openWithArrow(event, (last) => {
+              if (selectedClip) clipFades.openMenu(selectedClip, event.currentTarget, false, last)
+            })
+          }
           disabled={
             !selectedClip ||
             selectedClipIds.length !== 1 ||
@@ -1060,7 +1054,9 @@ export function WaveformView({
                             dimmed={dimmed}
                             displayedFades={clipFades.draftFor(clip)}
                             fadeMenuOpen={clipFades.badgeMenuOpen === clip.id}
-                            onFadeMenu={(opener) => clipFades.openMenu(clip, opener, true)}
+                            onFadeMenu={(opener, last) =>
+                              clipFades.openMenu(clip, opener, true, last)
+                            }
                             onBegin={interaction.begin}
                             onClick={interaction.clickClip}
                             onTrimKey={interaction.trimKey}

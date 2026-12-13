@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCommandMenu } from '../ui/MenuTrigger'
 import type { ProjectCommand } from '@shared/ProjectCommands'
 import { useTranslation } from '../../i18n/useTranslation'
 import { EditorContextMenu } from '../ui/EditorContextMenu'
@@ -15,20 +15,10 @@ export function ProjectMenu({
   onCommand(command: ProjectCommand): void
 }) {
   const { t } = useTranslation()
-  const [point, setPoint] = useState<{ x: number; y: number } | null>(null)
-  const close = useCallback(() => setPoint(null), [])
+  const { menu: point, close, trigger } = useCommandMenu()
   return (
     <>
-      <Button
-        className="project-name"
-        disabled={disabled}
-        aria-haspopup="menu"
-        aria-expanded={Boolean(point)}
-        onClick={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect()
-          setPoint(point ? null : { x: rect.left, y: rect.bottom + 4 })
-        }}
-      >
+      <Button className="project-name" disabled={disabled} {...trigger}>
         {name} <Icon name="chevron" />
       </Button>
       {point && (

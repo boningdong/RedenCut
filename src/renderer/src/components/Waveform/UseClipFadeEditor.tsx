@@ -22,7 +22,9 @@ export function useClipFadeEditor(
   generation: number,
 ) {
   const { t } = useTranslation()
-  const [menu, setMenu] = useState<(Entry & { y: number; configuredOnly: boolean }) | null>(null)
+  const [menu, setMenu] = useState<
+    (Entry & { y: number; configuredOnly: boolean; focusLast: boolean }) | null
+  >(null)
   const [edit, setEdit] = useState<
     (Entry & { direction: ClipFadeDirection; draft: ClipFade }) | null
   >(null)
@@ -78,7 +80,12 @@ export function useClipFadeEditor(
         action: () => openEdit(entry, direction),
       }
     })
-  const openMenu = (clip: Clip, opener: HTMLButtonElement, configuredOnly = false) => {
+  const openMenu = (
+    clip: Clip,
+    opener: HTMLButtonElement,
+    configuredOnly = false,
+    focusLast = false,
+  ) => {
     if (menu?.opener === opener) {
       closeMenu()
       return
@@ -92,6 +99,7 @@ export function useClipFadeEditor(
       x: (bounds.left + bounds.right) / 2,
       y: bounds.bottom + 4,
       configuredOnly,
+      focusLast,
     }
     if (!findTarget(entry)) return
     closeEdit(false)
@@ -118,6 +126,8 @@ export function useClipFadeEditor(
             x={menu.x}
             y={menu.y}
             width={172}
+            focusLast={menu.focusLast}
+            outsideClickException={menu.opener}
             label={t('clipFades.effects')}
             items={menuItems(menu, menu.configuredOnly)}
             onClose={closeMenu}
