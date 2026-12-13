@@ -76,6 +76,10 @@ it('presents six swatches and preserves an existing custom fill during a text-on
   const manager = openManager()
   const edit = () => {
     fireEvent.contextMenu(within(manager).getByRole('button', { name: /Timeline bookmark/ }))
+    for (const item of screen.getAllByRole('menuitem')) {
+      expect(item.querySelector('svg')).toBeTruthy()
+      expect(item.querySelector('kbd')).toBeNull()
+    }
     fireEvent.click(screen.getByRole('menuitem', { name: 'Edit bookmark' }))
     return screen.getByRole('dialog', { name: 'Edit bookmark' })
   }

@@ -306,9 +306,17 @@ describe('WaveformView managed providers', () => {
     expect(linkButton.querySelector('svg')?.getAttribute('stroke-width')).toBe('1.7')
     expect(linkButton.querySelector('svg')?.getAttribute('stroke-linecap')).toBe('round')
     fireEvent.contextMenu(screen.getByLabelText(`${mix.name} track actions`))
+    for (const item of screen.getAllByRole('menuitem')) {
+      expect(item.querySelector('svg')).toBeTruthy()
+      expect(item.querySelector('kbd')).toBeNull()
+    }
     fireEvent.click(screen.getByRole('menuitem', { name: 'Hide linked recordings' }))
     expect(container.querySelector('[data-lane="child"]')).toBeNull()
     fireEvent.contextMenu(screen.getByLabelText(`${mix.name} track actions`))
+    for (const item of screen.getAllByRole('menuitem')) {
+      expect(item.querySelector('svg')).toBeTruthy()
+      expect(item.querySelector('kbd')).toBeNull()
+    }
     fireEvent.click(screen.getByRole('menuitem', { name: 'Show linked recordings' }))
     expect(container.querySelector('[data-lane="child"]')).not.toBeNull()
     fireEvent.click(linkButton)
