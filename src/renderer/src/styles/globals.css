@@ -9,6 +9,14 @@
 @import 'tailwindcss';
 
 :root {
+  --color-success: #70b7a6;
+  --color-warning: #eab765;
+}
+[data-theme='light'] {
+  --color-success: #36816b;
+  --color-warning: #935d14;
+}
+:root {
   /* Typography and spacing are not theme-specific — they live here, not in JSON. */
   /* Color and waveform tokens are injected at runtime from src/themes/*.json     */
 

@@ -62,26 +62,26 @@ export function SpeechBatchProgress({
       </>
     )
   if (!summary && !cancelled) return notice
-  const warning = !!(summary?.failures.length || summary?.cancelled || cancelled)
+  const warning = !!summary?.failures.length
+  const stopped = summary?.cancelled || cancelled
   return (
     <>
       {notice}
       <div className="transcript-progress transcript-progress-complete">
         <div className="transcript-progress-row">
-          <Icon
-            name={warning ? 'warning' : 'circleCheck'}
-            style={{
-              flexShrink: 0,
-              color: warning ? 'var(--color-danger)' : 'var(--color-success)',
-            }}
-          />
-          <span
-            role={summary?.failures.length ? 'alert' : 'status'}
-            className="transcript-progress-phase"
-          >
+          {(warning || !stopped) && (
+            <Icon
+              name={warning ? 'warning' : 'circleCheck'}
+              style={{
+                flexShrink: 0,
+                color: warning ? 'var(--color-warning)' : 'var(--color-success)',
+              }}
+            />
+          )}
+          <span role={warning ? 'alert' : 'status'} className="transcript-progress-phase">
             <span>
               {t(
-                summary?.cancelled || cancelled
+                stopped
                   ? 'transcript.batchStopped'
                   : summary?.failures.length
                     ? 'transcript.analysisFailed'

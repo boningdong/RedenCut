@@ -68,6 +68,9 @@ it('keeps a compact dismissible success with counts in collapsed details', () =>
     .finish({ sourceCount: 2, completedCount: 1, reusedCount: 1, cancelled: false, failures: [] })
   render(<SpeechBatchProgress isGenerating={false} status={null} />)
   expect(screen.getByText('Analysis complete')).toBeTruthy()
+  expect(
+    screen.getByRole('status').parentElement?.querySelector('svg[aria-hidden=true]'),
+  ).toBeTruthy()
   const details = screen.getByRole('button', { name: 'Details' })
   expect(details.getAttribute('aria-expanded')).toBe('false')
   fireEvent.click(details)
