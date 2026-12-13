@@ -114,7 +114,11 @@ test('development setup explains missing runtime and validates without starting 
       })
       .toBe(1)
     await expect
-      .poll(() => ui.page.getByRole('button', { name: 'Download', exact: true }).isDisabled())
+      .poll(() =>
+        ui.page
+          .getByRole('button', { name: 'Download Audio alignment model', exact: true })
+          .isDisabled(),
+      )
       .toBe(true)
     await ui.call('browser_snapshot')
     await ui.call('browser_click', {
@@ -133,9 +137,11 @@ test('development setup explains missing runtime and validates without starting 
         timeout: 70000,
       })
       .toBe(3)
-    expect(await ui.page.getByRole('button', { name: 'Download', exact: true }).isDisabled()).toBe(
-      true,
-    )
+    expect(
+      await ui.page
+        .getByRole('button', { name: 'Download Audio alignment model', exact: true })
+        .isDisabled(),
+    ).toBe(true)
     await ui.call('browser_click', { target: '.dev-summary' })
     expect(await ui.page.getByText(/Prepare the tools needed by each model above/).count()).toBe(1)
     await ui.screenshot('development-models-locked')
@@ -145,9 +151,11 @@ test('development setup explains missing runtime and validates without starting 
         .getByRole('button', { name: 'Text editing', exact: true })
         .getAttribute('aria-expanded'),
     ).toBe('false')
-    expect(await ui.page.getByRole('button', { name: 'Download', exact: true }).isVisible()).toBe(
-      false,
-    )
+    expect(
+      await ui.page
+        .getByRole('button', { name: 'Download Audio alignment model', exact: true })
+        .isVisible(),
+    ).toBe(false)
     expect(
       await ui.page.getByRole('switch', { name: 'Text editing', exact: true }).isChecked(),
     ).toBe(true)
@@ -174,9 +182,11 @@ test('development setup explains missing runtime and validates without starting 
     await ui.screenshot('resource-header-keyboard-focus')
     await ui.screenshot('resource-sections-collapsed')
     await ui.call('browser_click', { target: '.section-disclosure' })
-    expect(await ui.page.getByRole('button', { name: 'Download', exact: true }).isDisabled()).toBe(
-      true,
-    )
+    expect(
+      await ui.page
+        .getByRole('button', { name: 'Download Audio alignment model', exact: true })
+        .isDisabled(),
+    ).toBe(true)
     await ui.call('browser_click', { target: 'button:text-is("Skip for now")' })
     await ui.call('browser_click', { target: 'button[aria-label="Settings"]' })
     await ui.call('browser_click', { target: 'button[data-value="resources"]' })

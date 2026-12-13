@@ -116,7 +116,9 @@ test('clip fades change recorded playback and exported samples only after Apply'
       })
       await click('button:text-is("Export"):not(header button)')
       await expect
-        .poll(() => ui.page.getByText('Done!', { exact: true }).isVisible(), { timeout: 30_000 })
+        .poll(() => ui.page.getByText('Export complete', { exact: true }).isVisible(), {
+          timeout: 30_000,
+        })
         .toBe(true)
       await ui.screenshot(`export-${name}`)
       await click('button:text-is("Close")')

@@ -97,7 +97,9 @@ test('UI export removes redactions with Preview off, while preserving mute, gaps
       })
       await ui.call('browser_click', { target: 'button:text-is("Export"):not(header button)' })
       await expect
-        .poll(() => ui.page.getByText('Done!', { exact: true }).isVisible(), { timeout: 30000 })
+        .poll(() => ui.page.getByText('Export complete', { exact: true }).isVisible(), {
+          timeout: 30000,
+        })
         .toBe(true)
       await ui.screenshot(`export-${name}`)
       await ui.call('browser_click', { target: 'button:text-is("Close")' })

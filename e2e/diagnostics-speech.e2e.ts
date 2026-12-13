@@ -33,7 +33,10 @@ test('typed alignment failure exposes a diagnostic report through the real UI', 
       timeout: 150_000,
     })
     .toBeGreaterThan(0)
-  const status = session.page.getByRole('status').filter({ hasText: 'Diagnostic ID' })
+  await session.call('browser_click', { target: 'button:text-is("Review failed sources")' })
+  const status = session.page
+    .locator('.transcript-progress-details')
+    .filter({ hasText: 'Diagnostic ID' })
   await expect.poll(() => status.isVisible()).toBe(true)
   const displayed = await status.innerText()
   expect(displayed).toContain('Preliminary speech recognition finished')
@@ -85,7 +88,7 @@ test('typed alignment failure exposes a diagnostic report through the real UI', 
   await session.call('browser_click', { target: 'dialog button[aria-label="关闭"]' })
   await expect.poll(() => session!.page.locator('html').getAttribute('lang')).toBe('zh-CN')
   const translated = await session.page
-    .getByRole('status')
+    .locator('.transcript-progress-details')
     .filter({ hasText: '诊断编号' })
     .innerText()
   expect(translated).toContain(
@@ -113,15 +116,13 @@ test('two failed sources keep distinct IDs and one combined report', async () =>
   await session.call('browser_click', { target: 'button:has-text("Generate")' })
   await session.call('browser_click', { target: 'button:text-is("Start processing")' })
   await expect
-    .poll(
-      () => session!.page.getByRole('button', { name: 'Export all failed sources' }).isVisible(),
-      {
-        timeout: 220_000,
-      },
-    )
+    .poll(() => session!.page.getByRole('button', { name: 'Review failed sources' }).isVisible(), {
+      timeout: 220_000,
+    })
     .toBe(true)
+  await session.call('browser_click', { target: 'button:text-is("Review failed sources")' })
   const summary = await session.page
-    .getByRole('status')
+    .locator('.transcript-progress-details')
     .filter({ hasText: 'Diagnostic ID' })
     .innerText()
   const ids = [...summary.matchAll(/Diagnostic ID:\s*([0-9a-f-]{36})/gi)].map((match) => match[1])
