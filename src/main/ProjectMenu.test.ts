@@ -22,3 +22,18 @@ it('places diagnostic collection under localized Help', () => {
   help.submenu[0].click()
   expect(open).toHaveBeenCalledOnce()
 })
+
+it('disables all File commands while blocked, including after menu rebuild', () => {
+  const dispatch = vi.fn()
+  installProjectMenu('en', dispatch, undefined, false)
+  const file = mocks.template.find((item) => (item as { label?: string }).label === 'File') as {
+    submenu: Array<{ accelerator?: string; enabled: boolean; click(): void }>
+  }
+  const commands = file.submenu.filter((row) => row.accelerator)
+  expect(commands).toHaveLength(5)
+  for (const row of commands) {
+    expect(row.enabled).toBe(false)
+    row.click()
+  }
+  expect(dispatch).not.toHaveBeenCalled()
+})

@@ -10,3 +10,5 @@ export const projectCommands = [
   { id: 'save-as', label: 'app.saveAs', key: 'Shift+S' },
   { id: 'close', label: 'app.closeProject', key: 'W' },
 ] as const
+
+export const PROJECT_MENU_READY = 'project:menu-ready'

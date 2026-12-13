@@ -104,6 +104,9 @@ interface QueuedOpenOperation {
   reject: (reason: unknown) => void
 }
 
+function hasModal() {
+  return !!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')
+}
 function snapshotDraft(): ProjectDraft | null {
   const current = useEditorStore.getState().session
   if (!current) return null
@@ -712,10 +715,26 @@ export default function App() {
     return switched
   }, [enqueueOpen])
 
+  const [modalOpen, setModalOpen] = useState(false)
+  useEffect(() => {
+    const sync = () => setModalOpen(hasModal())
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['open', 'aria-modal', 'role'],
+    })
+    return () => observer.disconnect()
+  }, [])
+  const menuReady = !!session && !importState && !modalOpen
+  useEffect(() => {
+    window.electronAPI.project.setMenuReady?.(menuReady)
+  }, [menuReady])
   const runProjectCommand = useCallback(
     (command: ProjectCommand) => {
-      if (importState || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]'))
-        return
+      if (!useEditorStore.getState().session || importState || hasModal()) return
       const operation =
         command === 'save'
           ? save(false)
@@ -1044,7 +1063,7 @@ export default function App() {
                 ? session.workspace.displayName
                 : t('app.untitled')
             }
-            disabled={!session || Boolean(importState)}
+            disabled={!menuReady}
             onCommand={runProjectCommand}
           />
         </div>

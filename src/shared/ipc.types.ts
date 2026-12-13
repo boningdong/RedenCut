@@ -170,6 +170,7 @@ export interface IElectronAPI {
     cancel(request: MediaRecoveryRequest): Promise<void>
   }
   project: {
+    setMenuReady?(ready: boolean): void
     respondToClose(requestId: string, allowed: boolean): Promise<boolean>
     initialize(): Promise<RendererSession>
     openStarter(request: OpenProjectRequest, kind: 'sample' | 'empty'): Promise<OpenProjectResult>
