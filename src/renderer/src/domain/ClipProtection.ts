@@ -11,13 +11,6 @@ export function groupMembers(tracks: Track[], groupId: string): Clip[] {
   return tracks.flatMap((track) => track.clips.filter((clip) => clip.group?.id === groupId))
 }
 
-export function changesLockedClip(
-  before: Track[],
-  after: Track[],
-  changingLock?: ReadonlySet<string>,
-): boolean {
-  return !!changedLockedClip(before, after, changingLock)
-}
 export function changedLockedClip(
   before: Track[],
   after: Track[],

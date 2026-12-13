@@ -595,7 +595,7 @@ it('supports one second through the input, keyboard and pointer without exceedin
 it('identifies a locked redaction owner without replaying the drag on unlock or Undo', async () => {
   state().loadFromProject([], [{ ...track, clips: [{ ...clip, locked: true }] }])
   render(<View />)
-  const handle = screen.getByRole('button', { name: 'Adjust redaction end' })
+  const handle = screen.getByRole('button', { name: /^Redaction 12/ })
   fireEvent.pointerDown(handle, { button: 0, clientX: 100 })
   fireEvent.pointerMove(handle, { clientX: 120 })
   fireEvent.pointerUp(handle)
