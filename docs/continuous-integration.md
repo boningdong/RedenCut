@@ -110,6 +110,8 @@ The packaging job installs its own npm dependencies and prepares the existing na
 CI supplies `--build-record dist-electron/build-record.json` to release preparation so packaging validates and uses the compiled application without rebuilding it or repeating the completed shared checks.
 Default local packaging/release commands retain build-first behavior and their existing checks.
 Shared packaging uploads the verified DMG, checksums, source metadata and release notes as a seven-day Actions artifact.
+Protected `signed`, `update-test` and tagged jobs additionally produce an updater ZIP and manifest.
+`update-test` verifies a loopback upgrade on macOS after deleting the signing keychain; the default `standard` job needs no Apple credentials.
 Only the formal release entry has a publication job, which downloads that exact package artifact and validates source identity and checksums again before creating or refreshing a release draft.
 Only that publication job has repository write permission; manual tests never create tags or GitHub Release drafts.
 This is a source/output consistency check, not a claim of reproducible builds or an independent signed provenance attestation.

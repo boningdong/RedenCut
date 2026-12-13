@@ -4,7 +4,13 @@ import { mkdtemp, mkdir, writeFile, readFile, copyFile, rm, chmod } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readReleaseState, artifactDigest } from './ReleaseState.mjs'
+import {
+  readReleaseState,
+  artifactDigest,
+  checksums,
+  inventory,
+  updateManifest,
+} from './ReleaseState.mjs'
 
 async function fixture(t, scenario) {
   const temp = await mkdtemp(join(tmpdir(), 'redencut-draft-test-'))
@@ -34,8 +40,15 @@ async function fixture(t, scenario) {
   const artifact = join(directory, state.filename)
   await writeFile(artifact, 'test DMG bytes')
   const digest = await artifactDigest(artifact)
-  await writeFile(join(directory, 'release.json'), JSON.stringify({ ...state, ...digest }))
-  await writeFile(join(directory, 'SHA256SUMS.txt'), `${digest.sha256}  ${state.filename}\n`)
+  const zip = join(directory, state.filename.replace('.dmg', '.zip'))
+  await writeFile(zip, 'test ZIP bytes')
+  await writeFile(join(directory, 'prerelease-mac.yml'), await updateManifest(zip, state.version))
+  const files = await inventory(directory, state, 'release')
+  await writeFile(
+    join(directory, 'release.json'),
+    JSON.stringify({ ...state, ...digest, mode: 'release', files }),
+  )
+  await writeFile(join(directory, 'SHA256SUMS.txt'), checksums(files))
   await writeFile(join(directory, 'release-notes.md'), 'Test release notes')
   const log = join(temp, 'gh-calls.jsonl')
   const gh = join(temp, 'gh')
@@ -75,7 +88,7 @@ if(args[0]==='api') {
       throw error
     }
   }
-  return { run, calls }
+  return { run, calls, zip, directory }
 }
 
 test('new beta releases are drafts, prereleases and never Latest', async (t) => {
@@ -87,8 +100,31 @@ test('new beta releases are drafts, prereleases and never Latest', async (t) => 
   assert.ok(create.includes('--prerelease'))
   assert.ok(create.includes('--latest=false'))
   assert.ok(create.includes('--verify-tag'))
+  assert.ok(create.some((arg) => arg.endsWith('prerelease-mac.yml')))
+  assert.ok(create.some((arg) => arg.endsWith('-arm64.zip')))
   assert.ok(create.includes('example/redencut'))
 })
+
+for (const fault of ['zip', 'manifest', 'extra', 'mode']) {
+  test(`rejects invalid ${fault} before GitHub access`, async (t) => {
+    const { run, calls, directory, zip } = await fixture(t, 'new')
+    if (fault === 'mode') {
+      const record = join(directory, 'release.json')
+      await writeFile(
+        record,
+        JSON.stringify({ ...JSON.parse(await readFile(record, 'utf8')), mode: 'signed' }),
+      )
+    } else
+      await writeFile(
+        fault === 'zip'
+          ? zip
+          : join(directory, fault === 'manifest' ? 'prerelease-mac.yml' : 'extra'),
+        'tampered',
+      )
+    assert.notEqual(run().status, 0)
+    assert.deepEqual(await calls(), [])
+  })
+}
 
 test('reruns replace draft assets without replacing edited notes', async (t) => {
   const { run, calls } = await fixture(t, 'draft')

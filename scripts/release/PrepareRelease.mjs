@@ -4,7 +4,14 @@ import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { require as tsRequire } from 'tsx/cjs/api'
-import { artifactDigest, readReleaseState } from './ReleaseState.mjs'
+import {
+  checksums,
+  inventory,
+  updateNames,
+  updateManifest,
+  readReleaseState,
+} from './ReleaseState.mjs'
+import { signingIdentity } from './MacSigning.mjs'
 import { verifyBuildRecord } from '../ci/BuildArtifact.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -41,6 +48,7 @@ export async function prepareRelease({
       execFileSync(command, args, { cwd: root, env: environment, stdio: 'inherit' })
     })
   const initial = await readReleaseState(root)
+  const mode = signingIdentity(environment)?.mode ?? 'standard'
   const destination = join(root, 'dist-electron', 'releases', initial.tag)
   await mkdir(destination, { recursive: true })
   // A failed new build must never leave an older record eligible for upload.
@@ -70,8 +78,16 @@ export async function prepareRelease({
     throw new Error('Source changed during release preparation; rebuild from a stable checkout.')
   const artifact = join(destination, initial.filename)
   await copyFile(join(packaged, initial.filename), artifact)
-  const digest = await artifactDigest(artifact)
-  await writeFile(join(destination, 'SHA256SUMS.txt'), `${digest.sha256}  ${initial.filename}\n`)
+  const [zip, manifest] = updateNames(initial, mode)
+  if (zip) {
+    await copyFile(join(packaged, zip), join(destination, zip))
+    await writeFile(
+      join(destination, manifest),
+      await updateManifest(join(destination, zip), initial.version),
+    )
+  }
+  const files = await inventory(destination, initial, mode)
+  await writeFile(join(destination, 'SHA256SUMS.txt'), checksums(files))
   const notes = join(destination, 'release-notes.md')
   // Preserve release notes edited by the maintainer when retrying the same version.
   try {
@@ -102,7 +118,9 @@ export async function prepareRelease({
     `${JSON.stringify(
       {
         ...initial,
-        ...digest,
+        ...files[0],
+        mode,
+        files,
         runtimeId: runtime.runtimeId,
         preparedAt: new Date().toISOString(),
       },

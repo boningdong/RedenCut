@@ -10,6 +10,7 @@ import { stageSignedMacResources } from './release/StageSignedMacResources.mjs'
 import { checkRuntime } from './runtime/CheckRuntime.mjs'
 import { verifyBuildRecord } from './ci/BuildArtifact.mjs'
 import { buildMacAudioDrop } from './BuildMacAudioDrop.mjs'
+import { signingIdentity, sealApp, sealImage, zipApp } from './release/MacSigning.mjs'
 
 const repository = dirname(dirname(fileURLToPath(import.meta.url)))
 
@@ -52,6 +53,10 @@ async function main() {
   const require = createRequire(import.meta.url)
   const { build, Platform } = require('electron-builder')
   const configuration = require('../electron-builder.config.cjs')
+  const identity = signingIdentity(process.env)
+  const mode = identity?.mode ?? 'standard'
+  const version = require('../package.json').version
+  const config = { mode, identity: configuration.appId, updaterCacheDirName: 'redencut-updater' }
   if (process.platform !== 'darwin' || process.arch !== 'arm64')
     throw new Error('The managed release runtime currently supports macOS arm64 only.')
 
@@ -75,8 +80,10 @@ async function main() {
       publish: 'never',
       config: {
         ...configuration,
+        forceCodeSigning: !!identity,
         mac: {
           ...configuration.mac,
+          ...(identity ? { identity: identity.team } : {}),
           extraResources: [
             ...configuration.mac.extraResources,
             { from: audioDrop, to: 'native/AudioDrop.node' },
@@ -87,10 +94,19 @@ async function main() {
             appPath: join(appOutDir, `${configuration.productName}.app`),
             resourcesPath: resources,
             entitlementsPath: join(repository, configuration.mac.entitlements),
+            ...(identity
+              ? { sign: (app, entitlements) => sealApp(identity, app, entitlements, config) }
+              : {}),
           }),
       },
     })
     const appPath = join(repository, configuration.directories.output, 'mac-arm64/RedenCut.app')
+    if (identity && !options.directory) {
+      const prefix = join(repository, configuration.directories.output, `RedenCut-${version}-arm64`)
+      await sealImage(identity, `${prefix}.dmg`)
+      await rm(`${prefix}.zip`, { force: true })
+      zipApp(appPath, `${prefix}.zip`)
+    }
     await verifyMacDocumentType(appPath)
     const packagedAudioDrop = join(appPath, 'Contents/Resources/native/AudioDrop.node')
     execFileSync('xcrun', ['lipo', packagedAudioDrop, '-verify_arch', 'arm64'])

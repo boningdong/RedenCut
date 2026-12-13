@@ -2,6 +2,13 @@ name: Release (Test)
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: macOS packaging and verification
+        type: choice
+        default: standard
+        required: true
+        options: [standard, signed, update-test]
 
 permissions:
   contents: read
@@ -27,5 +34,6 @@ jobs:
     with:
       build-artifact-id: ${{ needs.build.outputs.artifact-id }}
       require-tag: false
+      mode: ${{ inputs.mode }}
     secrets:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}

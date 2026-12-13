@@ -3,6 +3,10 @@ name: Package macOS
 on:
   workflow_call:
     inputs:
+      mode:
+        description: Packaging mode
+        required: true
+        type: string
       build-artifact-id:
         description: Exact compiled application artifact from the shared Build job
         required: true
@@ -25,10 +29,12 @@ permissions:
 jobs:
   package:
     runs-on: macos-15
-    timeout-minutes: 120
+    environment: ${{ inputs.mode == 'standard' && 'macos-standard' || 'macos-release' }}
+    timeout-minutes: 240
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
     env:
+      REDENCUT_RELEASE_MODE: ${{ inputs.mode }}
       REDENCUT_MODELS_PATH: ${{ github.workspace }}/.runtime/release-models
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -76,8 +82,30 @@ jobs:
         run: npm run setup:models -- --model diarization-default
       - name: Verify bundled diarization model
         run: npm run check:models -- --model diarization-default
+      - name: Import protected signing identity and notarization profile
+        if: inputs.mode != 'standard'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: node scripts/release/SigningKeychain.mjs create
       - name: Package the verified build and verify release files
         run: npm run release:prepare -- --build-record dist-electron/build-record.json
+      - name: Delete temporary signing keychain
+        if: always() && inputs.mode != 'standard'
+        run: node scripts/release/SigningKeychain.mjs delete
+      - name: Verify native update through both departure paths
+        if: inputs.mode == 'update-test'
+        run: node scripts/release/NativeUpgrade.mjs
+      - name: Retain native verification evidence
+        if: always() && inputs.mode == 'update-test'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-update-evidence-${{ github.run_attempt }}
+          path: dist-electron/update-evidence/
+          retention-days: 7
       - name: Upload verified release files
         id: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

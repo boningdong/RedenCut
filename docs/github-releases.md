@@ -6,12 +6,14 @@ Pushing a `v*` tag runs `.github/workflows/release.yml` and the same reusable ch
 After all five shared check groups pass, `_package-macos.yml` on macOS 15 ARM64 checks the tag, downloads and validates that execution's compiled application, builds the pinned native runtime, prepares the bundled diarization model, and packages and verifies the DMG.
 It uploads the verified release files as an Actions artifact; a separate publication job downloads that exact artifact, rechecks source identity and checksums, then creates a GitHub Release **draft**.
 Versions containing a prerelease suffix, including `0.1.0-alpha.2`, are marked as prereleases and are not marked Latest.
-There is no updater, Developer ID signing or Apple notarization in this pipeline.
+Tagged releases require protected Developer ID signing and Apple notarization.
 
 The draft contains:
 
 - `RedenCut-<version>-arm64.dmg`: manually installable Apple Silicon package.
-- `SHA256SUMS.txt`: SHA-256 checksum for that exact DMG.
+- `RedenCut-<version>-arm64.zip`: signed, notarized and stapled app for macOS updates.
+- `latest-mac.yml` (or `prerelease-mac.yml` for prereleases): exact ZIP name, version, byte length and SHA-512.
+- `SHA256SUMS.txt`: SHA-256 checksums of the distribution files.
 - `release.json`: source commit, version, runtime ID, build time, artifact size and checksum.
 
 The workflow installs Node from `package.json` and dependencies from the npm lockfile.
@@ -24,13 +26,14 @@ The runtime source archives and license material remain inside the app resources
 
 1. Ensure `release-test.yml` has been merged into the default branch so GitHub offers its manual trigger.
 2. Open **Actions → Release (Test) → Run workflow**.
-3. Select the branch to test and start the run; only use trusted branches because packaging uses the repository's model-download credential.
+3. Select a trusted branch and mode: `standard` (default ad hoc), `signed` (protected signing and notarization) or `update-test` (signed with an isolated native upgrade).
 4. Wait for all five shared check groups and shared macOS packaging to pass.
 5. Open the run's **Artifacts** section and download `release-macos-arm64-<attempt>`.
 6. Extract the ZIP and open its `v<version>/` directory for the DMG, `SHA256SUMS.txt`, `release.json` and `release-notes.md`.
 
 **Release (Test)** runs only manually, not when opening a PR.
-It uses the same build transfer, runtime, model, signing, DMG and checksum checks as **Release**, but does not require a version tag or create a GitHub Release draft.
+The signed paths share the tagged packaging checks but produce a test-only `test-mac.yml` and cannot upload a draft.
+Manual builds never require a version tag or create a GitHub Release.
 Both paths validate the package/lockfile version, macOS arm64 platform and selected source commit.
 The test installer retains the package version; it does not reserve or bump a release version.
 Use `release.json` to distinguish candidates built from different commits with the same version.
@@ -44,11 +47,16 @@ The test needs the same `HF_TOKEN` setup as a formal release and builds the nati
 3. On Hugging Face, use the account that has accepted access conditions for [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1).
 4. Create a read token that can access that model and store it in **Settings → Secrets and variables → Actions → New repository secret**, named `HF_TOKEN`.
 5. Ensure repository or organization policy permits the workflow's `contents: write` permission to create Release drafts.
+6. Before running signed jobs, create the `macos-release` environment, require a maintainer review and restrict deployments to trusted protected branches and release tags (`v*` with tag creation protected).
+   Verify the source SHA and workflow changes before approval.
+   Keep `macos-standard` independent and free of Apple secrets.
+7. In `macos-release` only, set `CSC_LINK` (base64 Developer ID Application P12), `CSC_KEY_PASSWORD`, `APPLE_TEAM_ID`, `APPLE_ID` and `APPLE_APP_SPECIFIC_PASSWORD`.
+   The import step stores the identity and validated notarization profile in an ephemeral runner keychain; cleanup runs even after packaging failure.
 
 `HF_TOKEN` is supplied only to the credential preflight and model installation steps, not to runtime preparation, offline model checks, packaging or upload.
 The existing model downloader sends it only to Hugging Face, and resource staging excludes credentials.
 GitHub supplies `GITHUB_TOKEN` automatically; the workflow exposes it as `GH_TOKEN` only to the draft-upload step.
-No personal GitHub token, local `gh` installation, or Apple credential is required for this Actions path.
+No personal GitHub token or local `gh` installation is required for Actions.
 
 GitHub runner availability, usage limits and billing depend on repository visibility and account settings.
 The workflow asserts ARM64 explicitly so an unexpected runner architecture fails before building.
@@ -75,7 +83,11 @@ Open **Releases**, edit the generated draft's release notes, download the DMG an
 Publish through **Publish release** only when ready; leave the prerelease option enabled for alpha builds.
 The workflow does not publish the draft automatically.
 
-The generated notes identify the build and installation limitations; replace the Changes placeholder with actual user-facing changes before publishing.
+Edit the [draft template](../scripts/release/ReleaseNotes.md) sections in the draft body before publishing.
+Under `## Highlights`, keep `### English` and `### 中文` and use one plain Markdown bullet per line.
+RedenCut shows the first three for the active language, using English when Chinese is empty.
+Put the complete notes under `## Changes`; the app links to that published tag.
+The first signed release requires one manual installation for existing beta users.
 GitHub automatically offers source archives for the tag; users wanting the app should download the attached DMG.
 
 ## Subsequent releases
@@ -106,7 +118,7 @@ After correcting a secret or resolving a transient download error, use **Re-run 
 If code must change, commit the fix and use a new version/tag rather than moving a published tag.
 
 If draft upload was interrupted, rerunning the failed publication job reuses the verified package artifact without preparing the runtime/model or packaging again.
-It replaces only the existing draft's DMG, checksum and metadata assets; edited draft notes are preserved.
+It replaces the verified draft distribution, manifest, checksum and metadata assets; edited draft notes are preserved.
 Rerunning failed packaging reuses the matching compiled artifact, prepares the runtime/model again, and repackages.
 Compiled and packaged artifacts have seven-day retention; after expiry, rerun all jobs to create fresh artifacts for the same tag rather than attempting to download expired files.
 A published Release is never overwritten by the script, including when GitHub release immutability is disabled.

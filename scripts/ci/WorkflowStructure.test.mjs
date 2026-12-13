@@ -83,6 +83,10 @@ function validate(files) {
   assert.equal(files['release.yml'].name, 'Release')
   assert.equal(files['release-test.yml'].name, 'Release (Test)')
   assert.deepEqual(Object.keys(files['release-test.yml'].on), ['workflow_dispatch'])
+  const selector = files['release-test.yml'].on.workflow_dispatch.inputs.mode
+  assert.deepEqual(selector.options, ['standard', 'signed', 'update-test'])
+  assert.equal(selector.default, 'standard')
+  assert.equal(selector.type, 'choice')
   assert.deepEqual(
     Object.keys(files['release-test.yml'].jobs).sort(),
     [...Object.keys(shared), 'package'].sort(),
@@ -98,12 +102,14 @@ function validate(files) {
     assert.deepEqual(job.with, {
       'build-artifact-id': '${{ needs.build.outputs.artifact-id }}',
       'require-tag': requireTag,
+      mode: requireTag ? 'release' : '${{ inputs.mode }}',
     })
     assert.deepEqual(job.secrets, { HF_TOKEN: '${{ secrets.HF_TOKEN }}' })
   }
   const packaging = files['_package-macos.yml']
   assert.deepEqual(Object.keys(packaging.on), ['workflow_call'])
   assert.deepEqual(packaging.on.workflow_call.inputs, {
+    mode: { description: 'Packaging mode', required: true, type: 'string' },
     'build-artifact-id': {
       description: 'Exact compiled application artifact from the shared Build job',
       required: true,
@@ -121,6 +127,20 @@ function validate(files) {
     '${{ jobs.package.outputs.artifact-id }}',
   )
   const release = packaging.jobs.package
+  assert.equal(
+    release.environment,
+    "${{ inputs.mode == 'standard' && 'macos-standard' || 'macos-release' }}",
+  )
+  const credentials = release.steps.filter((step) =>
+    /secrets\.(CSC|APPLE)_/.test(JSON.stringify(step)),
+  )
+  assert.equal(credentials.length, 1)
+  assert.equal(credentials[0].if, "inputs.mode != 'standard'")
+  const cleanup = release.steps.find((step) => step.run?.endsWith('SigningKeychain.mjs delete'))
+  assert.match(cleanup.if, /always\(\)/)
+  const native = release.steps.find((step) => step.run?.endsWith('NativeUpgrade.mjs'))
+  assert.equal(native.if, "inputs.mode == 'update-test'")
+  assert.ok(release.steps.indexOf(native) > release.steps.indexOf(cleanup))
   assert.equal(release.outputs['artifact-id'], '${{ steps.upload.outputs.artifact-id }}')
   assert.equal(release.permissions, undefined)
   assert.doesNotMatch(JSON.stringify(packaging), /release:draft|contents":"write|GH_TOKEN/)
