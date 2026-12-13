@@ -72,7 +72,7 @@ it('keeps a compact dismissible success with counts in collapsed details', () =>
   fireEvent.click(details)
   expect(document.getElementById(details.getAttribute('aria-controls')!)?.hidden).toBe(false)
   expect(screen.getByText(/1 completed, 1 reused/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Dismiss analysis status' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss result' }))
   expect(screen.queryByRole('status')).toBeNull()
 })
 
@@ -101,6 +101,7 @@ it('routes failure export to the app-owned Diagnostics page instead of opening a
   })
   const open = vi.fn()
   render(<SpeechBatchProgress isGenerating={false} status={null} onOpenDiagnostics={open} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Review failed sources' }))
   fireEvent.click(screen.getByRole('button', { name: 'Export diagnostic report' }))
   expect(open).toHaveBeenCalledWith(['failure-id'])
   expect(document.querySelector('dialog')).toBeNull()

@@ -649,7 +649,7 @@ describe('canonical transcript editability', () => {
       expect(screen.queryByRole('note')).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: 'Details' }))
       expect(screen.getByRole('note').textContent).toContain('Needs review')
-      fireEvent.click(screen.getByRole('button', { name: 'Dismiss analysis status' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss result' }))
       expect(screen.queryByText(/Needs review/)).toBeNull()
     },
   )

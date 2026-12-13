@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { SpeechProgress, TranscriptionProgress } from '@shared/publicMessages'
 import type { SpeechBatchProgress } from '@shared/speechBatch.types'
 import { useTranslation } from '../../i18n/useTranslation'
+import { meterAttributes } from '../ui/TaskFeedback'
 import { progressMessage } from '../../i18n/messages'
 import { TranscriptProgressDetails } from './TranscriptProgressDetails'
 
@@ -44,9 +45,9 @@ function TimedSpeechProgressStatus({
       ? progressMessage(t, status)
       : t('transcript.generating')
   return (
-    <div className="transcript-progress" role="status">
+    <div className="transcript-progress">
       <div className="transcript-progress-row">
-        <span className="transcript-progress-phase">
+        <span className="transcript-progress-phase" role="status">
           {progress
             ? t('transcript.batchPosition', {
                 phase,
@@ -71,11 +72,7 @@ function TimedSpeechProgressStatus({
         </span>
         <span
           className="transcript-progress-meter"
-          role="progressbar"
-          aria-label={phase}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
+          {...meterAttributes(phase, percent)}
           data-indeterminate={percent === undefined || undefined}
         >
           <span className="transcript-progress-track" aria-hidden="true">

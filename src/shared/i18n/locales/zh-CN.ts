@@ -609,6 +609,7 @@ export const simplifiedChineseResources = {
     channelCount: '{{count}} 个声道',
   },
   transcript: {
+    reviewFailure: '查看失败的来源',
     playbackNavigation: '播放位置导航',
     followPlayback: '跟随播放',
     jumpToPlayhead: '定位当前播放位置',
@@ -623,7 +624,7 @@ export const simplifiedChineseResources = {
     analysisDetails: '详情',
     analysisComplete: '分析完成',
     analysisFailed: '分析完成，存在问题',
-    dismissAnalysis: '关闭分析状态',
+    dismissAnalysis: '关闭结果',
     unassignedSpeaker: '未分配说话人',
     unassignedSource: '未分配 · {{name}}',
     allSpeakersHidden: '所有说话人均已隐藏',
@@ -634,7 +635,7 @@ export const simplifiedChineseResources = {
     batchStopped: '分析已取消，已生成的文本会保留。',
     batchSource: '{{phase}} · {{index}} / {{count}} · {{name}}',
     batchText: '转写与对齐',
-    batchSpeakers: '说话人识别',
+    batchSpeakers: '正在识别说话人',
     batchComplete:
       '分析完成：完成 {{completed}}，复用 {{reused}}，失败 {{failed}}（共 {{count}} 个音源）。',
     batchCancelled:

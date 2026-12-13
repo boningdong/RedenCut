@@ -64,9 +64,12 @@ export function SpeechBatchProgress({
   return (
     <>
       {notice}
-      <div role="status" className="transcript-progress transcript-progress-complete">
+      <div className="transcript-progress transcript-progress-complete">
         <div className="transcript-progress-row">
-          <span className="transcript-progress-phase">
+          <span
+            role={summary?.failures.length ? 'alert' : 'status'}
+            className="transcript-progress-phase"
+          >
             {t(
               summary?.cancelled || cancelled
                 ? 'transcript.batchStopped'
@@ -84,7 +87,9 @@ export function SpeechBatchProgress({
           </button>
         </div>
         {summary && (
-          <TranscriptProgressDetails defaultExpanded={summary.failures.length > 0}>
+          <TranscriptProgressDetails
+            label={summary.failures.length ? t('transcript.reviewFailure') : undefined}
+          >
             <p>
               {t(summary.cancelled ? 'transcript.batchCancelled' : 'transcript.batchComplete', {
                 count: summary.sourceCount,

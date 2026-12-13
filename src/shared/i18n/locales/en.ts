@@ -634,6 +634,7 @@ export const englishResources = {
     channelCount: '{{count}} ch',
   },
   transcript: {
+    reviewFailure: 'Review failed sources',
     playbackNavigation: 'Playback navigation',
     followPlayback: 'Follow playback',
     jumpToPlayhead: 'Jump to playhead',
@@ -649,7 +650,7 @@ export const englishResources = {
     analysisDetails: 'Details',
     analysisComplete: 'Analysis complete',
     analysisFailed: 'Analysis finished with issues',
-    dismissAnalysis: 'Dismiss analysis status',
+    dismissAnalysis: 'Dismiss result',
     unassignedSpeaker: 'Unassigned speaker',
     unassignedSource: 'Unassigned · {{name}}',
     allSpeakersHidden: 'All speakers hidden',
@@ -662,7 +663,7 @@ export const englishResources = {
     batchStopped: 'Analysis cancelled. Published text is retained.',
     batchSource: '{{phase}} · {{index}} of {{count}} · {{name}}',
     batchText: 'Transcript and alignment',
-    batchSpeakers: 'Speaker recognition',
+    batchSpeakers: 'Identifying speakers',
     batchComplete:
       'Analysis finished: {{completed}} completed, {{reused}} reused, {{failed}} failed ({{count}} sources).',
     batchCancelled:
