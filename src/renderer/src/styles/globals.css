@@ -1170,3 +1170,8 @@ button.transport-time-basis:is(:hover, :focus-visible) {
 body:has([role='menu']) .project-header {
   -webkit-app-region: no-drag;
 }
+.editor-context-menu kbd {
+  margin-left: auto;
+  font: inherit;
+  color: var(--color-text-muted);
+}

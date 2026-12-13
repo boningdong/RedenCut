@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 const paths = {
   activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
   monitor: 'M4 3h16a1 1 0 0 1 1 1v12H3V4a1 1 0 0 1 1-1M8 21h8M12 16v5',
+  saveAs: 'M12 3v12m-5-5 5 5 5-5M4 16v5h9m6-5v6m-3-3h6',
   file: 'M14 2H4v20h16V8l-6-6M14 2v6h6M8 13h8M8 17h6',
   circleCheck: 'M22 12a10 10 0 1 1-6-9m6 1L12 14l-3-3',
   hierarchy:
@@ -41,7 +42,7 @@ const paths = {
   fadeIn: 'M4 19h16M5 17q10 0 14-12',
   fadeOut: 'M4 19h16M5 5q4 12 14 12',
   copy: 'M9 8h10v12H9zM15 5H5v11',
-  duplicate: 'M9 8h10v12H9zM15 5H5v11m9-5v6m-3-3h6',
+  duplicate: 'M8 8h13v13H8zM16 4H4v12M14.5 11v7M11 14.5h7',
   paste: 'M9 5H5v16h14V5h-4M9 3h6v5H9z',
   redact: 'M4 6v12M20 6v12M7 10h10v4H7z',
   replace: 'M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4',

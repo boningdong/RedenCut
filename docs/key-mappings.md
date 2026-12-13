@@ -214,7 +214,7 @@ A primary click outside the clip, blank-lane or ruler context menu dismisses it 
 The next click interacts with the editor normally, including the usual focus behavior.
 Split requires one selected clip and a playhead strictly inside its bounds.
 
-Context menus omit shortcut labels.
+Command menus show icons, labels and assigned platform shortcuts. Down and Up open at the first and last enabled item respectively. Pressing another menu trigger switches menus in one click; an outside editor press only dismisses the menu.
 Arrow keys move between enabled commands, Home/End select the first/last enabled command, Enter or Space activates it, and Escape dismisses and restores focus.
 Menus close on outside pointer interaction, viewport scrolling or resizing; keyboard input inside them cannot trigger background editor commands.
 

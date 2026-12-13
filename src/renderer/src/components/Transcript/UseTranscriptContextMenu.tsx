@@ -45,6 +45,7 @@ export function useTranscriptContextMenu(
     if (action)
       items.push({
         id: 'redact',
+        icon: 'redact',
         label: t('waveform.redact'),
         action: () => {
           if (valid()) action()
@@ -54,6 +55,7 @@ export function useTranscriptContextMenu(
       const text = selection.toString()
       items.push({
         id: 'copy',
+        icon: 'copy',
         label: t('waveform.copyText'),
         action: () => {
           if (!navigator.clipboard?.writeText) {
@@ -71,6 +73,7 @@ export function useTranscriptContextMenu(
       for (const overlay of overlays) {
         items.push({
           id: overlay.id,
+          icon: 'trash',
           separator: items.length > 0 && overlay === overlays[0],
           label:
             overlays.length === 1

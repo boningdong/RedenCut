@@ -9,6 +9,7 @@ interface ContextMenuRow {
   icon?: IconName
   disabled?: boolean
   separator?: boolean
+  shortcut?: string
 }
 
 interface ContextMenuCommand extends ContextMenuRow {
@@ -161,6 +162,28 @@ export function EditorContextMenu({
     }
   }, [consumeOutsidePrimaryClick, dismiss, onClose, outsideClickException])
   const command = (item: ContextMenuCommand) => {
+    const modified: Record<string, string> = {
+      copyClips: 'C',
+      copy: 'C',
+      pasteClips: 'V',
+      paste: 'V',
+      cutClips: 'X',
+      duplicateClips: 'D',
+      'add-clip-bookmarks': 'B',
+    }
+    const plain: Record<string, string> = {
+      split: 'S',
+      mute: 'M',
+      redact: 'M',
+      delete: 'Delete',
+      'add-timeline-bookmark': 'B',
+    }
+    const key = item.shortcut ?? modified[item.id]
+    const shortcut = key
+      ? navigator.platform.includes('Mac')
+        ? '⌘' + key.replace('Shift+', '⇧')
+        : 'Ctrl+' + key
+      : plain[item.id]
     const selected = item.checked ?? item.selected
     return (
       <button
@@ -186,6 +209,7 @@ export function EditorContextMenu({
         ) : (
           item.label
         )}
+        {shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
       </button>
     )
   }
