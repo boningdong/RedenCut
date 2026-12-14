@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
+import configuration from '../electron-builder.config.cjs'
 import { stageReleaseResources } from './StageReleaseResources.mjs'
 import { verifyMacDocumentType } from './release/VerifyMacDocumentType.mjs'
 import { stageSignedMacResources } from './release/StageSignedMacResources.mjs'
@@ -49,11 +50,27 @@ export async function prepareApplicationBuild({
     )
 }
 
+export function createBundleConfig({ pair, previous = false, identity, audioDrop }) {
+  // electron-builder normalizes file lists in place. Clone the data before attaching hooks.
+  const config = structuredClone(configuration)
+  if (pair) {
+    const version = previous ? pair.previous : pair.target
+    config.appId = pair.identity
+    config.extraMetadata = { version }
+    config.mac.bundleVersion = version
+    config.mac.bundleShortVersion = version
+    if (previous) config.directories.output = 'dist-electron/update-previous'
+  }
+  config.forceCodeSigning = !!identity
+  if (identity) config.mac.identity = identity.team
+  config.mac.extraResources.push({ from: audioDrop, to: 'native/AudioDrop.node' })
+  return config
+}
+
 async function main() {
   const options = parseArguments(process.argv.slice(2))
   const require = createRequire(import.meta.url)
   const { build, Platform } = require('electron-builder')
-  const configuration = require('../electron-builder.config.cjs')
   const identity = signingIdentity(process.env)
   const mode = identity?.mode ?? 'standard'
   const pair = mode === 'update-test' ? nativePair(process.env) : null
@@ -80,37 +97,13 @@ async function main() {
     const stagingArguments = ['--resources-dir', resources]
     if (options.modelsPath) stagingArguments.push('--models-path', options.modelsPath)
     await stageReleaseResources(stagingArguments)
-    const bundle = async (old = false) =>
+    const bundle = async (previous = false) =>
       build({
         projectDir: repository,
-        targets: Platform.MAC.createTarget(old || options.directory ? 'dir' : 'dmg'),
+        targets: Platform.MAC.createTarget(previous || options.directory ? 'dir' : 'dmg'),
         publish: 'never',
         config: {
-          ...configuration,
-          ...(pair
-            ? {
-                appId: pair.identity,
-                extraMetadata: { version: old ? pair.previous : pair.target },
-                directories: {
-                  output: old ? 'dist-electron/update-previous' : configuration.directories.output,
-                },
-              }
-            : {}),
-          forceCodeSigning: !!identity,
-          mac: {
-            ...configuration.mac,
-            ...(pair
-              ? {
-                  bundleVersion: old ? pair.previous : pair.target,
-                  bundleShortVersion: old ? pair.previous : pair.target,
-                }
-              : {}),
-            ...(identity ? { identity: identity.team } : {}),
-            extraResources: [
-              ...configuration.mac.extraResources,
-              { from: audioDrop, to: 'native/AudioDrop.node' },
-            ],
-          },
+          ...createBundleConfig({ pair, previous, identity, audioDrop }),
           afterSign: ({ appOutDir }) =>
             stageSignedMacResources({
               appPath: join(appOutDir, `${configuration.productName}.app`),
