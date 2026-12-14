@@ -16,6 +16,7 @@ import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { once } from 'node:events'
 import { _electron as electron } from 'playwright'
+import { verifyTeamSignature } from './MacSigning.mjs'
 import { nativePair } from './NativePair.mjs'
 import { verifyInventory } from './ReleaseState.mjs'
 
@@ -70,15 +71,7 @@ function verify(app, version) {
   const plist = join(app, 'Contents/Info.plist')
   assert.equal(run('plutil', '-extract', 'CFBundleIdentifier', 'raw', plist), pair.identity)
   assert.equal(run('plutil', '-extract', 'CFBundleShortVersionString', 'raw', plist), version)
-  run(
-    'codesign',
-    '--verify',
-    '--deep',
-    '--strict',
-    '-R',
-    `anchor apple generic and certificate leaf[subject.OU] = "${process.env.REDENCUT_TEAM}"`,
-    app,
-  )
+  verifyTeamSignature(app, process.env.REDENCUT_TEAM)
   run('xcrun', 'stapler', 'validate', app)
 }
 function sheet(pid, button) {

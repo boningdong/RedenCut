@@ -5,6 +5,18 @@ import { sha256File } from '../runtime/RuntimeIntegrity.mjs'
 import { validateRuntimeDirectory } from '../runtime/RuntimeVerifier.mjs'
 
 const run = (command, ...args) => execFileSync(command, args, { stdio: 'inherit' })
+const teamId = /^[A-Z0-9]{10}$/
+
+export function verifyTeamSignature(app, team) {
+  if (!teamId.test(team)) throw new Error('Invalid Apple team')
+  // Without the leading "=", codesign interprets the requirement as a file path.
+  const requirement = `=anchor apple generic and certificate leaf[subject.OU] = "${team}"`
+  execFileSync('codesign', ['--verify', '--strict', '--deep', '-R', requirement, app], {
+    timeout: 60000,
+    stdio: 'pipe',
+  })
+}
+
 export function signingIdentity(env) {
   const mode = env.REDENCUT_RELEASE_MODE ?? 'standard'
   if (mode === 'standard') return null
@@ -12,7 +24,7 @@ export function signingIdentity(env) {
     !['release', 'signed', 'update-test'].includes(mode) ||
     !env.CSC_KEYCHAIN ||
     !/^[A-F0-9]{40}$/.test(env.REDENCUT_SIGNING_ID) ||
-    !/^[A-Z0-9]{10}$/.test(env.REDENCUT_TEAM)
+    !teamId.test(env.REDENCUT_TEAM)
   )
     throw new Error('Protected Developer ID signing identity required')
   return { mode, keychain: env.CSC_KEYCHAIN, id: env.REDENCUT_SIGNING_ID, team: env.REDENCUT_TEAM }
@@ -110,15 +122,7 @@ export async function sealApp(identity, app, entitlements, config) {
   sign(identity, join(resources, 'native/AudioDrop.node'))
   await writeFile(join(resources, 'app-update.yml'), JSON.stringify(config))
   sign(identity, app, entitlements)
-  run(
-    'codesign',
-    '--verify',
-    '--strict',
-    '--deep',
-    '-R',
-    `anchor apple generic and certificate leaf[subject.OU] = "${identity.team}"`,
-    app,
-  )
+  verifyTeamSignature(app, identity.team)
   await notarize(identity, app)
 }
 export async function sealImage(identity, path) {
