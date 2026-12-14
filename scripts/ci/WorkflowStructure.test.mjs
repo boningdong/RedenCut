@@ -5,6 +5,14 @@ import test from 'node:test'
 import { parse } from 'yaml'
 
 const directory = resolve(import.meta.dirname, '../../.github/workflows')
+const signingSecrets = {
+  CSC_LINK: '${{ secrets.CSC_LINK }}',
+  CSC_KEY_PASSWORD: '${{ secrets.CSC_KEY_PASSWORD }}',
+  APPLE_ID: '${{ secrets.APPLE_ID }}',
+  APPLE_APP_SPECIFIC_PASSWORD: '${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}',
+  APPLE_TEAM_ID: '${{ secrets.APPLE_TEAM_ID }}',
+}
+const packageSecrets = { HF_TOKEN: '${{ secrets.HF_TOKEN }}', ...signingSecrets }
 const shared = {
   quality: '_code-quality.yml',
   build: '_build.yml',
@@ -104,7 +112,7 @@ function validate(files) {
       'require-tag': requireTag,
       mode: requireTag ? 'release' : '${{ inputs.mode }}',
     })
-    assert.deepEqual(job.secrets, { HF_TOKEN: '${{ secrets.HF_TOKEN }}' })
+    assert.deepEqual(job.secrets, packageSecrets, `${entry} must pass each package secret by name`)
   }
   const packaging = files['_package-macos.yml']
   assert.deepEqual(Object.keys(packaging.on), ['workflow_call'])
@@ -121,7 +129,10 @@ function validate(files) {
       type: 'boolean',
     },
   })
-  assert.deepEqual(packaging.on.workflow_call.secrets, { HF_TOKEN: { required: true } })
+  assert.deepEqual(
+    packaging.on.workflow_call.secrets,
+    Object.fromEntries(Object.keys(packageSecrets).map((name) => [name, { required: true }])),
+  )
   assert.equal(
     packaging.on.workflow_call.outputs['artifact-id'].value,
     '${{ jobs.package.outputs.artifact-id }}',
@@ -136,8 +147,11 @@ function validate(files) {
   )
   assert.equal(credentials.length, 1)
   assert.equal(credentials[0].if, "inputs.mode != 'standard'")
+  assert.equal(credentials[0].run, 'node scripts/release/SigningKeychain.mjs create')
+  assert.deepEqual(credentials[0].env, signingSecrets)
+  assert.doesNotMatch(JSON.stringify(release.env), /secrets\.(CSC|APPLE)_/)
   const cleanup = release.steps.find((step) => step.run?.endsWith('SigningKeychain.mjs delete'))
-  assert.match(cleanup.if, /always\(\)/)
+  assert.equal(cleanup.if, "always() && inputs.mode != 'standard'")
   const native = release.steps.find((step) => step.run?.endsWith('NativeUpgrade.mjs'))
   assert.equal(native.if, "inputs.mode == 'update-test'")
   assert.ok(release.steps.indexOf(native) > release.steps.indexOf(cleanup))
@@ -192,7 +206,7 @@ function validate(files) {
   assert.deepEqual(publish.permissions, { contents: 'write' })
   assert.doesNotMatch(
     JSON.stringify(publish),
-    /HF_TOKEN|setup:runtime|setup:models|release:prepare/,
+    /HF_TOKEN|secrets\.(CSC|APPLE)_|setup:runtime|setup:models|release:prepare/,
   )
   const publishedDownload = publish.steps.find((step) =>
     step.uses?.startsWith('actions/download-artifact@'),
@@ -227,6 +241,22 @@ function validate(files) {
 
 test('PR and release share the selected checks with safe dependencies and artifact transfer', async () =>
   validate(await workflows()))
+
+test('packaging rejects missing or inherited signing mappings and optional declarations', async () => {
+  const original = await workflows()
+  for (const entry of ['release.yml', 'release-test.yml']) {
+    for (const secrets of [{ HF_TOKEN: packageSecrets.HF_TOKEN }, 'inherit']) {
+      const files = structuredClone(original)
+      files[entry].jobs.package.secrets = secrets
+      assert.throws(() => validate(files), /must pass each package secret by name/)
+    }
+  }
+  for (const name of Object.keys(signingSecrets)) {
+    const files = structuredClone(original)
+    files['_package-macos.yml'].on.workflow_call.secrets[name].required = false
+    assert.throws(() => validate(files), assert.AssertionError)
+  }
+})
 
 test('workflow guard rejects broken sharing, omitted checks, deferred suites and credential inheritance', async () => {
   const original = await workflows()

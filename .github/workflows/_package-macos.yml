@@ -18,6 +18,16 @@ on:
     secrets:
       HF_TOKEN:
         required: true
+      CSC_LINK:
+        required: true
+      CSC_KEY_PASSWORD:
+        required: true
+      APPLE_ID:
+        required: true
+      APPLE_APP_SPECIFIC_PASSWORD:
+        required: true
+      APPLE_TEAM_ID:
+        required: true
     outputs:
       artifact-id:
         description: Verified DMG, checksums, metadata and release notes

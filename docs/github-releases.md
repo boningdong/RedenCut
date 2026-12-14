@@ -66,6 +66,11 @@ Missing UI permissions, absent traces, failed validation or wrong versions fail 
 7. In `macos-release` only, set `CSC_LINK` (base64 Developer ID Application P12), `CSC_KEY_PASSWORD`, `APPLE_TEAM_ID`, `APPLE_ID` and `APPLE_APP_SPECIFIC_PASSWORD`.
    The import step stores the identity and validated notarization profile in an ephemeral runner keychain; cleanup runs even after packaging failure.
 
+Both `release.yml` and `release-test.yml` must [pass all five environment secret names explicitly](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows) to `_package-macos.yml`.
+`required: true` checks that each name is mapped, not that it resolves to a value.
+After `macos-release` approval, the signing step rejects missing or blank values.
+`standard` uses `macos-standard` and skips signing keychain creation and cleanup, so it needs no Apple credentials.
+
 `HF_TOKEN` is supplied only to the credential preflight and model installation steps, not to runtime preparation, offline model checks, packaging or upload.
 The existing model downloader sends it only to Hugging Face, and resource staging excludes credentials.
 GitHub supplies `GITHUB_TOKEN` automatically; the workflow exposes it as `GH_TOKEN` only to the draft-upload step.
