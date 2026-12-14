@@ -29,6 +29,8 @@ jobs:
         run: node --test scripts/release/MacSigning.test.mjs
       - name: Verify native upgrade cleanup across Playwright sessions
         run: node --test scripts/release/NativeUpgradeLifecycle.test.mjs
+      - name: Verify manual kit archive, launcher permissions and loopback feed
+        run: node --test scripts/release/ManualUpdateKit.test.mjs
       - name: Build application
         run: npm run build
       - name: Record source, target and compiled-file checksums

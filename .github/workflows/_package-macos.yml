@@ -40,7 +40,7 @@ jobs:
   package:
     runs-on: macos-15
     environment: ${{ inputs.mode == 'standard' && 'macos-standard' || 'macos-release' }}
-    timeout-minutes: 240
+    timeout-minutes: ${{ inputs.mode == 'update-test' && 300 || 240 }}
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
     env:
@@ -106,6 +106,18 @@ jobs:
       - name: Delete temporary signing keychain
         if: always() && inputs.mode != 'standard'
         run: node scripts/release/SigningKeychain.mjs delete
+      - name: Assemble manual update test kit
+        if: inputs.mode == 'update-test'
+        run: node scripts/release/ManualUpdateKit.mjs
+      - name: Upload manual update test kit
+        if: inputs.mode == 'update-test'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: manual-update-test-${{ github.run_attempt }}
+          path: dist-electron/manual-update-test.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
       - name: Verify native update through both departure paths
         if: inputs.mode == 'update-test'
         run: node scripts/release/NativeUpgrade.mjs

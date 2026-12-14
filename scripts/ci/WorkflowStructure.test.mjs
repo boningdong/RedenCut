@@ -138,6 +138,7 @@ function validate(files) {
     '${{ jobs.package.outputs.artifact-id }}',
   )
   const release = packaging.jobs.package
+  assert.equal(release['timeout-minutes'], "${{ inputs.mode == 'update-test' && 300 || 240 }}")
   assert.equal(
     release.environment,
     "${{ inputs.mode == 'standard' && 'macos-standard' || 'macos-release' }}",
@@ -154,7 +155,19 @@ function validate(files) {
   assert.equal(cleanup.if, "always() && inputs.mode != 'standard'")
   const native = release.steps.find((step) => step.run?.endsWith('NativeUpgrade.mjs'))
   assert.equal(native.if, "inputs.mode == 'update-test'")
-  assert.ok(release.steps.indexOf(native) > release.steps.indexOf(cleanup))
+  const kit = release.steps.find((step) => step.run === 'node scripts/release/ManualUpdateKit.mjs')
+  const kitUpload = release.steps.find(
+    (step) => step.with?.path === 'dist-electron/manual-update-test.zip',
+  )
+  assert.equal(kit.if, "inputs.mode == 'update-test'")
+  assert.equal(kitUpload.if, kit.if)
+  assert.match(kitUpload.uses, /^actions\/upload-artifact@/)
+  assert.equal(kitUpload.with.name, 'manual-update-test-${{ github.run_attempt }}')
+  assert.equal(kitUpload.with['if-no-files-found'], 'error')
+  assert.equal(kitUpload.with['retention-days'], 7)
+  assert.ok(release.steps.indexOf(cleanup) < release.steps.indexOf(kit))
+  assert.ok(release.steps.indexOf(kit) < release.steps.indexOf(kitUpload))
+  assert.ok(release.steps.indexOf(kitUpload) < release.steps.indexOf(native))
   assert.equal(release.outputs['artifact-id'], '${{ steps.upload.outputs.artifact-id }}')
   assert.equal(release.permissions, undefined)
   assert.doesNotMatch(JSON.stringify(packaging), /release:draft|contents":"write|GH_TOKEN/)
@@ -288,6 +301,11 @@ test('workflow guard rejects broken sharing, omitted checks, deferred suites and
     },
     (files) => {
       files['release-test.yml'].jobs.publish = files['release.yml'].jobs.publish
+    },
+    (files) => {
+      files['_package-macos.yml'].jobs.package.steps.find((step) =>
+        step.with?.name?.startsWith('manual-update-test'),
+      ).if = "inputs.mode != 'standard'"
     },
     (files) => {
       files['_package-macos.yml'].jobs.package.permissions = { contents: 'write' }

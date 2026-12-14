@@ -43,7 +43,7 @@ The test needs the same `HF_TOKEN` setup as a formal release and builds the nati
 
 ### Native upgrade rehearsal
 
-`update-test` overrides only packaged versions (`0.0.1` → `0.0.2`), retaining the checkout version as `sourceVersion` in `v0.0.2/release.json`.
+`update-test` uses packaged versions `0.0.1` → `0.0.2`, retaining the checkout version as `sourceVersion` in `v0.0.2/release.json`.
 Use a disposable Apple Silicon GUI runner with Accessibility permission for System Events and screenshot access, English menus, and loopback port 49372 available.
 The workflow installs the older app under a writable run directory with a unique test bundle ID, profile and updater cache.
 It opens the native app menu, downloads the actual ZIP through the local feed, adds a bookmark, cancels the dirty sheet, and then accepts it.
@@ -54,6 +54,21 @@ The automatic restart must produce a second live process on its own; the indepen
 Check for `cleanup-complete` after `new-running` in each trace.
 The restart pass must release its feed port, processes and temporary files before the Quit pass starts.
 Missing UI permissions, absent traces, failed validation or wrong versions fail the rehearsal.
+
+### Manual update test kit
+
+Only **Release (Test) → update-test** uploads `manual-update-test-<attempt>`, separately from the release files and native evidence.
+The upload precedes the automated rehearsal, so the kit can be available even if that rehearsal fails.
+Extract the Actions download, then open the inner `manual-update-test.zip` with Archive Utility to preserve launcher permissions.
+The kit contains the signed, notarized `RedenCut-0.0.1-arm64.dmg`, `Start Update Server.command`, `README.md` and `updates/` with the same `test-mac.yml` and `RedenCut-0.0.2-arm64.zip` as the automated run.
+Leave the target ZIP compressed.
+
+Follow the [included instructions](../scripts/release/ManualUpdateKit.md) on Apple Silicon.
+Copy the old app to a separate writable folder such as `~/Applications/RedenCut Update Test/`, not over your normal app or onto the mounted image.
+Start the launcher before opening the copy; if needed, run `python3 "./Start Update Server.command"` in Terminal from the extracted kit folder with Python 3.7 or later.
+The server listens only on `127.0.0.1:49372` and maps `latest-mac.yml` requests to `test-mac.yml`.
+Test **Restart to update** for automatic relaunch and, from a fresh old copy, **Command-Q** for replacement without relaunch.
+Confirm 0.0.2 after manual reopening, then stop the server with Control-C.
 
 ## One-time repository setup
 

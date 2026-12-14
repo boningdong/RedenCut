@@ -97,13 +97,15 @@ async function main() {
     const stagingArguments = ['--resources-dir', resources]
     if (options.modelsPath) stagingArguments.push('--models-path', options.modelsPath)
     await stageReleaseResources(stagingArguments)
-    const bundle = async (previous = false) =>
-      build({
+    const bundle = async (previous = false) => {
+      const bundleConfig = createBundleConfig({ pair, previous, identity, audioDrop })
+      const output = join(repository, bundleConfig.directories.output)
+      await build({
         projectDir: repository,
-        targets: Platform.MAC.createTarget(previous || options.directory ? 'dir' : 'dmg'),
+        targets: Platform.MAC.createTarget(options.directory ? 'dir' : 'dmg'),
         publish: 'never',
         config: {
-          ...createBundleConfig({ pair, previous, identity, audioDrop }),
+          ...bundleConfig,
           afterSign: ({ appOutDir }) =>
             stageSignedMacResources({
               appPath: join(appOutDir, `${configuration.productName}.app`),
@@ -115,12 +117,17 @@ async function main() {
             }),
         },
       })
+      if (identity && !options.directory) {
+        const image = join(output, `RedenCut-${previous ? pair.previous : version}-arm64.dmg`)
+        await sealImage(identity, image)
+        if (previous) execFileSync('hdiutil', ['verify', image], { stdio: 'inherit' })
+      }
+    }
     if (pair) await bundle(true)
     await bundle()
     const appPath = join(repository, configuration.directories.output, 'mac-arm64/RedenCut.app')
     if (identity && !options.directory) {
       const prefix = join(repository, configuration.directories.output, `RedenCut-${version}-arm64`)
-      await sealImage(identity, `${prefix}.dmg`)
       await rm(`${prefix}.zip`, { force: true })
       zipApp(appPath, `${prefix}.zip`)
     }

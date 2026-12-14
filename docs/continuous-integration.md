@@ -114,6 +114,9 @@ Default local packaging/release commands retain build-first behavior and their e
 Shared packaging uploads the verified DMG, checksums, source metadata and release notes as a seven-day Actions artifact.
 Protected `signed`, `update-test` and tagged jobs additionally produce an updater ZIP and manifest.
 `update-test` verifies a loopback upgrade on macOS after deleting the signing keychain; the default `standard` job needs no Apple credentials.
+Only `update-test` builds and notarizes a second DMG for the previous version and uploads a separate [manual kit](github-releases.md#manual-update-test-kit) before the native rehearsal.
+Its packaging job allows 300 minutes for the extra notarization and artifact transfer; other modes retain 240 minutes.
+The macOS Build job checks the inner ZIP and executable launcher with local fixture files.
 Only the formal release entry has a publication job, which downloads that exact package artifact and validates source identity and checksums again before creating or refreshing a release draft.
 Only that publication job has repository write permission; manual tests never create tags or GitHub Release drafts.
 This is a source/output consistency check, not a claim of reproducible builds or an independent signed provenance attestation.
