@@ -7,7 +7,6 @@ import {
   readFileSync,
   appendFileSync,
   mkdirSync,
-  rmSync,
   statSync,
   realpathSync,
 } from 'node:fs'
@@ -18,6 +17,7 @@ import { once } from 'node:events'
 import { _electron as electron } from 'playwright'
 import { verifyTeamSignature } from './MacSigning.mjs'
 import { nativePair } from './NativePair.mjs'
+import { alive, cleanupUpgrade, prepareUpgrade } from './NativeUpgradeLifecycle.mjs'
 import { verifyInventory } from './ReleaseState.mjs'
 
 assert.equal(process.platform, 'darwin')
@@ -50,14 +50,6 @@ const history = () =>
         .map((line) => JSON.parse(line))
     : []
 const run = (tool, ...args) => execFileSync(tool, args, { encoding: 'utf8', timeout: 60000 }).trim()
-const alive = (pid) => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
 async function wait(label, probe, timeout = 120000) {
   const end = Date.now() + timeout
   while (Date.now() < end) {
@@ -133,18 +125,21 @@ async function exercise(intent) {
   const install = join(root, `installed-${intent}`)
   const app = join(install, 'RedenCut.app')
   const executablePath = join(app, 'Contents/MacOS/RedenCut')
-  let session
+  let child
+  prepareUpgrade(owned, install)
   try {
-    for (const path of owned)
-      assert.ok(!existsSync(path), `Expected fresh native test state: ${path}`)
-    mkdirSync(install)
     run('ditto', join(root, 'update-previous/mac-arm64/RedenCut.app'), app)
     verify(app, pair.previous)
     server.listen(Number(new URL(pair.url).port), '127.0.0.1')
     await once(server, 'listening')
-    session = await electron.launch({ executablePath, args: ['--lang=en-US'], timeout: 90000 })
+    const session = await electron.launch({
+      executablePath,
+      args: ['--lang=en-US'],
+      timeout: 90000,
+    })
+    child = session.process()
+    const pid = child.pid
     const page = await session.firstWindow()
-    const pid = session.process().pid
     const first = await wait('old launch', () => history()[0])
     assert.equal(first.pid, pid)
     assert.equal(first.version, pair.previous)
@@ -276,18 +271,14 @@ async function exercise(intent) {
     trace('failure', String(error))
     throw error
   } finally {
-    server.closeAllConnections()
-    server.close()
-    for (const item of history()) {
-      if (item.executable === executablePath && alive(item.pid)) {
-        process.kill(item.pid, 'SIGKILL')
-        await wait('cleanup', () => !alive(item.pid))
-      }
+    try {
+      await cleanupUpgrade({ server, child, history, executablePath, owned, install })
+    } catch (error) {
+      trace('cleanup-failure', String(error))
+      throw error
     }
-    if (session?.process().exitCode === null) session.process().kill('SIGKILL')
-    for (const path of [...owned, install]) rmSync(path, { recursive: true, force: true })
+    trace('cleanup-complete', intent)
   }
 }
-for (const path of owned) assert.ok(!existsSync(path), 'Refusing to reuse a preexisting profile')
 await exercise('restart')
 await exercise('quit')

@@ -27,6 +27,8 @@ jobs:
       - run: npm ci
       - name: Verify team requirement with macOS codesign
         run: node --test scripts/release/MacSigning.test.mjs
+      - name: Verify native upgrade cleanup across Playwright sessions
+        run: node --test scripts/release/NativeUpgradeLifecycle.test.mjs
       - name: Build application
         run: npm run build
       - name: Record source, target and compiled-file checksums

@@ -48,6 +48,7 @@ REDENCUT_MODELS_PATH="$PWD/.runtime/release-models" npm run test:unit -- harness
 
 The ordinary build works with uncommitted changes.
 The macOS Build job runs `node --test scripts/release/MacSigning.test.mjs` against an Apple-signed system binary to verify that `codesign` evaluates the team requirement and rejects a different team without signing credentials.
+It also runs `node --test scripts/release/NativeUpgradeLifecycle.test.mjs` with a windowless Electron fixture to verify that cleanup after Playwright disposal leaves the feed port and profile ready for the next pass.
 CI additionally runs `node scripts/ci/BuildArtifact.mjs write` from a clean macOS arm64 checkout to prepare the checked build record; local compilation alone does not need that record.
 For local release preparation and its installed-runtime/model requirements, follow [GitHub Releases](github-releases.md#local-diagnosis-and-verification).
 Draft publication is a separate explicit action, not part of running local checks.
