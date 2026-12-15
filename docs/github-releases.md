@@ -7,6 +7,11 @@ After all five shared check groups pass, `_package-macos.yml` on macOS 15 ARM64 
 It uploads the verified release files as an Actions artifact; a separate publication job downloads that exact artifact, rechecks source identity and checksums, then creates a GitHub Release **draft**.
 Versions containing a prerelease suffix, including `0.1.0-alpha.2`, are marked as prereleases and are not marked Latest.
 Tagged releases require protected Developer ID signing and Apple notarization.
+For each app and DMG, `notarytool submit --no-wait` returns a submission UUID, then `notarytool wait` checks that ID for `Accepted` before stapling.
+Each phase retries only interrupted or offline connections (`NSURLErrorDomain` -1005 or -1009), after 5 and 15 seconds.
+Once a valid ID is known, only the wait is retried; before an ID is returned, a lost upload response can require another upload.
+Authentication failures, rejection and malformed results stop packaging immediately.
+Use the logged submission UUID for follow-up; raw tool diagnostics are suppressed.
 
 The draft contains:
 

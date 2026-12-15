@@ -3,6 +3,7 @@ import { open, writeFile, rm, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { sha256File } from '../runtime/RuntimeIntegrity.mjs'
 import { validateRuntimeDirectory } from '../runtime/RuntimeVerifier.mjs'
+import { submitAndWait } from './NotaryTool.mjs'
 
 const run = (command, ...args) => execFileSync(command, args, { stdio: 'inherit' })
 const teamId = /^[A-Z0-9]{10}$/
@@ -66,26 +67,7 @@ async function notarize(identity, path) {
   const submission = image ? path : `${path}.notary.zip`
   if (!image) zipApp(path, submission)
   try {
-    const result = JSON.parse(
-      execFileSync(
-        'xcrun',
-        [
-          'notarytool',
-          'submit',
-          submission,
-          '--keychain',
-          identity.keychain,
-          '--keychain-profile',
-          'redencut',
-          '--wait',
-          '--output-format',
-          'json',
-        ],
-        { encoding: 'utf8' },
-      ),
-    )
-    console.log('Notarization', result.id, result.status)
-    if (result.status !== 'Accepted') throw new Error('Apple notarization rejected the package')
+    await submitAndWait(submission, identity.keychain)
   } finally {
     if (!image) await rm(submission, { force: true })
   }
