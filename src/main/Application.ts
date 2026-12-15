@@ -316,7 +316,7 @@ export function startRedenCut(
               else checkUpdates()
             })
           : undefined
-      const source = fixture ?? macUpdates()
+      const source = fixture ?? macUpdates(window)
       const updates = source
         ? new UpdateController(
             fixture?.current ?? app.getVersion(),

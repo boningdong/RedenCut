@@ -1,5 +1,5 @@
-import { app, autoUpdater as native, shell } from 'electron'
-import { readFileSync, mkdirSync, appendFileSync } from 'node:fs'
+import { app, autoUpdater as native, shell, type BrowserWindow } from 'electron'
+import { readFileSync, mkdirSync, appendFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MacUpdater } from 'electron-updater'
 import { latestRelease, releaseDirectory } from './ReleaseFeed'
@@ -48,9 +48,43 @@ export function isolateUpgradeRun() {
     )
   })
 }
-export function macUpdates(): UpdateSource | undefined {
+
+const restartLifetime = 120_000
+
+// Squirrel launches a new process without our arguments. Consume the intent even on mismatch.
+function focusAfterRestart(editor: BrowserWindow, marker: string) {
+  let intent
+  try {
+    const data = readFileSync(marker, 'utf8')
+    unlinkSync(marker)
+    intent = JSON.parse(data)
+  } catch {
+    return
+  }
+  if (
+    intent?.version !== app.getVersion() ||
+    intent.executable !== process.execPath ||
+    intent.profile !== app.getPath('userData') ||
+    !Number.isSafeInteger(intent.at) ||
+    intent.at > Date.now()
+  )
+    return
+  const expires = intent.at + restartLifetime
+  editor.webContents.once('did-finish-load', () => {
+    if (Date.now() >= expires || editor.isDestroyed() || editor.webContents.isCrashed()) return
+    app.focus({ steal: true })
+    if (editor.isMinimized()) editor.restore()
+    editor.show()
+    editor.focus()
+  })
+}
+
+export function macUpdates(editor: BrowserWindow): UpdateSource | undefined {
   const config = packageConfig()
   if (!config) return
+  const profile = app.getPath('userData')
+  const marker = join(profile, 'update-restart.json')
+  focusAfterRestart(editor, marker)
   const test = config.mode === 'update-test'
   const updater = new MacUpdater()
   updater.logger = null
@@ -63,6 +97,7 @@ export function macUpdates(): UpdateSource | undefined {
   updater.on('error', () => {})
   let verified = false
   let offeredVersion: string | undefined
+  let stagedVersion: string | undefined
   return {
     async check() {
       const target = test
@@ -119,6 +154,7 @@ export function macUpdates(): UpdateSource | undefined {
         }
         function ready() {
           cleanup()
+          stagedVersion = offeredVersion
           resolve()
         }
         native.once('error', fail)
@@ -127,7 +163,29 @@ export function macUpdates(): UpdateSource | undefined {
         void updater.downloadUpdate().catch(fail)
       })
     },
-    install: () => updater.quitAndInstall(),
+    install() {
+      // Only the explicit restart callback runs here, after the dirty-project guard approves.
+      if (!stagedVersion) throw new Error('Missing staged update')
+      const intent = {
+        version: stagedVersion,
+        executable: process.execPath,
+        profile,
+        at: Date.now(),
+      }
+      let written = false
+      try {
+        writeFileSync(marker, JSON.stringify(intent), { flag: 'wx', mode: 0o600 })
+        written = true
+      } catch {
+        // A focus hint must never block installation.
+      }
+      try {
+        updater.quitAndInstall()
+      } catch (error) {
+        if (written) unlinkSync(marker)
+        throw error
+      }
+    },
     open: (url) => shell.openExternal(url),
   }
 }
