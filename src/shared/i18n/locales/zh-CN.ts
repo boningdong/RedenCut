@@ -1,5 +1,26 @@
 import type { TranslationResource } from './en'
 export const simplifiedChineseResources = {
+  updates: {
+    check: '检查更新…',
+    update: '更新',
+    downloading: '正在下载 · {{progress}}%',
+    restart: '重启并更新',
+    now: '立即更新',
+    later: '稍后',
+    available: 'RedenCut {{version}} 已发布',
+    ready: 'RedenCut {{version}} 已就绪',
+    progress: '正在下载 RedenCut {{version}}',
+    detail: '当前版本为 {{current}}。下载更新时可继续编辑。',
+    readyDetail: '准备好后再重启。RedenCut 会先检查是否有未保存的更改。',
+    progressDetail: '已下载 {{progress}}%，可继续编辑。',
+    highlights: '更新亮点',
+    notes: '在 GitHub 上查看完整发行说明',
+    current: 'RedenCut 已是最新版本',
+    currentDetail: '当前版本为 RedenCut {{current}}。',
+    checkFailed: '无法检查更新，请稍后重试。',
+    downloadFailed: '更新下载失败，请重试。',
+    notesFailed: '无法打开发行说明。',
+  },
   diagnostics: {
     openResources: '打开模型和依赖项',
     title: '诊断',

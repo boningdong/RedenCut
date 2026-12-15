@@ -64,6 +64,7 @@ import type {
 } from '../shared/session.types'
 import { invokeSafe } from './invokeSafe'
 import { ThemeChannels } from '../shared/themes/ThemeTypes'
+import { UpdateChannels, type UpdateSnapshot } from '../shared/UpdateTypes'
 
 const invoke = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args)
 
@@ -111,6 +112,15 @@ const projectCommands = bufferedProjectEvents<ProjectCommand>('project:command')
 const projectCloseRequests = bufferedProjectEvents<ProjectCloseRequest>('project:close-request')
 
 const api = {
+  updates: {
+    read: () => invoke(UpdateChannels.read),
+    action: (action, version) => invoke(UpdateChannels.action, action, version),
+    onChange(handler) {
+      const listener = (_: IpcRendererEvent, value: UpdateSnapshot) => handler(value)
+      ipcRenderer.on(UpdateChannels.changed, listener)
+      return () => ipcRenderer.removeListener(UpdateChannels.changed, listener)
+    },
+  },
   resourcesSelectWhisper: (modelId: string) =>
     invokeSafe<ResourceSnapshot>(invoke, 'resources:select-whisper', modelId),
   resourcesGet: () => invokeSafe<ResourceSnapshot>(invoke, 'resources:get'),

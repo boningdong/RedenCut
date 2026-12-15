@@ -6,8 +6,8 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const identity = require('../../src/shared/AppIdentity.json')
 
-export function validateMacDocumentType(plist) {
-  if (plist.CFBundleIdentifier !== identity.appId)
+export function validateMacDocumentType(plist, appId = identity.appId) {
+  if (plist.CFBundleIdentifier !== appId)
     throw new Error('Packaged application identity does not match RedenCut.')
   const type = plist.UTExportedTypeDeclarations?.find(
     (entry) => entry.UTTypeIdentifier === identity.projectType,
@@ -31,14 +31,14 @@ export function validateMacDocumentType(plist) {
   return icon
 }
 
-export async function verifyMacDocumentType(appPath) {
+export async function verifyMacDocumentType(appPath, appId) {
   const contents = join(appPath, 'Contents')
   const plist = JSON.parse(
     execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', join(contents, 'Info.plist')], {
       encoding: 'utf8',
     }),
   )
-  const icon = validateMacDocumentType(plist)
+  const icon = validateMacDocumentType(plist, appId)
   await access(join(contents, 'Resources', icon))
   console.log('Packaged .redencut document type and icon verified.')
 }

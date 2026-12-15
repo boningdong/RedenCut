@@ -1,0 +1,88 @@
+.project-actions .update-button {
+  --tone: rgb(
+    from var(--color-accent) clamp(0, calc(r * 1.8 - (min(r, g, b) + max(r, g, b)) * 0.4), 255)
+      clamp(0, calc(g * 1.8 - (min(r, g, b) + max(r, g, b)) * 0.4), 255)
+      clamp(0, calc(b * 1.8 - (min(r, g, b) + max(r, g, b)) * 0.4), 255)
+  );
+  --grain: color-mix(in srgb, currentColor 7%, transparent);
+  background:
+    repeating-linear-gradient(0deg, var(--grain) 0 1px, transparent 1px 3px),
+    color-mix(in srgb, var(--color-bg-secondary), var(--tone) 25%);
+  color: color-mix(in srgb, var(--color-text-primary), var(--tone) 25%);
+  border: 1px solid color-mix(in srgb, var(--color-bg-secondary), var(--tone) 45%);
+  border-radius: 7px;
+  height: 30px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.project-actions .update-button svg {
+  color: color-mix(in srgb, var(--color-text-primary), var(--tone) 40%);
+}
+.project-actions .update-button:hover:enabled {
+  border-color: var(--tone);
+}
+.project-actions .update-button:disabled {
+  opacity: 1;
+}
+.update-notice {
+  position: fixed;
+  top: 52px;
+  right: 16px;
+  z-index: 40;
+  width: min(342px, calc(100vw - 32px));
+  max-height: calc(100vh - 68px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 13px;
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 16px #0004;
+  font-size: 12px;
+  -webkit-app-region: no-drag;
+}
+.update-notice h2 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.update-notice p {
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+.update-notice progress {
+  appearance: none;
+  display: block;
+  height: 6px;
+  width: 100%;
+  margin-top: 8px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.update-notice progress::-webkit-progress-bar {
+  background: var(--color-border);
+}
+.update-notice progress::-webkit-progress-value {
+  background: var(--color-accent);
+}
+.update-notes {
+  border-top: 1px solid var(--color-border);
+  margin-top: 10px;
+  padding-top: 9px;
+}
+.update-notes ul {
+  list-style: disc;
+  padding-left: 18px;
+  margin: 5px 0 8px;
+}
+.update-link {
+  color: var(--color-accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.update-notice footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 9px;
+}

@@ -18,5 +18,5 @@
     "../src/main/diagnostics/DiagnosticZipTestSupport.ts",
     "../e2e/**/*.ts"
   ],
-  "exclude": ["runtime/AudioDropTestEntry.ts"]
+  "exclude": ["runtime/AudioDropTestEntry.ts", "runtime/UpdateTestEntry.ts"]
 }

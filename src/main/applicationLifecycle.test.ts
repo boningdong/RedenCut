@@ -33,6 +33,34 @@ function runtime() {
 }
 
 describe('application lifecycle', () => {
+  it.each([true, false])('clears cancelled restart before retry (restart=%s)', async (retry) => {
+    const app = new FakeApp()
+    const active = runtime()
+    const canShutdown = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true)
+    const install = vi.fn()
+    let restart!: (install: () => void) => void
+    startApplicationLifecycle({
+      app,
+      initialize: async (request) => {
+        restart = request
+        return { ...active, canShutdown }
+      },
+    })
+    app.ready.resolve()
+    await vi.waitFor(() => expect(restart).toBeDefined())
+    restart(install)
+    app.emit('before-quit')
+    app.emit('before-quit')
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(active.shutdown).not.toHaveBeenCalled()
+    expect(install).not.toHaveBeenCalled()
+    if (retry) restart(install)
+    app.emit('before-quit')
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(active.shutdown).toHaveBeenCalledOnce()
+    expect(canShutdown).toHaveBeenCalledTimes(2)
+    expect(install).toHaveBeenCalledTimes(retry ? 1 : 0)
+  })
   it('quits a losing instance immediately without readiness or initialization', () => {
     const app = new FakeApp()
     app.requestSingleInstanceLock.mockReturnValue(false)

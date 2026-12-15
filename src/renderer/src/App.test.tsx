@@ -412,7 +412,6 @@ async function renderInitialized(initial: RendererSession) {
 }
 
 function clickProjectAction(name: string) {
-  if (name === 'Save') return fireEvent.click(screen.getByRole('button', { name }))
   fireEvent.click(document.querySelector('.project-name')!)
   return fireEvent.click(screen.getByRole('menuitem', { name }))
 }
@@ -448,7 +447,8 @@ describe('App transcription job identity', () => {
     const header = document.querySelector('.project-header')!
     expect(
       [...header.querySelectorAll('button')].map((button) => button.textContent?.trim()),
-    ).toEqual(['Empty', 'Save', 'Export'])
+    ).toEqual(['Empty', 'Export'])
+    expect(header.querySelector('.project-identity .project-save-state')).toBeTruthy()
     expect(header.querySelector('.project-brand')).toBeNull()
   })
 
@@ -858,7 +858,7 @@ describe('App transcription job identity', () => {
   })
 
   it.each([
-    ['Save button', () => fireEvent.click(screen.getByRole('button', { name: 'Save' }))],
+    ['Save menu item', () => clickProjectAction('Save')],
     ['Save As button', () => clickProjectAction('Save As')],
     ['keyboard Save', () => mocks.keyboardSave?.()],
   ] as const)(

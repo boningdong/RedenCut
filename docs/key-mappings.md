@@ -266,7 +266,18 @@ Track context menus provide **Fit waveform** (fit the current waveform, includin
 
 ## Project menu and departure
 
-The project name opens New Project, Open Project, Save, Save As and Close Project. The native File menu invokes the same commands, with Cmd/Ctrl+N, Cmd/Ctrl+O, Cmd/Ctrl+S, Cmd/Ctrl+Shift+S and Cmd/Ctrl+W respectively. Save and Export remain visible in the header. Close Project returns to an empty editor without quitting.
+The project name opens New Project, Open Project, Save, Save As and Close Project.
+The native File menu invokes the same commands, with Cmd/Ctrl+N, Cmd/Ctrl+O, Cmd/Ctrl+S, Cmd/Ctrl+Shift+S and Cmd/Ctrl+W respectively.
+Save status appears beside the project name; use its menu or Cmd/Ctrl+S to save.
+Close Project returns to an empty editor without quitting.
+
+In the signed macOS release, **RedenCut → Check for Updates…** opens update feedback.
+Escape or Later dismisses the notice; an available update remains immediately before Export.
+After active gestures, dialogs and menus, Escape closes the notice without clearing the editor selection.
+Focus inside the notice returns to the enabled update button.
+Restart to update and ordinary Quit both check for unsaved changes.
+An accepted restart brings the updated editor to the foreground without a Dock click.
+Cancel keeps the downloaded update ready, while an accepted ordinary Quit installs it without reopening.
 Temporary workspaces show Not saved as a project. Populated temporary workspaces and dirty saved projects require Save/Discard/Cancel before New, Open, Close or application departure. Cancelling the save destination or a failed transition retains the editor. Modal workflows must finish or close before project commands run.
 Native window close and Quit wait for the protected transition before releasing the window or application resources; repeated requests share one pending decision.
 

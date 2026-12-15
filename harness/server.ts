@@ -17,6 +17,9 @@ const runtime = new HarnessRuntime({
   repositoryRoot,
   outputRoot: join(repositoryRoot, '.harness-runs'),
   themeDrop,
+  ...(process.argv.includes('--updates')
+    ? { applicationEntry: join(repositoryRoot, 'dist/harness-updates/index.js') }
+    : {}),
   ...(audioDrop
     ? {
         audioDrop: true,

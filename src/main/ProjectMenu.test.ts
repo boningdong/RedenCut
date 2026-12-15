@@ -16,6 +16,44 @@ vi.mock('electron', async () => ({
 import { ipcMain } from 'electron'
 import { registerProjectMenu, installProjectMenu } from './ProjectMenu'
 
+it('keeps the macOS update command and native roles across live language changes', () => {
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
+  try {
+    let locale: 'en' | 'zh-CN' = 'en'
+    const check = vi.fn()
+    const editor = { isDestroyed: () => false } as BrowserWindow
+    const menu = registerProjectMenu(editor, () => locale, vi.fn(), vi.fn(), check)
+    for (const [language, expected] of [
+      ['en', 'Check for Updates…'],
+      ['zh-CN', '检查更新…'],
+      ['en', 'Check for Updates…'],
+    ] as const) {
+      locale = language
+      menu.refresh()
+      const app = mocks.template[0] as {
+        role: string
+        submenu: Array<{ role?: string; label?: string; click(): void }>
+      }
+      expect(app.role).toBe('appMenu')
+      expect(app.submenu.map((item) => item.role).filter(Boolean)).toEqual([
+        'about',
+        'services',
+        'hide',
+        'hideOthers',
+        'unhide',
+        'quit',
+      ])
+      const commands = app.submenu.filter((item) => item.label)
+      expect(commands.map((item) => item.label)).toEqual([expected])
+      commands[0].click()
+      expect(check).toHaveBeenCalledOnce()
+      check.mockClear()
+    }
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('places diagnostic collection under localized Help', () => {
   const open = vi.fn()
   installProjectMenu('zh-CN', vi.fn(), open)

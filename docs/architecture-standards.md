@@ -195,6 +195,11 @@ The [transcript processing contract](transcript-processing.md) defines task sele
 
 ## Project Commands and Native Departure
 
+The main process owns update eligibility, scheduling, tag validation, notes links and native staging.
+The editor receives revisioned update snapshots and sends version-scoped actions; only native staging completion enables restart.
+Explicit update restart and ordinary quit share the guarded application departure path.
+Only an accepted explicit restart calls the updater's relaunch path.
+
 - The project-name menu and native File menu route typed commands to the renderer's existing transition queue.
 - Temporary media requires an explicit project destination even when the local draft is clean; derive departure protection from workspace kind and populated content as well as local edits.
 - Native window close and application quit await the protected empty-session transition before teardown. Sender-owned close responses cannot authorize another window; duplicate requests share one decision.

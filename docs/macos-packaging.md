@@ -26,11 +26,13 @@ Native runtime files, Python packages, worker source, the model manifest, bundle
 Whisper and alignment models remain user-managed downloads through onboarding and Settings; they are not copied from the developer's personal application data.
 The runtime's source archives, build evidence and license inventory travel with the runtime.
 
-The app uses ad-hoc signing and is not Apple-notarized.
+Default local and standard test builds use ad-hoc signing and are not Apple-notarized.
 No Apple developer account, certificate, publishing token or updater is required.
 The Electron bundle is signed with JIT and library-validation exceptions required by this local ad-hoc build.
 The native runtime retains its existing ad-hoc signatures so its verified hash inventory stays valid. It enters the bundle after Electron signing because the signing tool scans every bundled file before applying ignore rules; copying it with preserved relative symlinks and re-signing only the outer application avoids exhausting file descriptors on the release runner.
-When adding Developer ID signing later, explicitly reconcile runtime signing with the manifest rather than weakening runtime integrity validation.
+For [protected signed builds](github-releases.md), the same deferred copy is verified before signing each resolved Mach-O file once and updating only its staged manifest records, including symlink aliases.
+The runtime is revalidated, AudioDrop signed, feed identity sealed in the bundle, and the completed app signed, notarized and stapled before ZIP creation.
+The separate signed DMG is also notarized, stapled and assessed.
 
 A browser-downloaded build may be blocked by Gatekeeper, including a developer-verification or damaged-app message.
 See [Apple's installation guidance](https://support.apple.com/102445).

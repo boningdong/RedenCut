@@ -3,8 +3,8 @@
   // electron-vite and Vitest discover the real application, config, and test entries.
   "project": ["src/**/*.{ts,tsx,css}", "harness/**/*.{ts,cjs}", "e2e/**/*.ts", "*.config.ts", "vitest.config.*.ts"],
   // Managed FFmpeg/FFprobe support audio checks; Homebrew installs macOS compiler prerequisites.
-  // These platform executables are not npm package dependencies.
-  "ignoreBinaries": ["ffprobe", "ffmpeg", "brew"],
+  // macOS provides hdiutil for DMG verification and ditto for the executable kit archive.
+  "ignoreBinaries": ["ffprobe", "ffmpeg", "brew", "hdiutil", "ditto"],
   // The dedicated runner selects this config with npm's dynamic --config argument.
   "entry": [
     "vitest.config.performance.ts",
@@ -15,6 +15,9 @@
     // The Docker audio-drop configuration selects a separate, non-packaged Electron entry.
     "harness/runtime/AudioDropTestEntry.ts",
     "electron.harness-audio-drop.config.ts",
+    "harness/runtime/UpdateTestEntry.ts",
+    "harness/runtime/UpdateKeys.cjs",
+    "electron.harness-updates.config.ts",
   ],
   // Shared schemas and branded types are the deliberate domain/API surface even when a
   // particular member is only consumed by validation or external project files today.

@@ -147,7 +147,10 @@ test.each([3, 4, 6])(
       await observe('narrow-source-layers')
       const selection = { type: 'project', name: 'source-layers.redencut' }
       await ui.call('redencut_prepare_dialog', { request: { purpose: 'save-project', selection } })
-      await ui.call('browser_click', { target: 'button:text-is("Save")' })
+      await ui.call('browser_press_key', { key: 'Control+s' })
+      await expect
+        .poll(() => ui.page.locator('header .project-name').innerText(), { timeout: 30_000 })
+        .toContain('source-layers')
       await ui.restart()
       await ui.call('redencut_prepare_dialog', { request: { purpose: 'open-project', selection } })
       await ui.call('browser_click', { target: '.project-name' })

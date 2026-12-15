@@ -111,7 +111,8 @@ test('imported short audio survives project save and a full application restart'
       ...identity,
       request: { purpose: 'save-project', selection },
     })
-    await call('browser_click', { ...identity, target: 'button:text-is("Save")' })
+    await call('browser_click', { ...identity, target: '.project-name' })
+    await call('browser_click', { ...identity, target: 'role=menuitem[name="Save"s]' })
     await expect
       .poll(
         async () => {

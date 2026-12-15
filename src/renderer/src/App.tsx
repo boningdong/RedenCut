@@ -19,6 +19,7 @@ import { SettingsDialog } from './components/settings/SettingsDialog'
 import { OnboardingDialog } from './components/onboarding/OnboardingDialog'
 import { useLocaleStore } from './stores/locale.store'
 import { LocaleNotice } from './components/LocaleNotice'
+import { ProjectUpdate } from './components/project/ProjectUpdate'
 import { attachRedactionPreview } from './actions/PlaybackActions'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type { AudioSourceId } from '@shared/ProjectTypes'
@@ -1072,8 +1073,6 @@ export default function App() {
             disabled={!menuReady}
             onCommand={runProjectCommand}
           />
-        </div>
-        <div className="project-actions">
           <span className="project-save-state">
             <i data-dirty={isDirty || session?.workspace.kind !== 'saved'} />
             {session?.workspace.kind === 'temporary'
@@ -1082,16 +1081,9 @@ export default function App() {
                 ? t('app.unsaved')
                 : t('app.saved')}
           </span>
-
-          <Button
-            size="sm"
-            variant="ghost"
-            className="project-save-button"
-            disabled={Boolean(importState)}
-            onClick={() => void save(false)}
-          >
-            <Icon name="download" /> {t('common.save')}
-          </Button>
+        </div>
+        <div className="project-actions">
+          <ProjectUpdate blocked={!menuReady} />
 
           <Button
             size="sm"

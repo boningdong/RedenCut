@@ -105,6 +105,13 @@ Use `sh` as the MCP command with the absolute path to `harness/container/docker-
 For Theme pane file-drop checks, use `mcp base --theme-drop`. After `redencut_start` and a full `browser_snapshot`, call `redencut_theme_drag` with the current run ID and generation and `action: {kind: "begin", fixture: "mixed", point: {x, y}}` (or `fixture: "compatibility"`); follow with separate `move`, `release`, or `cancel` actions. This mode feeds fixed external fixtures through Chromium to the normal product entry. The viewport points come from the current UI; verify the actual overlay and installation from screenshots and snapshots. It does not verify macOS Finder or AppKit.
 
 `node --test harness/tests/theme-drop.container.mjs` runs the fixed Docker MCP drop regression against the local base image.
+
+For editor update acceptance use `mcp base --updates` with a fresh run.
+The dedicated Linux entry offers a startup update; Alt+0 invokes the manual menu callback, Alt+1 through Alt+6 select and check bilingual, English-only, no highlights, current, failed and newer releases respectively.
+Hold Shift with any of these chords to simulate the next scheduled check instead.
+Use the real notice and header controls; the download pauses at 42% until Alt+7 (ready) or Alt+8 (fail).
+Notes destinations are logged as `Release page:` rather than opening a host browser.
+Restart the fixture to reset the updater; reserve installation and actual restart for signed native tests.
 Do not allocate a TTY or wrap the MCP entry in a noisy npm command.
 The launcher resolves the checkout from its own path, so the client's current directory does not choose the source checkout.
 The default server command remains `node --import tsx harness/server.ts`; the tool catalog is unchanged.

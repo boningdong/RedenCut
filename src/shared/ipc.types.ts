@@ -128,7 +128,13 @@ export interface RenderProgress {
 
 export interface RenderProgressEvent extends SessionJobRequest<ExportJobId>, RenderProgress {}
 
+import type { UpdateAction, UpdateSnapshot } from './UpdateTypes'
 export interface IElectronAPI {
+  updates?: {
+    read(): Promise<UpdateSnapshot | null>
+    onChange(handler: (snapshot: UpdateSnapshot) => void): () => void
+    action(action: UpdateAction, version?: string): Promise<void>
+  }
   audioDrop?: AudioDropAPI
   preparedAudio: PreparedAudioAPI
   resourcesSelectWhisper(modelId: string): Promise<ResourceSnapshot>

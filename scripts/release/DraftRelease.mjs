@@ -3,7 +3,12 @@ import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { gitOutput, readReleaseState, verifyReleaseArtifact } from './ReleaseState.mjs'
+import {
+  gitOutput,
+  readReleaseState,
+  verifyReleaseArtifact,
+  verifyInventory,
+} from './ReleaseState.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const args = process.argv.slice(2)
@@ -15,8 +20,7 @@ const record = JSON.parse(await readFile(join(directory, 'release.json'), 'utf8'
 const artifact = join(directory, state.filename)
 await verifyReleaseArtifact(state, record, artifact)
 const checksums = join(directory, 'SHA256SUMS.txt')
-if ((await readFile(checksums, 'utf8')) !== `${record.sha256}  ${state.filename}\n`)
-  throw new Error('Checksum file does not match the prepared artifact.')
+const assets = await verifyInventory(directory, state, record, args.includes('--dry-run'))
 const notes = join(directory, 'release-notes.md')
 if (!(await readFile(notes, 'utf8')).trim()) throw new Error('Release notes cannot be empty.')
 const origin = gitOutput(root, 'remote', 'get-url', 'origin')
@@ -29,7 +33,7 @@ const command = [
   'release',
   'create',
   state.tag,
-  artifact,
+  ...assets,
   checksums,
   join(directory, 'release.json'),
   '--repo',
@@ -83,7 +87,7 @@ if (args.includes('--dry-run')) {
         'release',
         'upload',
         state.tag,
-        artifact,
+        ...assets,
         checksums,
         join(directory, 'release.json'),
         '--repo',

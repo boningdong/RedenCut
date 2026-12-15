@@ -47,6 +47,8 @@ REDENCUT_MODELS_PATH="$PWD/.runtime/release-models" npm run test:unit -- harness
 ```
 
 The ordinary build works with uncommitted changes.
+The macOS Build job runs `node --test scripts/release/MacSigning.test.mjs` against an Apple-signed system binary to verify that `codesign` evaluates the team requirement and rejects a different team without signing credentials.
+It also runs `node --test scripts/release/NativeUpgradeLifecycle.test.mjs` with a windowless Electron fixture to verify that cleanup after Playwright disposal leaves the feed port and profile ready for the next pass.
 CI additionally runs `node scripts/ci/BuildArtifact.mjs write` from a clean macOS arm64 checkout to prepare the checked build record; local compilation alone does not need that record.
 For local release preparation and its installed-runtime/model requirements, follow [GitHub Releases](github-releases.md#local-diagnosis-and-verification).
 Draft publication is a separate explicit action, not part of running local checks.
@@ -110,6 +112,11 @@ The packaging job installs its own npm dependencies and prepares the existing na
 CI supplies `--build-record dist-electron/build-record.json` to release preparation so packaging validates and uses the compiled application without rebuilding it or repeating the completed shared checks.
 Default local packaging/release commands retain build-first behavior and their existing checks.
 Shared packaging uploads the verified DMG, checksums, source metadata and release notes as a seven-day Actions artifact.
+Protected `signed`, `update-test` and tagged jobs additionally produce an updater ZIP and manifest.
+`update-test` verifies a loopback upgrade on macOS after deleting the signing keychain; the default `standard` job needs no Apple credentials.
+Only `update-test` builds and notarizes a second DMG for the previous version and uploads a separate [manual kit](github-releases.md#manual-update-test-kit) before the native rehearsal.
+Its packaging job allows 300 minutes for the extra notarization and artifact transfer; other modes retain 240 minutes.
+The macOS Build job checks the inner ZIP and executable launcher with local fixture files.
 Only the formal release entry has a publication job, which downloads that exact package artifact and validates source identity and checksums again before creating or refreshing a release draft.
 Only that publication job has repository write permission; manual tests never create tags or GitHub Release drafts.
 This is a source/output consistency check, not a claim of reproducible builds or an independent signed provenance attestation.

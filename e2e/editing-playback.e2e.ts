@@ -155,7 +155,7 @@ test('split and drag survive save and reopen as visible clips with audible playb
     // Save and fully restart; compare the reopened visible layout with the edited layout.
     const selection = { type: 'project', name: 'edited-audio.redencut' }
     await ui.call('redencut_prepare_dialog', { request: { purpose: 'save-project', selection } })
-    await ui.call('browser_click', { target: 'button:text-is("Save")' })
+    await ui.call('browser_press_key', { key: 'Control+s' })
     await expect
       .poll(() => ui.page.locator('header .project-name').innerText())
       .toContain('edited-audio')

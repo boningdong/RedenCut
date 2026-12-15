@@ -8,10 +8,11 @@ export function installProjectMenu(
   dispatch: (command: ProjectCommand) => void,
   openRecentDiagnostic?: () => void,
   ready = true,
+  checkUpdates?: () => void,
 ): void {
   const t = createTranslator(locale).getFixedT(locale)
   const template: MenuItemConstructorOptions[] = [
-    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
+    ...(process.platform === 'darwin' ? [macMenu(t('updates.check'), checkUpdates)] : []),
     {
       label: t('app.fileMenu'),
       submenu: [
@@ -40,12 +41,32 @@ export function installProjectMenu(
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
+function macMenu(label: string, check?: () => void): MenuItemConstructorOptions {
+  if (!check) return { role: 'appMenu' }
+  return {
+    role: 'appMenu',
+    submenu: [
+      { role: 'about' },
+      { label, click: check },
+      { type: 'separator' },
+      { role: 'services' },
+      { type: 'separator' },
+      { role: 'hide' },
+      { role: 'hideOthers' },
+      { role: 'unhide' },
+      { type: 'separator' },
+      { role: 'quit' },
+    ],
+  }
+}
+
 /** One readiness listener follows the active editor. A rebuilt menu cannot revive stale commands. */
 export function registerProjectMenu(
   editor: BrowserWindow,
   locale: () => Locale,
   dispatch: (command: ProjectCommand) => void,
   diagnostics: () => void,
+  checkUpdates?: () => void,
 ) {
   let owner = editor
   let ready = false
@@ -58,6 +79,7 @@ export function registerProjectMenu(
       },
       diagnostics,
       ready,
+      checkUpdates,
     )
   }
   ipcMain.on(PROJECT_MENU_READY, (event, value: unknown) => {

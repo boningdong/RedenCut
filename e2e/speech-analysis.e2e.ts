@@ -94,7 +94,7 @@ test('real speech analysis publishes an editable durable transcript and survives
   await session.call('redencut_prepare_dialog', {
     request: { purpose: 'save-project', selection },
   })
-  await session.call('browser_click', { target: 'button:text-is("Save")' })
+  await session.call('browser_press_key', { key: 'Control+s' })
   await expect
     .poll(() => session!.page.locator('header .project-name').innerText(), {
       timeout: 30_000,
