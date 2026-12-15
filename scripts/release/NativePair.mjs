@@ -1,3 +1,9 @@
+import { randomBytes } from 'node:crypto'
+
+export function localPair() {
+  return pair(`dev.redencut.app.test.local${randomBytes(10).toString('hex')}`)
+}
+
 export function nativePair(env) {
   if (
     env.REDENCUT_RELEASE_MODE !== 'update-test' ||
@@ -5,7 +11,10 @@ export function nativePair(env) {
     !/^\d+$/.test(env.GITHUB_RUN_ATTEMPT)
   )
     throw new Error('Native upgrade requires an isolated update-test run')
-  const identity = `dev.redencut.app.test.r${env.GITHUB_RUN_ID}a${env.GITHUB_RUN_ATTEMPT}`
+  return pair(`dev.redencut.app.test.r${env.GITHUB_RUN_ID}a${env.GITHUB_RUN_ATTEMPT}`)
+}
+
+function pair(identity) {
   return {
     mode: 'update-test',
     identity,

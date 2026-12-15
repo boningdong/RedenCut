@@ -29,6 +29,7 @@
     "profile:waveform": "node --expose-gc ./node_modules/vitest/vitest.mjs run --config vitest.config.performance.ts src/renderer/src/components/Waveform/waveform.performance.ts",
     "test": "vitest run",
     "test:unit": "vitest run --config vitest.config.unit.ts",
+    "test:update:local": "node scripts/release/LocalUpdate.mjs",
     "test:integration": "vitest run --config vitest.config.integration.ts",
     "test:python": "node scripts/ci/RunPythonUnitTests.mjs",
     "test:watch": "vitest",

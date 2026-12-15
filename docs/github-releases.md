@@ -77,6 +77,33 @@ The server listens only on `127.0.0.1:49372` and maps `latest-mac.yml` requests 
 Test **Restart to update** for automatic relaunch and, from a fresh old copy, **Command-Q** for replacement without relaunch.
 Confirm 0.0.2 after manual reopening, then stop the server with Control-C.
 
+### Build a local update pair
+
+On Apple Silicon macOS, use a local shell with Xcode tools, Python 3.7+, installed npm dependencies including Electron, and exactly one valid Developer ID Application signing identity in the login keychain.
+Point `REDENCUT_RUNTIME_ROOT` at a prepared arm64 runtime and `REDENCUT_MODELS_PATH` at the models directory containing the installed diarization model.
+
+```sh
+export REDENCUT_RUNTIME_ROOT="/path/to/.runtime/darwin-arm64"
+export REDENCUT_MODELS_PATH="/path/to/models"
+npm run test:update:local
+```
+
+The command compiles the working tree and prints a fresh, ignored `dist-electron/local-update-…/` directory.
+Each pair has its own test bundle ID, profile and updater cache.
+Local signing omits Apple timestamps and notarization; use these files only on the development Mac.
+The command does not create release artifacts or change protected signing requirements.
+
+Wait for the loopback server banner, then open **RedenCut.app** directly in the printed writable folder.
+The command never opens the editor for you.
+Leave `updates/` intact and keep only one server running on `127.0.0.1:49372`.
+For a build without a server, run `npm run test:update:local -- --build-only` and later double-click **Start Update Server.command** in that folder before opening the app.
+The Terminal fallback is `python3 "./Start Update Server.command"` from the kit directory.
+
+Check that **Restart to update** brings 0.0.2 forward without clicking the Dock.
+Stop the server with Control-C and build a fresh pair to test ordinary Quit separately.
+After Quit, confirm the updated copy stays closed for 15 seconds before reopening it manually.
+Remove only the generated kit folder when finished.
+
 ## One-time repository setup
 
 1. Merge the packaging and release workflow commits into `main` before creating the first release tag.

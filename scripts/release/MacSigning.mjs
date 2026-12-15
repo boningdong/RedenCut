@@ -45,11 +45,11 @@ async function isMachO(path) {
     await file.close()
   }
 }
-function sign(identity, path, entitlements) {
+function sign(identity, path, entitlements, timestamp = '--timestamp') {
   run(
     'codesign',
     '--force',
-    '--timestamp',
+    timestamp,
     '--keychain',
     identity.keychain,
     '--sign',
@@ -83,7 +83,7 @@ async function notarize(identity, path) {
     path,
   )
 }
-export async function sealApp(identity, app, entitlements, config) {
+async function signApp(identity, app, entitlements, config, timestamp) {
   const resources = join(app, 'Contents/Resources')
   const runtime = join(resources, 'runtime')
   const manifest = await validateRuntimeDirectory(runtime)
@@ -95,16 +95,27 @@ export async function sealApp(identity, app, entitlements, config) {
       continue
     }
     if (!(await isMachO(path))) continue
-    sign(identity, path)
+    sign(identity, path, undefined, timestamp)
     file.sha256 = await sha256File(path)
     signed.set(path, file.sha256)
   }
   await writeFile(join(runtime, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
   await validateRuntimeDirectory(runtime)
-  sign(identity, join(resources, 'native/AudioDrop.node'))
+  sign(identity, join(resources, 'native/AudioDrop.node'), undefined, timestamp)
   await writeFile(join(resources, 'app-update.yml'), JSON.stringify(config))
-  sign(identity, app, entitlements)
+  sign(identity, app, entitlements, timestamp)
   verifyTeamSignature(app, identity.team)
+}
+export async function signLocalUpdate(identity, app, entitlements, config) {
+  if (
+    config.mode !== 'update-test' ||
+    !/^dev\.redencut\.app\.test\.local[a-f0-9]{20}$/.test(config.identity)
+  )
+    throw new Error('Local signing requires an isolated local update pair')
+  await signApp(identity, app, entitlements, config, '--timestamp=none')
+}
+export async function sealApp(identity, app, entitlements, config) {
+  await signApp(identity, app, entitlements, config, '--timestamp')
   await notarize(identity, app)
 }
 export async function sealImage(identity, path) {
