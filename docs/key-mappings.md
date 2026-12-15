@@ -276,6 +276,7 @@ Escape or Later dismisses the notice; an available update remains immediately be
 After active gestures, dialogs and menus, Escape closes the notice without clearing the editor selection.
 Focus inside the notice returns to the enabled update button.
 Restart to update and ordinary Quit both check for unsaved changes.
+An accepted restart brings the updated editor to the foreground without a Dock click.
 Cancel keeps the downloaded update ready, while an accepted ordinary Quit installs it without reopening.
 Temporary workspaces show Not saved as a project. Populated temporary workspaces and dirty saved projects require Save/Discard/Cancel before New, Open, Close or application departure. Cancelling the save destination or a failed transition retains the editor. Modal workflows must finish or close before project commands run.
 Native window close and Quit wait for the protected transition before releasing the window or application resources; repeated requests share one pending decision.

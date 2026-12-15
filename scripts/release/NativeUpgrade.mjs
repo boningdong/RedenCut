@@ -66,6 +66,25 @@ function verify(app, version) {
   verifyTeamSignature(app, process.env.REDENCUT_TEAM)
   run('xcrun', 'stapler', 'validate', app)
 }
+// Observe only: activating the replacement here would mask a background relaunch.
+function hasForegroundWindow(pid) {
+  const result = run(
+    'osascript',
+    '-e',
+    `tell application "System Events"
+      if not (exists application process whose unix id is ${pid}) then return false
+      tell first application process whose unix id is ${pid}
+        if not frontmost or not visible then return false
+        if (count of windows) is 0 then return false
+        set focusedWindow to value of attribute "AXFocusedWindow"
+        if focusedWindow is missing value then return false
+        if subrole of focusedWindow is not "AXStandardWindow" then return false
+        return not (value of attribute "AXMinimized" of focusedWindow)
+      end tell
+    end tell`,
+  )
+  return result === 'true'
+}
 function sheet(pid, button) {
   const answer = run(
     'osascript',
@@ -267,6 +286,13 @@ async function exercise(intent) {
     assert.ok(alive(next.pid))
     assert.equal(history().length, 2)
     trace('new-running', next)
+    if (intent === 'restart') {
+      await wait('foreground editor after restart', () => hasForegroundWindow(next.pid), 30000)
+      await delay(1000)
+      assert.ok(hasForegroundWindow(next.pid), 'Restarted editor lost focus')
+      run('screencapture', '-x', join(evidence, 'restart-foreground.png'))
+      trace('foreground-window', next.pid)
+    }
   } catch (error) {
     trace('failure', String(error))
     throw error

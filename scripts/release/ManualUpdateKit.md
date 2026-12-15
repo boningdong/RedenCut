@@ -31,7 +31,7 @@ Use only the files from one workflow attempt.
 ## Check each path from a fresh 0.0.1 copy
 
 - **Restart:** Click **Restart to update**.
-  The app should reopen automatically as 0.0.2.
+  The 0.0.2 editor should come to the foreground automatically without clicking the Dock icon.
 - **Ordinary Quit:** Once ready, use **RedenCut → Quit RedenCut** or Command-Q instead of Restart.
   The app should stay closed while the copy updates.
   Wait until Finder’s Get Info shows 0.0.2 and confirm it stays closed for at least 15 seconds, then open the copy manually.

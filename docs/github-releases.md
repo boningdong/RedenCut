@@ -55,7 +55,9 @@ It opens the native app menu, downloads the actual ZIP through the local feed, a
 Inspect `native-update-evidence-<attempt>` for `restart.jsonl`, `quit.jsonl` and screenshots.
 The restart pass switches Settings to Chinese, invokes **检查更新…** from the macOS app menu, checks the Chinese target version notice, then restores English.
 Compare the `menu` and `menu-feedback` records with `restart-manual-check-zh-CN.png` and the English screenshots from both passes.
-The automatic restart must produce a second live process on its own; the independent Quit run must stay closed for 15 seconds after replacement before a manual launch.
+The automatic restart must bring the new process and its editor to the foreground without a Dock click.
+Check `foreground-window` against the `new-running` PID and inspect `restart-foreground.png`.
+The independent Quit run must stay closed for 15 seconds after replacement before a manual launch.
 Check for `cleanup-complete` after `new-running` in each trace.
 The restart pass must release its feed port, processes and temporary files before the Quit pass starts.
 Missing UI permissions, absent traces, failed validation or wrong versions fail the rehearsal.
