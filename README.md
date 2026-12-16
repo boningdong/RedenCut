@@ -18,24 +18,24 @@
 
 ## Cut words from the transcript
 
-Recorded three takes of the same intro?
-Select the first two in the transcript and press **Delete** to cut the corresponding audio.
+Select the words you want to cut, right-click, and choose **Redact selection**.
+Click **Play** in Preview Mode to hear the conversation skip straight over them.
 
-![Selecting words in the transcript to cut the corresponding audio](docs/images/en/transcript-editing.gif)
+![Selecting a phrase, choosing Redact selection, and playing back the edit as the playhead skips the cut](docs/images/en/transcript-editing.gif)
 
 ## Fine-tune cuts on the waveform
 
-Cut a cough or shorten a long pause, even if it doesn’t appear in the transcript.
-Drag the edges of the cut and listen back to get the timing right.
+Cut off the start of a word? Drag the edge of the shaded region to bring it back.
+Zoom in, right-click the region, and choose **Edit crossfade**. Drag a handle to change how long the two sides overlap.
 
-![Adjusting the start and end of a cut on the waveform](docs/images/en/track-redaction.gif)
+![Dragging the edge of an existing cut, zooming in, and extending the crossfade](docs/images/en/track-redaction.gif)
 
 ## Switch between linked recordings
 
-If someone coughs over your guest’s answer, link the individual mic recordings to the mix.
-Use just the guest’s mic for that sentence without shifting the rest of the conversation.
+Link your mic recordings to the mix so they move and split together.
+If one mic picks up a cough, use just the other two for that passage.
 
-![Replacing part of the mix with audio from a linked recording](docs/images/en/linked-recordings.gif)
+![Moving and splitting linked tracks, then replacing one passage with audio from two mics](docs/images/en/linked-recordings.gif)
 
 ## More highlights
 
