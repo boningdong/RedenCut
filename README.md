@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Edit your podcast like a document.</strong><br />
-  RedenCut is a free, open-source podcast editor that runs locally on your Mac.
+  RedenCut is a free, open-source AI-powered podcast editor that runs locally on your Mac.
 </p>
 
 <p align="center">
@@ -26,7 +26,8 @@ Click **Play** in Preview Mode to hear the conversation skip straight over them.
 ## Fine-tune cuts on the waveform
 
 Cut off the start of a word? Drag the edge of the shaded region to bring it back.
-Zoom in, right-click the region, and choose **Edit crossfade**. Drag a handle to change how long the two sides overlap.
+RedenCut automatically adds a crossfade to smooth the transition.
+To adjust its length, zoom in, right-click the shaded region, choose **Edit crossfade**, and drag either handle.
 
 ![Dragging the edge of an existing cut, zooming in, and extending the crossfade](docs/images/en/track-redaction.gif)
 
@@ -41,7 +42,7 @@ If one mic picks up a cough, use just the other two for that passage.
 
 - **Find a speaker.** Name speakers and filter the transcript to follow one person’s part in the conversation.
 - **Mix multiple tracks.** Arrange clips, adjust track volume, or use Auto Level to balance voices.
-- **Save and share.** Copy your `.redencut` project to share recordings, transcripts, and edits together.
+- **Bring Git version control to audio editing.** RedenCut saves transcripts and edits as readable text, so you and your teammates can compare changes, restore earlier cuts, and pick up where someone else left off.
 
 ### Privacy
 
