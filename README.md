@@ -12,7 +12,8 @@
 <p align="center">
   <a href="https://github.com/boningdong/RedenCut/releases/latest">Download for Mac (Apple Silicon)</a> ·
   <a href="#your-first-edit">Your first edit</a> ·
-  <a href="https://github.com/boningdong/RedenCut/issues">Report an issue</a>
+  <a href="https://github.com/boningdong/RedenCut/issues">Report an issue</a> ·
+  <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 ## Cut words from the transcript
