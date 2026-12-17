@@ -194,7 +194,9 @@ The Mute and Solo header icons preserve their existing semantics and shortcuts; 
 
 Linked masters show an explicit Mix role, member count and expandable child hierarchy. Right-click a track header or press Shift+F10 while it is focused for Delete Track and collapse/expand commands; unlinking remains a separate management action. The visible × beside the track name also removes the track through the same removal flow, without activating it.
 At most six independent tracks can be linked. Linked master rows are taller (108 px versus ordinary 92 px; linked children remain 44 px), with waveforms filling the available region below the clip label. Replacement captions share the top clip-label strip. One through three selected sources permanently show separate source-colored waveform rows filling the area below; four through six retain the compact actual processed Mix waveform with source-color dots and a count. This threshold uses selected sources, not the number of linked tracks. Processing completion and Auto Level must not replace them with a single master-colored waveform. These source rows identify routed material; Auto Level still affects the audible complete Mix.
-Replacement labels show source names when they fit, otherwise source-color dots and a participant count; clicking the replacement selects its visible interval.
+When space permits, replacement labels show colored dots with source names for up to three sources, or dots and a count for four or more.
+Narrow replacements show only the complete set of dots; if even those cannot fit, the caption disappears.
+The tooltip still identifies all sources and clicking the replacement selects its visible interval.
 The floating selector provides numeric start/end bounds and reports mixed settings without preselecting their union; applying explicitly chosen sources replaces the whole selected interval.
 Applied-replacement edge handles adjust its audio coverage; Left/Right changes an edge by 10 ms, Shift by 100 ms, and Escape cancels a drag.
 The persistent replacement entry reveals the selected Mix range before opening its floating editor.

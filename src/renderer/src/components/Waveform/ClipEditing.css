@@ -550,14 +550,35 @@
   position: absolute;
   inset: 0 0 auto;
   height: 15px;
+  pointer-events: none;
+  font-size: 9px;
+  white-space: nowrap;
+  overflow: clip;
+}
+.mix-replacement-caption[data-caption='full'],
+.mix-replacement-caption[data-caption='dots'] {
+  background: var(--color-bg-secondary);
+}
+.mix-caption-full,
+.mix-caption-dots {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: max-content;
+  visibility: hidden;
+}
+.mix-caption-full {
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 0 3px;
-  font-size: 9px;
-  white-space: nowrap;
-  overflow: hidden;
-  background: var(--color-bg-secondary);
+}
+.mix-caption-dots {
+  right: 0;
+  margin-inline: auto;
+}
+[data-caption='full'] > .mix-caption-full,
+[data-caption='dots'] > .mix-caption-dots {
+  visibility: visible;
 }
 .mix-replacement-caption small {
   font-size: 8px;
@@ -567,9 +588,6 @@
   display: flex;
   gap: 3px;
   align-items: center;
-  min-width: 0;
-  flex-shrink: 1;
-  overflow: hidden;
 }
 .mix-participant {
   display: inline-flex;
@@ -583,9 +601,6 @@
   flex-shrink: 0;
   border-radius: 50%;
   background: currentColor;
-}
-.mix-participant-count {
-  flex-shrink: 0;
 }
 .mix-combined-wave {
   position: absolute;
