@@ -14,6 +14,7 @@ module.exports = {
     category: 'public.app-category.music',
     icon: 'src/assets/icons/macos/neon-dark-lavender.icns',
     extraResources: [
+      { from: 'src/assets/samples', to: 'samples', filter: ['*.wav'] },
       {
         from: 'src/assets/icons/macos/project-document.icns',
         to: 'project-document.icns',

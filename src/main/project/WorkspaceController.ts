@@ -8,7 +8,7 @@ import {
   type BackgroundSpeechGuard,
 } from './BackgroundCommitPolicy'
 import { tmpdir } from 'node:os'
-import { createStarterWorkspace } from './createStarterWorkspace'
+import { createStarterWorkspace, type SampleAssets } from './createStarterWorkspace'
 import { randomUUID } from 'crypto'
 import { realpath, stat } from 'fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'path'
@@ -88,6 +88,7 @@ export class WorkspaceController {
     private readonly cacheBuilder = new FfmpegAudioSourceCacheBuilder(),
     private readonly cleanupWarningSink: CleanupWarningSink = discardCleanupWarnings,
     private readonly saveAsPolicy: 'replace' | 'create' = 'replace',
+    private readonly sampleAssets?: () => SampleAssets,
   ) {}
 
   async initialize(temporaryParent: string): Promise<RendererSession> {
@@ -372,7 +373,7 @@ export class WorkspaceController {
             stage: 'reading-project',
             progress: { kind: 'indeterminate' },
           })
-          const workspace = await createStarterWorkspace(tmpdir(), kind)
+          const workspace = await createStarterWorkspace(tmpdir(), kind, this.sampleAssets)
           try {
             const candidate = {
               workspace,
