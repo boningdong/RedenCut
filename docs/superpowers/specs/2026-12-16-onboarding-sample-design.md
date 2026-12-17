@@ -15,6 +15,17 @@ Redact a filler or aside, then replace a later range with speaker B alone.
 Include a brief interruption from C in the underlying audio so removing the replacement makes the difference audible.
 Keep the original test fixtures intact and bundle no transcript.
 
+## Recording notes
+
+The English dialogue was synthesized locally using Kokoro v1.0 with `af_heart`, `am_michael` and `bf_emma` as speakers A, B and C.
+The owner supplied the Mandarin conversation from an online speech generator whose name and redistribution terms are unknown.
+
+The onboarding WAVs use 48 kHz mono signed 16-bit PCM.
+For English, the interruption repeats C’s “The ferry?” (10.77–12.10 seconds) at 28.95 seconds.
+For Mandarin, it repeats C’s “我觉得都行” (12.40–14.14 seconds) at 29.84 seconds.
+Both inserts use 75% amplitude and 15 ms edge fades.
+Sum A, B and the updated C sample for sample to reproduce the corresponding mix.
+
 ## Acceptance
 
 Open each language offline, inspect the links and edits, and verify that restoring the ranges brings back the original audio.
