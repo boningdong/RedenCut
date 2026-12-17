@@ -72,6 +72,19 @@ it('completes only after a successful project transition, leaving cancellation r
   )
 })
 
+it('keeps keyboard focus in the dialog through Continue and Back so Escape dismisses it', () => {
+  useResourcesStore.setState({ snapshot: audioOnly })
+  const next = enterPreparation()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }))
+  fireEvent.click(next)
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }))
+  fireEvent.click(screen.getByRole('button', { name: /Back/ }))
+  const close = screen.getByRole('button', { name: 'Close' })
+  expect(document.activeElement).toBe(close)
+  fireEvent.keyDown(close, { key: 'Escape' })
+  expect(useLocaleStore.getState().setOnboardingDisposition).toHaveBeenCalledWith('skipped')
+})
+
 it('keeps checks visible with collapsed details and blocks unknown audio readiness after failure', () => {
   const next = enterPreparation()
   fireEvent.click(screen.getByRole('button', { name: 'Text editing' }))

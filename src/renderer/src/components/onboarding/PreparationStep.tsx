@@ -36,7 +36,7 @@ export function PreparationStep({
       <div className="row">
         <SetupProgress step="prepare" />
         <div className="spacer" />
-        <button className="icon" onClick={onSkip} aria-label={t('common.close')}>
+        <button className="icon" autoFocus onClick={onSkip} aria-label={t('common.close')}>
           <Icon name="close" />
         </button>
       </div>

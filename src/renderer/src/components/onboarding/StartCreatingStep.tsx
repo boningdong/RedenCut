@@ -18,7 +18,13 @@ export function StartCreatingStep({
       <div className="row">
         <SetupProgress step="finish" />
         <div className="spacer" />
-        <button className="icon" disabled={pending} onClick={onSkip} aria-label={t('common.close')}>
+        <button
+          className="icon"
+          autoFocus
+          disabled={pending}
+          onClick={onSkip}
+          aria-label={t('common.close')}
+        >
           <Icon name="close" />
         </button>
       </div>
