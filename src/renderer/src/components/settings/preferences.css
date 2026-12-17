@@ -263,13 +263,14 @@ html[data-theme='light'] .preferences-dialog {
   color: var(--muted);
   margin-top: 18px;
 }
-.preferences-dialog.welcome {
+.preferences-dialog.welcome,
+.preferences-dialog.setup {
   width: 850px;
 }
 .preferences-dialog .welcome-layout {
   display: grid;
   grid-template-columns: 280px 1fr;
-  min-height: 510px;
+  min-height: 0;
 }
 .preferences-dialog .welcome-art {
   background: var(--bg);
@@ -282,7 +283,8 @@ html[data-theme='light'] .preferences-dialog {
 }
 .preferences-dialog .art-stack {
   position: relative;
-  padding: 40px 0;
+  margin: auto 0;
+  transform: translateY(-15px);
 }
 .preferences-dialog .art-clip {
   border: 1px solid var(--border);
@@ -328,10 +330,12 @@ html[data-theme='light'] .preferences-dialog {
 .preferences-dialog .welcome-controls .segmented {
   width: 144px;
   height: 38px;
+  border-radius: 7px;
 }
 .preferences-dialog .welcome-controls .segmented button {
   flex: 1;
   padding: 4px 8px;
+  border-radius: 4px;
 }
 .preferences-dialog .welcome-controls {
   margin-top: 32px;
@@ -380,9 +384,6 @@ html[data-theme='light'] .preferences-dialog {
 .preferences-dialog .center {
   text-align: center;
 }
-.preferences-dialog.setup {
-  width: 730px;
-}
 .preferences-dialog .setup-content {
   padding: 30px 36px;
 }
@@ -394,8 +395,12 @@ html[data-theme='light'] .preferences-dialog {
   font-size: 11px;
   margin-bottom: 28px;
 }
-.preferences-dialog .steps .current {
+.preferences-dialog .steps [aria-current='step'] {
   color: var(--accent);
+}
+.preferences-dialog .steps .tick {
+  display: inline-block;
+  width: 12px;
 }
 .preferences-dialog .steps .line {
   width: 25px;
@@ -502,7 +507,6 @@ html[data-theme='light'] .preferences-dialog {
   }
   .preferences-dialog .welcome-content {
     padding: 26px;
-    min-height: 490px;
   }
   .preferences-dialog .settings-layout {
     grid-template-columns: 1fr;
@@ -572,8 +576,34 @@ html[data-theme='light'] .preferences-dialog {
   gap: 10px;
   flex-wrap: wrap;
 }
-.preferences-dialog .resource-actions .primary {
+.preferences-dialog .resource-actions .checking {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   margin-left: auto;
+  margin-right: 12px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.preferences-dialog .checking .loading-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+}
+@media (min-width: 481px) {
+  .preferences-dialog .resource-actions .checking + .primary {
+    margin-left: 0;
+  }
+}
+@media (max-width: 480px) {
+  .preferences-dialog .resource-actions .checking {
+    order: -1;
+    width: 100%;
+    margin: 0;
+    justify-content: center;
+  }
 }
 .preferences-dialog .settings-main {
   min-width: 0;

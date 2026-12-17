@@ -5,6 +5,7 @@ interface ResourcesState {
   snapshot: ResourceSnapshot | null
   error: boolean
   pending: boolean
+  reading: boolean
   hydrate: () => Promise<void>
   refresh: () => Promise<void>
   selectWhisper: (modelId: string) => Promise<void>
@@ -17,14 +18,16 @@ export function createResourcesStore(getApi: () => IElectronAPI) {
   let hydration: Promise<void> | null = null
   let lifecycle = 0
   let pendingCount = 0
+  let readCount = 0
   return create<ResourcesState>()((set, get) => {
     const apply = (snapshot: ResourceSnapshot) => {
       if (snapshot.revision >= (get().snapshot?.revision ?? -1)) set({ snapshot })
     }
-    const run = async (operation: () => Promise<unknown>) => {
+    const run = async (operation: () => Promise<unknown>, kind: 'read' | 'action' = 'action') => {
       const generation = lifecycle
       pendingCount += 1
-      set({ error: false, pending: true })
+      if (kind === 'read') readCount += 1
+      set({ error: false, pending: true, reading: readCount > 0 })
       try {
         await operation()
       } catch {
@@ -32,7 +35,8 @@ export function createResourcesStore(getApi: () => IElectronAPI) {
       } finally {
         if (generation === lifecycle) {
           pendingCount -= 1
-          set({ pending: pendingCount > 0 })
+          if (kind === 'read') readCount -= 1
+          set({ pending: pendingCount > 0, reading: readCount > 0 })
         }
       }
     }
@@ -41,11 +45,12 @@ export function createResourcesStore(getApi: () => IElectronAPI) {
         const generation = lifecycle
         const snapshot = await getApi().resourcesGet()
         if (generation === lifecycle) apply(snapshot)
-      })
+      }, 'read')
     return {
       snapshot: null,
       error: false,
       pending: false,
+      reading: false,
       hydrate: () => {
         if (hydration) return hydration
         const api = getApi()
@@ -56,13 +61,8 @@ export function createResourcesStore(getApi: () => IElectronAPI) {
               if (generation === lifecycle) apply(value)
             }),
           ]
-        hydration = run(async () => {
-          const snapshot = await api.resourcesGet()
-          if (generation === lifecycle) {
-            apply(snapshot)
-          }
-        }).finally(() => {
-          hydration = null
+        hydration = refresh().finally(() => {
+          if (generation === lifecycle) hydration = null
         })
         return hydration
       },
@@ -91,7 +91,8 @@ export function createResourcesStore(getApi: () => IElectronAPI) {
         subscriptions = []
         hydration = null
         pendingCount = 0
-        set({ pending: false })
+        readCount = 0
+        set({ pending: false, reading: false })
       },
     }
   })

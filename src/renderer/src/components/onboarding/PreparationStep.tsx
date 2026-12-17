@@ -4,6 +4,7 @@ import { useResourcesStore } from '../../stores/resources.store'
 import { aggregateResource, resourcesBusy } from '../speech-resources/resourcePresentation'
 import { SpeechResourcesPanel } from '../speech-resources/SpeechResourcesPanel'
 import { Icon } from '../ui/Icon'
+import { SetupProgress } from './SetupProgress'
 export function PreparationStep({
   onContinue,
   onSkip,
@@ -14,10 +15,16 @@ export function PreparationStep({
   const { t } = useTranslation()
   const prefs = useLocaleStore()
   const store = useResourcesStore()
-  const runtimeReady = !store.snapshot?.development || store.snapshot.development.ready
-  const audioReady =
-    !store.snapshot?.development ||
-    (store.snapshot.development.ffmpeg && store.snapshot.development.ffprobe)
+  const development = store.snapshot?.development
+  const checking =
+    store.reading ||
+    (!store.error &&
+      (!store.snapshot ||
+        !!development?.checking?.length ||
+        development?.diarization?.status === 'checking' ||
+        store.snapshot.resources.some((row) => row.status === 'verifying')))
+  const runtimeReady = !development || development.ready
+  const audioReady = !development || (development.ffmpeg && development.ffprobe)
   const complete =
     (!prefs.textEditingEnabled && audioReady) ||
     (runtimeReady &&
@@ -27,13 +34,7 @@ export function PreparationStep({
   return (
     <>
       <div className="row">
-        <div className="steps">
-          <span>✓ {t('settings.welcomeStep')}</span>
-          <span className="line" />
-          <span className="current">{t('settings.prepareStep')}</span>
-          <span className="line" />
-          <span>{t('settings.finishStep')}</span>
-        </div>
+        <SetupProgress step="prepare" />
         <div className="spacer" />
         <button className="icon" onClick={onSkip} aria-label={t('common.close')}>
           <Icon name="close" />
@@ -46,9 +47,21 @@ export function PreparationStep({
       </div>
       <div className="resource-actions">
         <button onClick={onSkip}>{t('settings.skip')}</button>
+        {checking && (
+          <span className="checking" role="status" aria-live="polite">
+            <i className="loading-spinner" aria-hidden="true" />
+            {t('settings.checkingComponents')}
+          </span>
+        )}
         <button
           className="primary"
-          disabled={!complete || resourcesBusy(store.snapshot) || store.pending}
+          disabled={
+            !store.snapshot ||
+            !complete ||
+            checking ||
+            resourcesBusy(store.snapshot) ||
+            store.pending
+          }
           onClick={onContinue}
         >
           {t('settings.continue')}

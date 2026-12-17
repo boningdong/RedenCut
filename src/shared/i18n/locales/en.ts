@@ -337,7 +337,7 @@ export const englishResources = {
     welcomeLead: 'Complete the initial setup to get ready for editing.',
     art1: 'Editing starts with a good conversation.',
     art2: 'Keep the moments that matter.',
-    local: 'Your audio stays on this device.',
+    checkingComponents: 'Checking components…',
     later: 'Set up later',
     continue: 'Continue',
     welcomeStep: 'Welcome',

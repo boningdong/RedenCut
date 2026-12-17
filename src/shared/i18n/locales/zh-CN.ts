@@ -320,7 +320,7 @@ export const simplifiedChineseResources = {
     welcomeLead: '先完成首次配置，准备好剪辑所需的功能。',
     art1: '好的剪辑，从一段对话开始。',
     art2: '留下真正想表达的部分。',
-    local: '音频始终留在本机。',
+    checkingComponents: '正在检查组件…',
     later: '稍后配置',
     continue: '继续',
     welcomeStep: '欢迎',

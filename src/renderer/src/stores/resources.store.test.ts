@@ -41,3 +41,55 @@ it('refresh errors are recoverable and never start a download', async () => {
   expect(store.getState().pending).toBe(false)
   expect(api.resourcesPrepare).not.toHaveBeenCalled()
 })
+
+function deferredSnapshot() {
+  let resolve!: (snapshot: ResourceSnapshot) => void
+  let reject!: (reason: Error) => void
+  const promise = new Promise<ResourceSnapshot>((accept, fail) => {
+    resolve = accept
+    reject = fail
+  })
+  return { promise, resolve, reject }
+}
+
+it('tracks overlapping checks separately from actions and ignores disposed reads', async () => {
+  const first = deferredSnapshot()
+  const second = deferredSnapshot()
+  const action = deferredSnapshot()
+  const stale = deferredSnapshot()
+  const retry = deferredSnapshot()
+  const api = {
+    onResourcesChanged: () => vi.fn(),
+    resourcesGet: vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+      .mockReturnValueOnce(stale.promise)
+      .mockReturnValueOnce(retry.promise),
+    resourcesCancel: () => action.promise,
+  } as unknown as IElectronAPI
+  const store = createResourcesStore(() => api)
+  const snapshot = { revision: 1, baseReady: true, resources: [] }
+  const hydration = store.getState().hydrate()
+  const refresh = store.getState().refresh()
+  const cancel = store.getState().cancel()
+  first.resolve(snapshot)
+  await hydration
+  expect(store.getState().reading).toBe(true)
+  second.reject(Error('transport'))
+  await refresh
+  expect(store.getState()).toMatchObject({ reading: false, pending: true, error: true })
+  action.resolve(snapshot)
+  await cancel
+  const previous = store.getState().hydrate()
+  store.getState().dispose()
+  expect(store.getState().reading).toBe(false)
+  const current = store.getState().hydrate()
+  stale.reject(Error('disposed'))
+  await previous
+  expect(store.getState().hydrate()).toBe(current)
+  expect(store.getState()).toMatchObject({ reading: true, error: false })
+  retry.resolve(snapshot)
+  await current
+  expect(store.getState()).toMatchObject({ reading: false, pending: false, error: false })
+})
