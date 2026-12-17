@@ -23,6 +23,9 @@ Packaging writes the standard build/output directories and must not run concurre
 
 Compiled application code and production JavaScript dependencies are inside `app.asar`.
 Native runtime files, Python packages, worker source, the model manifest, bundled diarization weights, and third-party notices are outside the archive in `Contents/Resources`.
+`Contents/Resources/samples` contains eight lossless FLAC recordings from `src/assets/samples`, four per language.
+Opening the onboarding sample uses the managed FFmpeg runtime offline to decode only the current language into four project-local PCM16 WAVs.
+Saved projects retain those WAVs and do not depend on the installed sample resources.
 Whisper and alignment models remain user-managed downloads through onboarding and Settings; they are not copied from the developer's personal application data.
 The runtime's source archives, build evidence and license inventory travel with the runtime.
 

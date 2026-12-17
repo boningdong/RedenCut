@@ -18,7 +18,10 @@ vi.mock('./CanvasWaveform', () => ({
     />
   ),
 }))
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 function setup(
   count: number,
   scale = 40,
@@ -90,13 +93,45 @@ it('opens the exact output bounds without bubbling into clip actions', () => {
 it('keeps two selected sources layered even with six linked tracks', () => {
   const { container } = setup(6)
   expect(container.querySelector('[data-mix-presentation="layered"]')).not.toBeNull()
-  expect(screen.getByText('2 sources')).toBeTruthy()
+  expect(screen.queryByText('2 sources')).toBeNull()
+  expect(screen.getByRole('button').title).toBe('Sources: s0 + s1')
 })
-it('keeps small groups layered with names when space allows', () => {
-  const { container } = setup(3, 200)
-  expect(container.querySelector('[data-mix-presentation="layered"]')).not.toBeNull()
-  expect(screen.getByText('s0')).toBeTruthy()
-  expect(screen.getByText('s1')).toBeTruthy()
+it('responds to fractional strip and label changes without losing the edit target', () => {
+  let resize!: (element: Element, width: number) => void
+  const disconnect = vi.fn()
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(
+        callback: (entries: { target: Element; borderBoxSize: { inlineSize: number }[] }[]) => void,
+      ) {
+        resize = (target, inlineSize) => callback([{ target, borderBoxSize: [{ inlineSize }] }])
+      }
+      observe() {}
+      disconnect = disconnect
+    },
+  )
+  const { container, onEdit, unmount } = setup(6)
+  const strip = container.querySelector<HTMLElement>('.mix-replacement-caption')!
+  const full = strip.querySelector('.mix-caption-full')!
+  const dots = strip.querySelector('.mix-caption-dots')!
+  resize(full, 90.5)
+  resize(dots, 11)
+  resize(strip, 10.98)
+  expect(strip.dataset.caption).toBe('none')
+  fireEvent.click(screen.getByRole('button', { name: 'Sources: s0 + s1' }))
+  expect(onEdit).toHaveBeenCalledWith(6, 8)
+  resize(strip, 11)
+  expect(strip.dataset.caption).toBe('dots')
+  expect(dots.textContent).toBe('')
+  expect(dots.querySelectorAll('i')).toHaveLength(2)
+  resize(strip, 90.5)
+  expect(strip.dataset.caption).toBe('full')
+  expect(full.textContent).toContain('s0s1')
+  resize(full, 90.52)
+  expect(strip.dataset.caption).toBe('dots')
+  unmount()
+  expect(disconnect).toHaveBeenCalledOnce()
 })
 
 it('keeps fractional replacement boundaries on separate parallel rows', () => {
@@ -131,7 +166,7 @@ it.each([1, 2, 3])('preserves %i colored source waveforms after processing compl
   }
   expect(container.querySelectorAll('[data-processed-waveform]')).toHaveLength(2)
   expect(container.querySelector('[data-source-override] [data-processed-waveform]')).toBeNull()
-  expect(container.querySelectorAll('.mix-participant')).toHaveLength(count)
+  expect(container.querySelectorAll('.mix-caption-full .mix-participant')).toHaveLength(count)
   expect(container.querySelector('[data-mix-presentation="layered"]')).not.toBeNull()
 })
 
@@ -140,7 +175,7 @@ it.each([4, 5, 6])('keeps %i selected sources in the original compact presentati
   expect(container.querySelector('[data-mix-presentation="combined"]')).not.toBeNull()
   expect(container.querySelectorAll('[data-source-override]')).toHaveLength(0)
   expect(container.querySelectorAll('.mix-combined-wave [data-canvas-start]')).toHaveLength(1)
-  expect(container.querySelectorAll('.mix-participant')).toHaveLength(count)
+  expect(container.querySelectorAll('.mix-caption-full .mix-participant')).toHaveLength(count)
   expect(screen.getByText(`${count} sources`)).toBeTruthy()
   expect(
     container

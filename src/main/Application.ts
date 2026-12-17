@@ -208,6 +208,12 @@ export function startRedenCut(
         undefined,
         cleanupWarnings,
         harnessMode ? 'create' : 'replace',
+        () => ({
+          locale: appPreferences.getSnapshot().resolvedLocale,
+          directory: app.isPackaged
+            ? join(process.resourcesPath, 'samples')
+            : join(mainOutputDirectory, '../../src/assets/samples'),
+        }),
       )
       await controller.initialize(app.getPath('temp'))
       const jobs = new SessionJobRegistry()

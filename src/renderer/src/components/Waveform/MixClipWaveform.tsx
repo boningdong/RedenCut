@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { useTranslation } from '../../i18n/useTranslation'
 import type { AudioSourceId, Clip, Track } from '@shared/ProjectTypes'
 import { resolveSourceSpans } from '@shared/SourceRouting'
@@ -122,11 +123,6 @@ export function MixClipWaveform({
             viewportStartPx: viewport.scrollLeft,
             viewportWidthPx: viewport.width,
           })
-        // Names occupy only a metadata strip, never sequential portions of the time range.
-        const showNames =
-          layered &&
-          width >=
-            35 + members.reduce((sum, member) => sum + Math.max(45, member.name.length * 8 + 12), 0)
         return (
           <button
             type="button"
@@ -179,31 +175,76 @@ export function MixClipWaveform({
                 )}
               </div>
             )}
-            <span className="mix-replacement-caption" aria-hidden="true">
-              {width >= 120 && <small>{t('waveform.mixReplaceShort')}</small>}
-              <span className="mix-participant-tags">
-                {members.map((member) => (
-                  <span
-                    key={member.id}
-                    className="mix-participant"
-                    style={{
-                      color: trackColors?.get(member.id) ?? trackPresentationColor(member.color),
-                    }}
-                  >
-                    <i />
-                    {showNames && member.name}
-                  </span>
-                ))}
-              </span>
-              {!showNames && (
-                <span className="mix-participant-count">
-                  {t('waveform.mixParticipants', { count: members.length })}
-                </span>
-              )}
-            </span>
+            <ReplacementCaption members={members} layered={layered} trackColors={trackColors} />
           </button>
         )
       })}
     </>
+  )
+}
+
+function ReplacementCaption({
+  members,
+  layered,
+  trackColors,
+}: {
+  members: Track[]
+  layered: boolean
+  trackColors?: ReadonlyMap<string, string>
+}) {
+  const { t } = useTranslation()
+  const strip = useRef<HTMLSpanElement>(null)
+  const full = useRef<HTMLSpanElement>(null)
+  const dots = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const container = strip.current!
+    const label = full.current!
+    const markers = dots.current!
+    if (typeof ResizeObserver === 'undefined') return
+    // Visibility never changes the observed widths. Entries include only the boxes that changed.
+    let available = 0
+    let labelWidth = Infinity
+    let dotsWidth = Infinity
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const width = entry.borderBoxSize[0].inlineSize
+        if (entry.target === container) available = width
+        if (entry.target === label) labelWidth = width
+        if (entry.target === markers) dotsWidth = width
+      }
+      const mode = available >= labelWidth ? 'full' : available >= dotsWidth ? 'dots' : 'none'
+      if (container.dataset.caption !== mode) container.dataset.caption = mode
+    })
+    for (const element of [container, label, markers])
+      observer.observe(element, { box: 'border-box' })
+    return () => observer.disconnect()
+  }, [])
+
+  const participants = (names: boolean) =>
+    members.map((member) => (
+      <span
+        key={member.id}
+        className="mix-participant"
+        style={{ color: trackColors?.get(member.id) ?? trackPresentationColor(member.color) }}
+      >
+        <i />
+        {names && member.name}
+      </span>
+    ))
+  return (
+    <span ref={strip} className="mix-replacement-caption" aria-hidden="true">
+      <span ref={full} className="mix-caption-full">
+        <small>{t('waveform.mixReplaceShort')}</small>
+        <span className="mix-participant-tags">{participants(layered)}</span>
+        {!layered && (
+          <span className="mix-participant-count">
+            {t('waveform.mixParticipants', { count: members.length })}
+          </span>
+        )}
+      </span>
+      <span ref={dots} className="mix-caption-dots mix-participant-tags">
+        {participants(false)}
+      </span>
+    </span>
   )
 }

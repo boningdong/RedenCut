@@ -90,8 +90,12 @@ test.each(['sample', 'empty'] as const)(
       })
       await expect.poll(() => ui.page.locator('dialog[open]').count(), { timeout: 30000 }).toBe(0)
       await expect
-        .poll(() => ui.page.locator('.waveform-clip canvas').count(), { timeout: 30000 })
-        .toBe(kind === 'sample' ? 1 : 0)
+        .poll(() => ui.page.locator('.waveform-clip').count(), { timeout: 30000 })
+        .toBe(kind === 'sample' ? 4 : 0)
+      if (kind === 'sample') {
+        await expect.poll(() => ui.page.locator('.mix-child-label').count()).toBe(3)
+        await expect.poll(() => ui.page.locator('[data-source-override]').count()).toBe(1)
+      }
       await ui.screenshot(`started-${kind}`)
       await ui.restart()
       expect(
