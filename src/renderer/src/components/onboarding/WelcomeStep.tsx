@@ -16,7 +16,7 @@ export function WelcomeStep({
         <div className="brand">RedenCut</div>
         <div className="art-stack">
           <div className="art-clip">
-            <small>00:12 · BONING</small>
+            <small>00:12 · MAYA</small>
             <p>{t('settings.art1')}</p>
           </div>
           <div className="art-clip">
@@ -24,11 +24,6 @@ export function WelcomeStep({
             <p>{t('settings.art2')}</p>
           </div>
         </div>
-        <p className="muted">
-          <Icon name="wave" />
-          <br />
-          {t('settings.local')}
-        </p>
       </aside>
       <section className="welcome-content">
         <div className="row">

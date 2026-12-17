@@ -1,5 +1,6 @@
 import { useTranslation } from '../../i18n/useTranslation'
 import { Icon } from '../ui/Icon'
+import { SetupProgress } from './SetupProgress'
 export function StartCreatingStep({
   onStart,
   onBack,
@@ -15,15 +16,15 @@ export function StartCreatingStep({
   return (
     <>
       <div className="row">
-        <div className="steps">
-          <span>✓ {t('settings.welcomeStep')}</span>
-          <span className="line" />
-          <span>✓ {t('settings.prepareStep')}</span>
-          <span className="line" />
-          <span className="current">{t('settings.finishStep')}</span>
-        </div>
+        <SetupProgress step="finish" />
         <div className="spacer" />
-        <button className="icon" disabled={pending} onClick={onSkip} aria-label={t('common.close')}>
+        <button
+          className="icon"
+          autoFocus
+          disabled={pending}
+          onClick={onSkip}
+          aria-label={t('common.close')}
+        >
           <Icon name="close" />
         </button>
       </div>
