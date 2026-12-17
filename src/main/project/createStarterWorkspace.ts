@@ -1,11 +1,14 @@
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdir } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { DEFAULT_CROSSFADE_SETTINGS } from '../../shared/audio/CrossfadeTypes'
 import type { Locale } from '../../shared/i18n/locale.types'
 import { AudioSourceSchema, ProjectFileSchema, type AudioSource } from '../../shared/ProjectTypes'
 import { TRACK_COLORS } from '../../shared/trackColors'
 import { fingerprintAudioFile } from '../audio/import/audioFingerprint'
+import { getFfmpegPath } from '../runtime/AppRuntimeLocator'
 import { ProjectWorkspace } from './ProjectWorkspace'
 
 export interface SampleAssets {
@@ -30,6 +33,7 @@ const conversations = {
 const sampleRate = 48_000
 const speakers = ['A', 'B', 'C']
 const recordings = ['mix', ...speakers]
+const execFileAsync = promisify(execFile)
 
 export async function createStarterWorkspace(
   parent: string,
@@ -42,11 +46,10 @@ export async function createStarterWorkspace(
     if (!sampleAssets) throw new Error('Missing sample asset configuration')
     const { directory, locale } = sampleAssets()
     const conversation = conversations[locale]
-    const duration = conversation.frames / sampleRate
     const audioSources: AudioSource[] = []
     for (const recording of recordings) {
-      const filename = `${conversation.language}-conversation-${recording}.wav`
-      audioSources.push(await copyRecording(workspace.root, directory, filename, duration))
+      const name = `${conversation.language}-conversation-${recording}`
+      audioSources.push(await decodeRecording(workspace.root, directory, name, conversation.frames))
     }
     const tracks = recordings.map((id, index) => ({
       id,
@@ -59,7 +62,7 @@ export async function createStarterWorkspace(
           trackId: id,
           audioSourceId: audioSources[index].id,
           sourceStart: 0,
-          sourceEnd: duration,
+          sourceEnd: audioSources[index].metadata.durationSeconds,
           outputStart: 0,
           ...(id === 'mix' && {
             redactions: [
@@ -78,22 +81,42 @@ export async function createStarterWorkspace(
   }
 }
 
-async function copyRecording(
-  root: string,
-  directory: string,
-  filename: string,
-  durationSeconds: number,
-) {
+async function decodeRecording(root: string, directory: string, name: string, frames: number) {
   const id = randomUUID()
+  const filename = `${name}.wav`
   const path = `media/${id}/${filename}`
   const destination = join(root, path)
   await mkdir(join(root, 'media', id), { recursive: true })
-  await copyFile(join(directory, filename), destination)
+  await execFileAsync(getFfmpegPath(), [
+    '-nostdin',
+    '-v',
+    'error',
+    '-xerror',
+    '-i',
+    join(directory, `${name}.flac`),
+    '-map',
+    '0:a:0',
+    '-map_metadata',
+    '-1',
+    '-c:a',
+    'pcm_s16le',
+    '-bitexact',
+    destination,
+  ])
+  const fingerprint = await fingerprintAudioFile(destination)
+  // A truncated FLAC can end at a complete frame. Bitexact mono PCM16 has a 44-byte WAV header.
+  if (fingerprint.byteLength !== 44 + frames * 2) throw new Error('Unexpected sample WAV length')
   return AudioSourceSchema.parse({
     id,
     displayName: filename,
     location: { mode: 'copy', path },
-    fingerprint: await fingerprintAudioFile(destination),
-    metadata: { durationSeconds, sampleRate, channels: 1, codec: 'pcm_s16le', bitrateKbps: 768 },
+    fingerprint,
+    metadata: {
+      durationSeconds: frames / sampleRate,
+      sampleRate,
+      channels: 1,
+      codec: 'pcm_s16le',
+      bitrateKbps: 768,
+    },
   })
 }

@@ -20,7 +20,8 @@ Keep the original test fixtures intact and bundle no transcript.
 The English dialogue was synthesized locally using Kokoro v1.0 with `af_heart`, `am_michael` and `bf_emma` as speakers A, B and C.
 The owner supplied the Mandarin conversation from an online speech generator whose name and redistribution terms are unknown.
 
-The onboarding WAVs use 48 kHz mono signed 16-bit PCM.
+The bundled FLACs losslessly encode the original 48 kHz mono signed 16-bit PCM recordings.
+On opening, managed FFmpeg restores the selected language’s four WAVs with `-map_metadata -1 -c:a pcm_s16le -bitexact` to preserve the original header and samples.
 For English, the interruption repeats C’s “The ferry?” (10.77–12.10 seconds) at 28.95 seconds.
 For Mandarin, it repeats C’s “我觉得都行” (12.40–14.14 seconds) at 29.84 seconds.
 Both inserts use 75% amplitude and 15 ms edge fades.
