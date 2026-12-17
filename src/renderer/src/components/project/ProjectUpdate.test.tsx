@@ -30,10 +30,14 @@ async function startup() {
     progress: 0,
   }
   let revision = offer.revision
+  let resolveRead!: (snapshot: UpdateSnapshot) => void
+  const initialRead = new Promise<UpdateSnapshot>((resolve) => {
+    resolveRead = resolve
+  })
   const action = vi.fn(async () => publish({ ...offer, revision: ++revision, notice: null }))
   vi.stubGlobal('electronAPI', {
     updates: {
-      read: async () => ({ ...offer }),
+      read: () => initialRead,
       onChange: (handler: typeof publish) => {
         publish = handler
         return () => {}
@@ -42,7 +46,9 @@ async function startup() {
     },
   })
   render(<ProjectUpdate blocked={false} />)
-  const notes = await screen.findByText('View full release notes on GitHub')
+  // Flush the notice's Escape listener effect before sending keyboard input.
+  await act(async () => resolveRead({ ...offer }))
+  const notes = screen.getByText('View full release notes on GitHub')
   return { action, notes, reopen: () => act(() => publish({ ...offer, revision: ++revision })) }
 }
 
