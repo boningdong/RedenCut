@@ -8,6 +8,8 @@
 .delay-panel {
   position: fixed;
   z-index: 500;
+  width: max-content;
+  justify-content: center;
   max-width: calc(100vw - 20px);
   flex-wrap: wrap;
   background: var(--color-bg-elevated);
@@ -37,7 +39,7 @@
   background: var(--color-bg-secondary);
 }
 .delay-panel input {
-  width: 56px;
+  width: 72px;
   text-align: right;
   font-variant-numeric: tabular-nums;
   cursor: text;

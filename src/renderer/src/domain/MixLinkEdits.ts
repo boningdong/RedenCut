@@ -217,7 +217,7 @@ function sourceSegments(master: Track, original: Clip, stem: Track): HiddenSegme
     if (finish > start)
       segments.push({
         masterClipId: original.id,
-        masterSourceStart: original.sourceStart + start - original.outputStart,
+        masterSourceStart: sourceAt(original, start),
         clip: sliceLinkedClip(child, start, finish),
       })
   }
@@ -272,8 +272,8 @@ export function synchronizeMixEdits(
               old.audioSourceId === clip.audioSourceId &&
               old.sourceStart <= clip.sourceStart &&
               old.sourceEnd >= clip.sourceEnd &&
-              Math.abs(old.outputStart + clip.sourceStart - old.sourceStart - clip.outputStart) <
-                1e-8,
+              clip.outputStart >= atSource(old, clip.sourceStart, true) - 1e-8 &&
+              clip.outputStart <= atSource(old, clip.sourceStart) + 1e-8,
           ),
       }))
     const hiddenSegments: HiddenSegment[] = []
@@ -326,9 +326,13 @@ export function synchronizeMixEdits(
           if (finish <= start) continue
           const piece = sliceLinkedClip(
             segment.clip,
-            segment.clip.outputStart + start - segment.masterSourceStart,
-            segment.clip.outputStart + finish - segment.masterSourceStart,
-            Math.max(0, atSource(clip, start)),
+            atSource(
+              segment.clip,
+              segment.clip.sourceStart + start - segment.masterSourceStart,
+              true,
+            ),
+            atSource(segment.clip, segment.clip.sourceStart + finish - segment.masterSourceStart),
+            Math.max(0, atSource(clip, start, true)),
             isSplit,
           )
           // A pre-edited master may divide a single child occurrence across several owners.
@@ -360,9 +364,9 @@ export function synchronizeMixEdits(
           const fragment = (from: number, to: number): Clip =>
             sliceLinkedClip(
               piece,
-              piece.outputStart + from - start,
-              piece.outputStart + to - start,
-              Math.max(0, atSource(clip, from)),
+              atSource(piece, piece.sourceStart + from - start, true),
+              atSource(piece, piece.sourceStart + to - start),
+              Math.max(0, atSource(clip, from, true)),
             )
           const visibleStart = Math.max(start, clip.sourceStart),
             visibleEnd = Math.min(finish, clip.sourceEnd)

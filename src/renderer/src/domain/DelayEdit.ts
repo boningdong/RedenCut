@@ -12,7 +12,7 @@ export interface DelayEdit {
   previous?: Pause
 }
 
-export function clipAt(track: Track, start: number, preferred?: string) {
+function clipAt(track: Track, start: number, preferred?: string) {
   const eligible = track.clips.filter(
     (c) => frame(c.outputStart) <= start && frame(clipFinish(c)) >= start,
   )

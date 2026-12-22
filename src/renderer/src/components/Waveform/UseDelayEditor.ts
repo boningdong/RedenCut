@@ -119,7 +119,7 @@ export function useDelayEditor(base: Track[]) {
     return edit
   }
   function begin(
-    event: React.PointerEvent,
+    event: React.PointerEvent<HTMLButtonElement>,
     clip: Clip,
     gap: Pause,
     edge: Edge,
@@ -129,6 +129,7 @@ export function useDelayEditor(base: Track[]) {
     if (event.button !== 0 || event.altKey) return
     event.preventDefault()
     event.stopPropagation()
+    event.currentTarget.focus({ preventScroll: true })
     event.currentTarget.setPointerCapture(event.pointerId)
     const edit = select(clip, gap)
     const x = event.clientX

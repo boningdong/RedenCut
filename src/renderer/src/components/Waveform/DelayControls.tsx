@@ -28,6 +28,7 @@ export function DelayControls({ editor, disabled }: { editor: DelayEditor; disab
       node.style.top = `${Math.max(4, rect.top - node.offsetHeight - 8)}px`
     }
     place()
+    if (!active?.previous) node.querySelector('input')?.select()
     const observer = new ResizeObserver(place)
     observer.observe(node)
     window.addEventListener('resize', place)
@@ -154,8 +155,8 @@ export function DelayFlag({
   right: number
 }) {
   const { t } = useTranslation()
-  const time = start / rate
-  const left = time * scale
+  const time = Math.round((start / rate) * 100) / 100
+  const left = (start / rate) * scale
   return (
     <div
       className="delay-flag"

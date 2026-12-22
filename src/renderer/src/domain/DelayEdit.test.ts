@@ -4,6 +4,7 @@ import type { Track, Clip } from '@shared/ProjectTypes'
 import { buildAudioRenderPlan } from '@shared/audio/AudioRenderPlanBuilder'
 import { renderTrackBlock } from '@shared/audio/TrackBlockRenderer'
 import { beginDelay, planDelay } from './DelayEdit'
+import { trimClip } from './TimelineEdits'
 import { useTimelineStore } from '../stores/TimelineStore'
 
 function track(id: string): Track {
@@ -30,6 +31,37 @@ function track(id: string): Track {
   }
 }
 describe('clip delays', () => {
+  it('restores hidden delays when revealing either trimmed edge', () => {
+    const base = [track('a')]
+    const tracks = planDelay(beginDelay(base, 'a', null, rate * 3, rate / 2, 'a')!).tracks!
+    for (const side of ['start', 'end'] as const) {
+      const trimmed = trimClip(tracks, 'a', side, side === 'start' ? 4 : 2, 5)!
+      expect(pauses(trimmed[0].clips[0])).toHaveLength(0)
+      const revealed = trimClip(trimmed, 'a', side, side === 'start' ? 0 : 5.5, 5)!
+      expect(pauses(revealed[0].clips[0])).toEqual(pauses(tracks[0].clips[0]))
+      expect(clipFinish(revealed[0].clips[0])).toBe(5.5)
+    }
+  })
+  it('routes the same Mix replacement samples on both sides of a pause', () => {
+    const tracks = [track('master'), track('stem')]
+    tracks[0].mixLink = { stemTrackIds: ['stem'] }
+    tracks[0].clips[0].sourceOverrides = [
+      { id: 'r', sourceStart: 1, sourceEnd: 4, stemTrackIds: ['stem'] },
+    ]
+    tracks[1].clips[0].audioSourceId = 'backup' as Clip['audioSourceId']
+    const changed = planDelay(
+      beginDelay(tracks, 'master', null, rate * 3, rate / 2, 'gap')!,
+    ).tracks!
+    const plan = buildAudioRenderPlan(changed)
+    expect(
+      plan.tracks[0].contributions
+        .filter((c) => c.source.audioSourceId === 'backup')
+        .map((c) => [c.source.sourceStartFrame, c.outputStartFrame, c.source.frameCount]),
+    ).toEqual([
+      [rate, rate, 2 * rate],
+      [3 * rate, 3.5 * rate, rate],
+    ])
+  })
   it('keeps linked Mix children aligned, skips unrelated groups and rejects locked shifts', () => {
     const base = [track('a'), track('b'), track('c')]
     base[0].mixLink = { stemTrackIds: ['b'] }
