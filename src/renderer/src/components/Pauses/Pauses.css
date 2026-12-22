@@ -1,0 +1,203 @@
+:root {
+  --pause-teal: #38b9ab;
+}
+[data-theme='light'] {
+  --pause-teal: #08796f;
+}
+.bookmark-popover:has(.pause-panel) {
+  width: min(390px, calc(100vw - 16px));
+  overflow: auto;
+}
+.pause-panel {
+  display: grid;
+  gap: 12px;
+  font-size: 13px;
+  min-width: 0;
+  padding: 12px 14px;
+}
+.pause-panel strong {
+  margin-right: auto;
+}
+.pause-line,
+.pause-bulk,
+.pause-actions,
+.pause-notice,
+.pause-options {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pause-line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.pause-panel button,
+.pause-notice button,
+.pause-panel select,
+.pause-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  min-height: 28px;
+  padding: 4px 7px;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  gap: 4px;
+}
+.pause-panel button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.pause-panel button:hover:not(:disabled),
+.pause-notice button:hover,
+.pause-actions button:hover,
+.pause-line[data-current='true'] {
+  background: var(--color-accent-subtle);
+}
+.pause-panel :focus-visible,
+.pause-notice button:focus-visible,
+.pause-actions button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+.pause-bulk,
+.pause-options,
+.pause-panel select {
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  gap: 0;
+}
+.pause-options button {
+  flex: 1;
+}
+.pause-options button[aria-pressed='true'] {
+  background: var(--color-bg-elevated);
+  color: var(--color-accent);
+  box-shadow: 0 1px 3px #0002;
+}
+.pause-panel .pause-apply {
+  background: var(--color-accent-fill);
+  color: var(--color-text-on-accent);
+}
+.pause-panel .pause-apply:hover:not(:disabled) {
+  background: var(--color-accent-fill);
+  filter: brightness(1.08);
+}
+.pause-panel svg.pause-example {
+  display: block;
+  width: 100%;
+  height: 56px;
+  color: var(--pause-teal);
+  background: var(--color-bg-secondary);
+  border-radius: 6px;
+}
+.pause-panel .pause-jump {
+  justify-content: flex-start;
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pause-jump time {
+  margin-right: 8px;
+  color: var(--pause-teal);
+}
+.pause-list {
+  max-height: 42vh;
+  overflow: auto;
+}
+.pause-list .pause-line {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 37px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.pause-actions {
+  gap: 1px;
+}
+.pause-actions button {
+  padding: 3px;
+}
+.pause-actions button:last-child:hover {
+  color: var(--color-danger);
+}
+.pause-actions button:nth-child(2):hover {
+  color: var(--pause-teal);
+}
+.pause-edits {
+  position: relative;
+}
+.pause-edits i {
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  background: var(--pause-teal);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--color-bg-primary);
+}
+.pause-notice {
+  position: fixed;
+  z-index: 1500;
+  bottom: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 10px;
+  font-size: 13px;
+  border: 1px solid var(--color-border);
+  box-shadow: 0 6px 24px #0003;
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  border-radius: 9px;
+  max-width: 95vw;
+  width: max-content;
+}
+.pause-notice button:first-of-type {
+  color: var(--color-accent);
+}
+.waveform-clip .clip-redaction[data-pending] {
+  container-type: inline-size;
+  --redaction-ink: var(--pause-teal);
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--pause-teal) 50%, var(--color-bg-secondary)) 0 5px,
+    color-mix(in srgb, var(--pause-teal) 24%, var(--color-bg-secondary)) 5px 10px
+  );
+}
+.waveform-clip .clip-redaction[data-pending][data-selected='true'] {
+  box-shadow: inset 0 0 0 2px var(--pause-teal);
+}
+.waveform-clip .clip-redaction[data-pending='inactive'] {
+  border: 1px dashed var(--pause-teal);
+  background: color-mix(in srgb, var(--pause-teal) 9%, transparent);
+}
+.clip-redaction .pause-actions {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--color-bg-elevated);
+  border-radius: 6px;
+  box-shadow: 0 1px 6px #0003;
+}
+@container (width < 96px) {
+  .clip-redaction .pause-actions {
+    display: none;
+  }
+}
+.pause-origin {
+  position: absolute;
+  left: 3px;
+  top: 1px;
+  pointer-events: none;
+  font-size: 12px;
+  color: var(--color-text-primary);
+}

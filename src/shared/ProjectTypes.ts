@@ -139,12 +139,22 @@ const LegacyEffectSchema = z.object({
 
 const EffectSchema = z.union([NormalizeEffectSchema, LegacyEffectSchema])
 
+export const pauseOrigin = 'long-pause'
+export const reviewState = { active: 'active', inactive: 'inactive', approved: 'approved' } as const
 export const ClipRedactionSchema = z
   .object({
     id: z.string().min(1),
     sourceStart: z.number().finite().nonnegative(),
     sourceEnd: z.number().finite().nonnegative(),
     crossfade: CrossfadeSettingsSchema.optional(),
+    automatic: z
+      .object({
+        origin: z.literal(pauseOrigin),
+        eventId: z.string().min(1),
+        state: z.enum([reviewState.active, reviewState.inactive, reviewState.approved]),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine((range) => range.sourceEnd > range.sourceStart, 'Redaction must have positive duration')
@@ -268,6 +278,7 @@ export const ProjectFileSchema = z
       z.literal(6),
       z.literal(7),
       z.literal(8),
+      z.literal(9),
     ]),
     createdAt: z.string(),
     audioSettings: z.object({ processingSampleRate: z.literal(48_000) }).strict(),
@@ -529,6 +540,12 @@ export const ProjectFileSchema = z
         })
         const redactionIds = new Set<string>()
         clip.redactions?.forEach((redaction, index) => {
+          if (redaction.automatic && project.version < 9)
+            context.addIssue({
+              code: 'custom',
+              path: [...path, 'redactions', index],
+              message: 'Automatic edits require project version 9',
+            })
           if (
             redactionIds.has(redaction.id) ||
             (source && redaction.sourceEnd > source.metadata.durationSeconds)
@@ -610,12 +627,12 @@ export const ProjectFileSchema = z
       overrides.add(key)
     })
   })
-  .transform((project) => ({ ...project, version: 8 as const }))
+  .transform((project) => ({ ...project, version: 9 as const }))
 export type ProjectFile = z.infer<typeof ProjectFileSchema>
 
 export function createEmptyProject(createdAt = new Date().toISOString()): ProjectFile {
   return ProjectFileSchema.parse({
-    version: 8,
+    version: 9,
     createdAt,
     audioSettings: { processingSampleRate: 48_000 },
     audioSources: [],

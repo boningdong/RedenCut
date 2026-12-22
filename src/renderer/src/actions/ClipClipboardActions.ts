@@ -32,7 +32,13 @@ function cloneClipForPaste(
   clip: Clip,
   trackId: string,
   family?: { ids: Map<string, string>; tracks: string[] },
+  events = new Map<string, string>(),
 ): Clip {
+  function eventId(previous: string) {
+    const id = events.get(previous) ?? crypto.randomUUID()
+    events.set(previous, id)
+    return id
+  }
   return {
     ...cloneClipMetadata(clip),
     delays: clip.delays?.map((d) => {
@@ -57,6 +63,10 @@ function cloneClipForPaste(
     })),
     redactions: clip.redactions?.map((redaction) => ({
       ...redaction,
+      automatic: redaction.automatic && {
+        ...redaction.automatic,
+        eventId: eventId(redaction.automatic.eventId),
+      },
       crossfade: redaction.crossfade ? { ...redaction.crossfade } : undefined,
       id: crypto.randomUUID(),
     })),
@@ -144,6 +154,7 @@ function placeClipboardContents(
   const clones: Clip[] = []
   const cloneBySourceId = new Map<string, Clip>()
   const families = new Map<string, { ids: Map<string, string>; tracks: string[] }>()
+  const events = new Map<string, string>()
   for (const item of contents.clips) {
     const track = expected[targetTrackIndex + item.trackOffset]
     if (!track || linkedMasterForTrack(expected, track.id)) return false
@@ -160,7 +171,7 @@ function placeClipboardContents(
         ids: new Map(),
         tracks: [track.id, ...item.linkedSources.stemTrackIds],
       })
-    const clone = cloneClipForPaste(item.clip, track.id, families.get(item.clip.id))
+    const clone = cloneClipForPaste(item.clip, track.id, families.get(item.clip.id), events)
     clones.push(clone)
     cloneBySourceId.set(item.clip.id, clone)
   }

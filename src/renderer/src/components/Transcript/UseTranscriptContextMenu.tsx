@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type MouseEvent } from 'react'
+import { isActiveRedaction } from '@shared/ClipRedactions'
 import { useTranslation } from '../../i18n/useTranslation'
 import type { TranscriptOccurrence } from '../../domain/transcriptProjection'
 import { useTimelineStore } from '../../stores/TimelineStore'
@@ -68,7 +69,10 @@ export function useTranscriptContextMenu(
     }
     if (occurrence?.sourceStart !== null && occurrence?.sourceEnd !== null && occurrence) {
       const overlays = (occurrence.clip.redactions ?? []).filter(
-        (r) => r.sourceStart < occurrence.sourceEnd! && r.sourceEnd > occurrence.sourceStart!,
+        (r) =>
+          isActiveRedaction(r) &&
+          r.sourceStart < occurrence.sourceEnd! &&
+          r.sourceEnd > occurrence.sourceStart!,
       )
       for (const overlay of overlays) {
         items.push({

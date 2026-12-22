@@ -49,7 +49,8 @@ import {
 } from '@shared/ProjectTypes'
 import type { RendererAudioSource } from '@shared/session.types'
 import { useEditorStore } from './editor.store'
-import { redactionCoverage } from '@shared/ClipRedactions'
+import { pendingEdit, redactionCoverage } from '@shared/ClipRedactions'
+import { applyPauses, reviewPauses, type FrameRange, type ReviewAction } from '../domain/PauseEdits'
 import {
   changeMixLink,
   changeMixSources,
@@ -182,6 +183,8 @@ interface HistoryEntry {
 // ── Store shape ────────────────────────────────────────────────────────────────
 
 interface TimelineState {
+  applyPauses(expected: Track[], cuts: FrameRange[]): boolean
+  reviewPauses(action: ReviewAction, eventId?: string): boolean
   audioSources: RendererAudioSource[]
   tracks: Track[]
   timelineBookmarks: TimelineBookmark[]
@@ -1246,6 +1249,20 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     commitTimelineEdit(tracks, next, 'Edit crossfade')
   },
 
+  applyPauses(expected, cuts) {
+    return (
+      cuts.length > 0 && commitTimelineEdit(expected, applyPauses(expected, cuts), 'Shorten pauses')
+    )
+  },
+  reviewPauses(action, eventId) {
+    const { tracks } = get()
+    return commitTimelineEdit(
+      tracks,
+      reviewPauses(tracks, action, eventId),
+      'Review pauses',
+      action === 'remove' ? { timelineSelection: null } : undefined,
+    )
+  },
   updateRedaction(clipId, redactionId, range, mode = 'resize') {
     if (isLinkedClip(get().tracks, clipId)) return
     const { tracks } = get()
@@ -1294,12 +1311,26 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
           }
         : track,
     )
-    commitTimelineEdit(tracks, next, 'Edit redaction')
+    const pending = pendingEdit(redaction)
+    commitTimelineEdit(
+      tracks,
+      pending ? reviewPauses(next, 'approve', pending.eventId) : next,
+      'Edit redaction',
+    )
   },
 
   removeRedaction(clipId, redactionId) {
     if (isLinkedClip(get().tracks, clipId)) return
     const { tracks } = get()
+    const edit = tracks
+      .flatMap((t) => t.clips)
+      .find((c) => c.id === clipId)
+      ?.redactions?.find((r) => r.id === redactionId)
+    const automatic = edit && pendingEdit(edit)
+    if (automatic) {
+      get().reviewPauses('remove', automatic.eventId)
+      return
+    }
     if (
       !tracks.some((t) =>
         t.clips.some((c) => c.id === clipId && c.redactions?.some((r) => r.id === redactionId)),

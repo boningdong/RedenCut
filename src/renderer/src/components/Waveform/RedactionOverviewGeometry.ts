@@ -1,6 +1,7 @@
 import { clipFinish, clipLength, atSource } from '@shared/ClipTime'
 import type { Clip, ClipRedaction } from '@shared/ProjectTypes'
 import { redactionOverlapGroups } from './RedactionOverlap'
+import { pendingEdit, isActiveRedaction } from '@shared/ClipRedactions'
 
 const DETAIL_WIDTH = 16
 const CYCLE_MIN_WIDTH = 17
@@ -18,6 +19,8 @@ interface PixelSpan {
 
 export interface OverviewRun extends PixelSpan {
   count: number
+  pending?: boolean
+  inactive?: boolean
 }
 
 export interface RedactionDetail {
@@ -137,7 +140,7 @@ export function buildRedactionOverview({
 
   function visit(
     { paint: { clip }, origin, spans }: ClipContribution,
-    contribute: (fragment: PixelSpan, firstFragment: boolean) => void,
+    contribute: (fragment: PixelSpan, firstFragment: boolean, edit: ClipRedaction) => void,
   ) {
     const detail = details.get(clip.id)
     for (const redaction of clip.redactions ?? []) {
@@ -155,7 +158,7 @@ export function buildRedactionOverview({
         const fragmentLeft = Math.max(left, visible.left)
         const fragmentRight = Math.min(right, visible.right)
         if (fragmentRight <= fragmentLeft) continue
-        contribute(paintFragment(fragmentLeft, fragmentRight, exposed), firstFragment)
+        contribute(paintFragment(fragmentLeft, fragmentRight, exposed), firstFragment, redaction)
         firstFragment = false
       }
     }
@@ -203,10 +206,15 @@ export function buildRedactionOverview({
   let ordinal = 0
   for (const contribution of contributions) {
     const runs = new Set<OverviewRun>()
-    visit(contribution, ({ left, right }, firstFragment) => {
+    visit(contribution, ({ left, right }, firstFragment, edit) => {
       if (firstFragment) ordinal++
       for (let column = Math.floor(left); column < Math.ceil(right);) {
         const run = byColumn[column]!
+        const pending = pendingEdit(edit)
+        if (pending) {
+          run.pending = true
+          run.inactive = (run.inactive ?? true) && !isActiveRedaction(edit)
+        }
         runs.add(run)
         if (lastContributor.get(run) !== ordinal) {
           lastContributor.set(run, ordinal)

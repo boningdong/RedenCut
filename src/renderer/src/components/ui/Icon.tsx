@@ -1,6 +1,10 @@
 import type { CSSProperties } from 'react'
 
 const paths = {
+  edits: 'M3 6l2 2 4-5m3 3h9M3 17l2 2 4-5m3 3h9',
+  findPauses: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-9-2v4m4-4v4m3 3 6 6',
+  enabled: 'M8 6h8a6 6 0 0 1 0 12H8A6 6 0 0 1 8 6Zm8 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+  disabled: 'M8 6h8a6 6 0 0 1 0 12H8A6 6 0 0 1 8 6Zm0 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
   warning: 'M12 3 2 21h20L12 3ZM12 9v5m0 3v.2',
   activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
   monitor: 'M4 3h16a1 1 0 0 1 1 1v12H3V4a1 1 0 0 1 1-1M8 21h8M12 16v5',

@@ -3,6 +3,7 @@ import { getIndependentTracks, resolveSourceSpans } from '@shared/SourceRouting'
 import { hasValidatedTiming } from './transcriptReliability'
 import {
   clipRedactionRanges,
+  isActiveRedaction,
   mergeSourceIntervals,
   redactionRangeCoverage,
   type SourceInterval,
@@ -187,7 +188,7 @@ export function projectTranscript(analyses: RendererSpeechAnalysis[], tracks: Tr
         if (!indexData) continue
         // Routing can round past a trimmed clip edge; narrow to each span after translation.
         masterRedactions ??= mergeSourceIntervals(
-          (masterClip.redactions ?? []).map((range) => ({
+          (masterClip.redactions ?? []).filter(isActiveRedaction).map((range) => ({
             start: range.sourceStart,
             end: range.sourceEnd,
           })),

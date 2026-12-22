@@ -17,6 +17,7 @@ const requiredGroups = [
   'transport',
   'clipProtection',
   'clipFades',
+  'pauses',
   'waveform',
   'transcript',
   'export',

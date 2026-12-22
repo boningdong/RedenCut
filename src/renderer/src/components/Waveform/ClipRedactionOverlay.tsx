@@ -7,6 +7,9 @@ import { reportClipEditBlock, useTimelineStore } from '../../stores/TimelineStor
 import { useTranslation } from '../../i18n/useTranslation'
 import { redactionSecondsForPixels } from './RedactionGeometry'
 import { redactionOverlapGroups } from './RedactionOverlap'
+import { pendingEdit, isActiveRedaction } from '@shared/ClipRedactions'
+import { ReviewActions } from '../Pauses/ReviewActions'
+import { Icon } from '../ui/Icon'
 
 interface Props {
   clip: Clip
@@ -96,6 +99,7 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
     [clip.id, redaction.id, onPin, setGesturePin],
   )
   const range = preview ?? redaction
+  const pending = pendingEdit(redaction)
   const start = Math.max(clip.sourceStart, range.sourceStart)
   const end = Math.min(clip.sourceEnd, range.sourceEnd)
   const overlapping = redactionOverlapGroups(clip).get(redaction.id) ?? [redaction]
@@ -131,6 +135,7 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
     <div
       ref={anchor}
       className="clip-redaction"
+      data-pending={pending?.state}
       data-crossfade-editing={editing}
       onContextMenu={(e) => {
         if (e.altKey) return
@@ -277,6 +282,7 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
           y={menu.y}
           onClose={closeMenu}
           locked={clip.locked}
+          pending={pending}
           onRemove={() => useTimelineStore.getState().removeRedaction(clip.id, redaction.id)}
           onEdit={() => {
             setMenu(null)
@@ -320,6 +326,18 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
           touchAction: 'none',
         }}
       />
+      {pending && (
+        <span className="pause-origin" title={t('pauses.origin')} aria-label={t('pauses.origin')}>
+          <Icon name="sparkles" size={12} />
+        </span>
+      )}
+      {pending && !preview && !editing && selected && (
+        <ReviewActions
+          active={isActiveRedaction(redaction)}
+          eventId={pending.eventId}
+          onFinish={onFocusTimeline}
+        />
+      )}
       {!editing &&
         !clip.locked &&
         (['sourceStart', 'sourceEnd'] as const).map((edge) => (

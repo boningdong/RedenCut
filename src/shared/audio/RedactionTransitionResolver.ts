@@ -1,4 +1,5 @@
 import { getIndependentTracks } from '../SourceRouting'
+import { isActiveRedaction } from '../ClipRedactions'
 import { pauses } from '../ClipTime'
 import type { Track, Clip, ClipRedaction } from '../ProjectTypes'
 import type { CrossfadeResolution } from './CrossfadeTypes'
@@ -32,10 +33,14 @@ export function quantizedClips(tracks: Track[]): FrameClip[] {
           end = toFrame(clip.sourceEnd),
           offset = toFrame(clip.outputStart) - start
         const groups: Group[] = []
-        const sorted = [...(clip.redactions ?? [])].sort(
-          (a, b) =>
-            a.sourceStart - b.sourceStart || a.sourceEnd - b.sourceEnd || a.id.localeCompare(b.id),
-        )
+        const sorted = (clip.redactions ?? [])
+          .filter(isActiveRedaction)
+          .sort(
+            (a, b) =>
+              a.sourceStart - b.sourceStart ||
+              a.sourceEnd - b.sourceEnd ||
+              a.id.localeCompare(b.id),
+          )
         for (const r of sorted) {
           const a = Math.max(start, toFrame(r.sourceStart)),
             b = Math.min(end, toFrame(r.sourceEnd))

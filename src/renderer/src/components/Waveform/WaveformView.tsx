@@ -18,6 +18,7 @@ import './ClipFades.css'
 import { TimelineRuler } from './TimelineRuler'
 import { useDelayEditor } from './UseDelayEditor'
 import { DelayControls, DelayFlag } from './DelayControls'
+import { FindPauses } from '../Pauses/FindPauses'
 import { DelayLayer } from './DelayLayer'
 import { resolveTrackThemeColors } from '../../themes/TrackThemeColors'
 import { useThemeStore } from '../../stores/theme.store'
@@ -682,6 +683,7 @@ export function WaveformView({
           )}
         </button>
         <DelayControls editor={delay} disabled={hasTranscriptSelection} />
+        <FindPauses disabled={!!delay.active} />
         <button
           aria-label={t('waveform.delete')}
           title={hasTranscriptSelection ? transcriptEditHint : t('waveform.deleteHint')}
