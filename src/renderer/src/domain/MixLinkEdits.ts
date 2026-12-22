@@ -1,4 +1,5 @@
 import { clipFinish, atSource, sourceAt, frame, pauses } from '@shared/ClipTime'
+import { resolveSourceSpans } from '@shared/SourceRouting'
 import type { Clip, Track } from '@shared/ProjectTypes'
 import { bookmarksInSourceRange } from './TimelineBookmarks'
 
@@ -66,19 +67,6 @@ export function changeMixLink(
   )
 }
 
-function covers(clips: Clip[], start: number, finish: number): boolean {
-  const spans = clips
-    .map((clip) => ({ start: Math.max(start, clip.outputStart), end: Math.min(finish, end(clip)) }))
-    .filter((span) => span.end > span.start)
-    .sort((a, b) => a.start - b.start)
-  let cursor = start
-  for (const span of spans) {
-    if (Math.abs(span.start - cursor) > 1e-8) return false
-    cursor = span.end
-  }
-  return Math.abs(cursor - finish) < 1e-8
-}
-
 export function changeMixSources(
   tracks: Track[],
   mixTrackId: string,
@@ -91,24 +79,19 @@ export function changeMixSources(
     return null
   const affected = master.clips.filter((clip) => overlapsRange(clip, start, finish))
   if (!affected.length) return null
-  if (
-    stemTrackIds &&
-    (!stemTrackIds.length ||
-      new Set(stemTrackIds).size !== stemTrackIds.length ||
-      stemTrackIds.some(
-        (id) =>
-          !master.mixLink!.stemTrackIds.includes(id) ||
-          affected.some(
-            (clip) =>
-              !covers(
-                tracks.find((track) => track.id === id)!.clips,
-                Math.max(start, clip.outputStart),
-                Math.min(finish, end(clip)),
-              ),
-          ),
-      ))
-  )
-    return null
+  // Validate exactly the raw frames playback needs. A shared pause requires no child audio.
+  for (const clip of affected) {
+    const sourceStart = sourceAt(clip, Math.max(start, clip.outputStart))
+    const sourceEnd = sourceAt(clip, Math.min(finish, end(clip)))
+    if (frame(sourceStart) >= frame(sourceEnd)) return null
+    if (!stemTrackIds) continue
+    const sourceOverrides = [{ id: 'preview', sourceStart, sourceEnd, stemTrackIds }]
+    try {
+      resolveSourceSpans(tracks, { ...clip, sourceOverrides }, sourceStart, sourceEnd)
+    } catch {
+      return null
+    }
+  }
   return tracks.map((track) =>
     track !== master
       ? track
@@ -209,7 +192,12 @@ function sourceSegments(master: Track, original: Clip, stem: Track): HiddenSegme
     .filter((segment) => segment.masterClipId === original.id && segment.clip.trackId === stem.id)
     .map((segment) => ({
       ...segment,
-      clip: sliceLinkedClip(segment.clip, segment.clip.outputStart, end(segment.clip)),
+      // Slices retain all anchors, even outside the trim. The live occurrence owns
+      // subsequent edits, including removals; hidden copies can be stale.
+      clip: {
+        ...sliceLinkedClip(segment.clip, segment.clip.outputStart, end(segment.clip)),
+        delays: (stem.clips.find((clip) => clip.id === segment.clip.id) ?? segment.clip).delays,
+      },
     }))
   for (const child of stem.clips) {
     const start = Math.max(child.outputStart, original.outputStart)
