@@ -8,6 +8,9 @@
   // The dedicated runner selects this config with npm's dynamic --config argument.
   "entry": [
     "vitest.config.performance.ts",
+    // profile:episode passes the dedicated suite to Vitest inside Docker.
+    "vitest.config.episode.ts",
+    "harness/episode/Episode.performance.ts",
     "src/**/*.performance.ts",
     // The headed integration runner and Electron launcher select these entries dynamically.
     "harness/tests/**/*.integration.ts",
