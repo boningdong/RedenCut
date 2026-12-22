@@ -1,4 +1,5 @@
 import { needsProjectSave } from '@shared/ProjectSaveState'
+import { startRecoveryTimer } from './RecoveryTimer'
 import type { ProjectCommand } from '@shared/ProjectCommands'
 import { useConfirmation } from './components/ui/UseConfirmation'
 import { ProjectMenu } from './components/project/ProjectMenu'
@@ -160,6 +161,15 @@ export default function App() {
   const activeOpenRequests = useRef(0)
 
   const session = useEditorStore((state) => state.session)
+  useEffect(
+    () =>
+      startRecoveryTimer(
+        () => (suspendedSession.current || processingOpenQueue.current ? null : snapshotDraft()),
+        (request) => window.electronAPI.project.snapshot(request),
+        (reason) => setError(normalizePublicError(reason)),
+      ),
+    [],
+  )
   const isDirty = useEditorStore((state) => state.isDirty)
   const loadEditorSession = useEditorStore((state) => state.loadSession)
   const acknowledgeSave = useEditorStore((state) => state.acknowledgeSave)
@@ -1224,7 +1234,7 @@ export default function App() {
           }}
         />
       )}
-      {showOnboarding && (
+      {session && showOnboarding && (
         <OnboardingDialog
           onStart={async (starterKind) => {
             let switched = false

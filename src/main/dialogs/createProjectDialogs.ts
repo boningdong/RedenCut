@@ -16,14 +16,22 @@ export function createProjectDialogs(
   const mailbox = new HarnessDialogMailbox(
     join(env.REDENCUT_HARNESS_RUN_DIRECTORY!, `generation-${generation}`, 'dialogs'),
   )
+  const native =
+    env.REDENCUT_HARNESS_CRASH_RECOVERY === '1'
+      ? createNativeProjectDialogs(getTranslator)
+      : undefined
   return {
+    recovery: native?.recovery,
+    recoveryFailed: native?.recoveryFailed,
     importAudio: async () => mailbox.consume('import-audio'),
     saveProject: async () => mailbox.consume('save-project'),
     openProject: async () => mailbox.consume('open-project'),
-    dirtyProject: async () => {
-      mailbox.consume('dirty-project')
-      throw new Error('UNSUPPORTED_HARNESS_DIALOG')
-    },
+    dirtyProject:
+      native?.dirtyProject ??
+      (async () => {
+        mailbox.consume('dirty-project')
+        throw new Error('UNSUPPORTED_HARNESS_DIALOG')
+      }),
     exportAudio: async (_window, format) => mailbox.consume('export-audio', format),
   }
 }

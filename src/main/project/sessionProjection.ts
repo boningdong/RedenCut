@@ -6,7 +6,9 @@ import type { RendererSpeechAnalysis } from '../../shared/speech.types'
 import type { ProjectWorkspace } from './ProjectWorkspace'
 
 export function toRendererSession(
-  workspace: Pick<ProjectWorkspace, 'project' | 'descriptor' | 'speechArtifacts'>,
+  workspace: Pick<ProjectWorkspace, 'project' | 'descriptor' | 'speechArtifacts'> & {
+    recovered?: boolean
+  },
   workspaceToken: WorkspaceToken,
   revision: number,
   descriptors: AudioSourceCacheDescriptor[],
@@ -19,6 +21,7 @@ export function toRendererSession(
     workspaceToken,
     revision,
     workspace: workspace.descriptor,
+    ...(workspace.recovered ? { recovered: true } : {}),
     sources: workspace.project.audioSources.map((source) => {
       const cache = descriptorsBySourceId.get(source.id)
       if (!cache) throw new Error(`Missing cache descriptor for audio source ${source.id}`)

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { recoveryAction } from '../runtime/RecoveryDesktop'
 import { HarnessDialogRequestSchema } from '../../src/shared/harnessDialog.types'
 import { HarnessAudioDragSchema } from '../runtime/AudioDropMailbox'
 import { HarnessThemeDragSchema } from '../runtime/ThemeDrag'
@@ -8,6 +9,13 @@ export const generationSchema = z.object({
   generation: z.number().int().positive(),
 })
 const empty = z.object({}).strict()
+export const recoveryTool = {
+  name: 'redencut_recovery',
+  schema: generationSchema.extend({ action: recoveryAction }).strict(),
+  readOnly: false,
+  description:
+    'Crash the owned disposable Electron process or capture, click or send a key to its native project dialog. Use desktop PNG coordinates. After dismissal take a fresh full browser_snapshot.',
+}
 const close = generationSchema.extend({ discardUnsaved: z.boolean().optional() }).strict()
 
 export const audioDragTool = {
@@ -39,7 +47,7 @@ export const runtimeTools = [
     schema: empty,
     readOnly: false,
     description:
-      'Start one isolated RedenCut run from the current built application. Does not install dependencies or build implicitly. Returns runId and generation. Take browser_snapshot before UI actions. Prepare import/open/save/export dialog replies with redencut_prepare_dialog before clicking. Dirty-project confirmation is unsupported.',
+      'Start one isolated RedenCut run from the current built application. Does not install dependencies or build implicitly. Returns runId and generation. Take browser_snapshot before UI actions. Prepare import/open/save/export dialog replies with redencut_prepare_dialog before clicking. Dirty-project confirmation requires the crash recovery mode.',
   },
   {
     name: 'redencut_status',
