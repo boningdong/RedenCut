@@ -1,3 +1,4 @@
+import { clipFinish, atSource } from '@shared/ClipTime'
 import type { Track } from '@shared/ProjectTypes'
 
 /** Compare every audible interval, including original Mix between overrides. */
@@ -13,16 +14,8 @@ export function getMixRangeState(
   const spans = track.clips
     .flatMap((clip) =>
       (clip.sourceOverrides ?? []).flatMap((override) => {
-        const left = Math.max(
-          start,
-          clip.outputStart,
-          clip.outputStart + override.sourceStart - clip.sourceStart,
-        )
-        const right = Math.min(
-          end,
-          clip.outputStart + clip.sourceEnd - clip.sourceStart,
-          clip.outputStart + override.sourceEnd - clip.sourceStart,
-        )
+        const left = Math.max(start, clip.outputStart, atSource(clip, override.sourceStart))
+        const right = Math.min(end, clipFinish(clip), atSource(clip, override.sourceEnd, true))
         return right > left
           ? [{ start: left, end: right, ids: [...override.stemTrackIds].sort() }]
           : []
@@ -47,8 +40,8 @@ export function isExactMixReplacement(track: Track, start: number, end: number):
   if (getMixRangeState(track, start, end).kind !== 'uniform') return false
   const spans = track.clips.flatMap((clip) =>
     (clip.sourceOverrides ?? []).map((override) => ({
-      start: clip.outputStart + Math.max(clip.sourceStart, override.sourceStart) - clip.sourceStart,
-      end: clip.outputStart + Math.min(clip.sourceEnd, override.sourceEnd) - clip.sourceStart,
+      start: atSource(clip, Math.max(clip.sourceStart, override.sourceStart)),
+      end: atSource(clip, Math.min(clip.sourceEnd, override.sourceEnd), true),
     })),
   )
   const frame = (value: number) => Math.round(value * 48000)

@@ -1,3 +1,4 @@
+import { clipFinish } from '@shared/ClipTime'
 import { useCallback, useEffect, useState, type MouseEvent } from 'react'
 import type { Clip, Track } from '@shared/ProjectTypes'
 import { getAudioPlayerInstance } from '@shared/PlayerTypes'
@@ -93,7 +94,7 @@ export function useTimelineContextMenu(
       selectedRange?.origin === 'timeline' &&
       selectedRange?.trackId === trackId &&
       clip &&
-      selectedRange.start < clip.outputStart + clip.sourceEnd - clip.sourceStart &&
+      selectedRange.start < clipFinish(clip) &&
       selectedRange.end > clip.outputStart
         ? selectedRange
         : null
@@ -196,7 +197,7 @@ export function useTimelineContextMenu(
           clips.length !== 1 ||
           time === undefined ||
           time <= clip.outputStart ||
-          time >= clip.outputStart + clip.sourceEnd - clip.sourceStart,
+          time >= clipFinish(clip),
         action: () => {
           if (!valid()) return
           selectContextClips()

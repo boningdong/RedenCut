@@ -1,3 +1,5 @@
+import { clipFinish, atSource, sourceAt } from '@shared/ClipTime'
+import { forgetDelayTrack, partitionDelay, splitClipDelays } from '../domain/DelayOwnership'
 import { NORMALIZE_DEFAULTS } from '@shared/TrackEffects'
 import { ClipFadeSchema, type ClipFade } from '@shared/ClipFades'
 import type { ClipFadeDirection } from '@shared/audio/ClipFadeCurve'
@@ -529,7 +531,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
                       ...(clip.bookmarks ?? []),
                       {
                         ...newBookmarkDetails(),
-                        sourceTime: clip.sourceStart + (time - clip.outputStart),
+                        sourceTime: sourceAt(clip, time),
                       },
                     ],
                   }
@@ -702,7 +704,10 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
         master.mixLink!.stemTrackIds.filter((id) => id !== trackId),
       )!
     if (removed.mixLink) next = changeMixLink(next, trackId, [])!
-    next = next.filter((track) => track.id !== trackId)
+    next = forgetDelayTrack(
+      next.filter((track) => track.id !== trackId),
+      trackId,
+    )
     const changed = get().commitStructuralEdit(tracks, next, 'Remove track')
     if (changed && get().selectedTrackId === trackId) set({ selectedTrackId: null })
     return changed
@@ -800,8 +805,8 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     for (const range of merged) {
       replacement = addRedactions(
         replacement,
-        clip.outputStart + range.start - clip.sourceStart,
-        clip.outputStart + range.end - clip.sourceStart,
+        atSource(clip, range.start),
+        atSource(clip, range.end, true),
         trackId,
       )
     }
@@ -851,12 +856,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
           c.audioSourceId !== clips[0].audioSourceId ||
           (i > 0 &&
             (Math.abs(clips[i - 1].sourceEnd - c.sourceStart) > 1e-7 ||
-              Math.abs(
-                clips[i - 1].outputStart +
-                  clips[i - 1].sourceEnd -
-                  clips[i - 1].sourceStart -
-                  c.outputStart,
-              ) > 1e-7))
+              Math.abs(clipFinish(clips[i - 1]) - c.outputStart) > 1e-7))
         )
       })
     )
@@ -864,17 +864,12 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     if (range.start < clips[0].sourceStart || range.end > clips[clips.length - 1].sourceEnd)
       return false
     const targeted = new Set(clips.map((c) => c.id))
-    const start = clips[0].outputStart + range.start - clips[0].sourceStart
-    const end = clips[0].outputStart + range.end - clips[0].sourceStart
+    const start = atSource(clips[0], range.start)
+    const end = atSource(clips[clips.length - 1], range.end, true)
     // Never include a second overlapping occurrence merely because its source time matches.
     if (
       clips.length > 1 &&
-      track.clips.some(
-        (c) =>
-          !targeted.has(c.id) &&
-          c.outputStart < end &&
-          c.outputStart + c.sourceEnd - c.sourceStart > start,
-      )
+      track.clips.some((c) => !targeted.has(c.id) && c.outputStart < end && clipFinish(c) > start)
     )
       return false
     if (!clips.some((c) => c.sourceStart < range.end && c.sourceEnd > range.start)) return true
@@ -987,42 +982,48 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     if (!targetTrackId || !targetClip) return
 
     // Only split if the playhead is inside the selected clip's output range
-    const clipOutputEnd = targetClip.outputStart + (targetClip.sourceEnd - targetClip.sourceStart)
+    const clipOutputEnd = clipFinish(targetClip)
     if (time <= targetClip.outputStart || time >= clipOutputEnd) return
 
-    const offset = time - targetClip.outputStart
+    const splitSource = sourceAt(targetClip, time)
+    if (splitSource <= targetClip.sourceStart || splitSource >= targetClip.sourceEnd) return
+    const partitioned = partitionDelay(tracks, targetClip, time)
+    const owner = partitioned
+      .find((t) => t.id === targetTrackId)!
+      .clips.find((c) => c.id === selectedClipId)!
     const left: Clip = {
       ...targetClip,
       id: nextId('clip'),
-      sourceEnd: targetClip.sourceStart + offset,
+      sourceEnd: splitSource,
       fades: targetClip.fades?.in ? { in: targetClip.fades.in } : undefined,
       redactions: (targetClip.redactions ?? [])
-        .filter((r) => r.sourceStart < targetClip.sourceStart + offset)
+        .filter((r) => r.sourceStart < splitSource)
         .map((r) => ({
           ...r,
           crossfade: r.crossfade ? { ...r.crossfade } : undefined,
           id: nextId('redaction'),
-          sourceEnd: Math.min(r.sourceEnd, targetClip.sourceStart + offset),
+          sourceEnd: Math.min(r.sourceEnd, splitSource),
         })),
       // outputStart unchanged — left clip starts where it always started
     }
     const right: Clip = {
       ...targetClip,
       id: nextId('clip'),
-      sourceStart: targetClip.sourceStart + offset,
+      sourceStart: splitSource,
       outputStart: time,
       fades: targetClip.fades?.out ? { out: targetClip.fades.out } : undefined,
       redactions: (targetClip.redactions ?? [])
-        .filter((r) => r.sourceEnd > targetClip.sourceStart + offset)
+        .filter((r) => r.sourceEnd > splitSource)
         .map((r) => ({
           ...r,
           crossfade: r.crossfade ? { ...r.crossfade } : undefined,
           id: nextId('redaction'),
-          sourceStart: Math.max(r.sourceStart, targetClip.sourceStart + offset),
+          sourceStart: Math.max(r.sourceStart, splitSource),
         })),
     }
 
     for (const piece of [left, right]) {
+      piece.delays = splitClipDelays(owner, time, splitSource, piece === left)
       piece.bookmarks = bookmarksInSourceRange(
         targetClip.bookmarks,
         piece.sourceStart,
@@ -1046,12 +1047,18 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
           stemTrackIds: [...override.stemTrackIds],
         }))
     }
-    const next = tracks.map((t) =>
+    const next = partitioned.map((t) =>
       t.id === targetTrackId
         ? { ...t, clips: t.clips.flatMap((c) => (c.id === targetClip!.id ? [left, right] : [c])) }
         : t,
     )
-    get().commitStructuralEdit(tracks, next, `split at ${time.toFixed(1)}`, [])
+    get().commitStructuralEdit(
+      tracks,
+      synchronizeMixEdits(partitioned, next),
+      `split at ${time.toFixed(1)}`,
+      [],
+      true,
+    )
   },
 
   // ── moveClip ────────────────────────────────────────────────────────────────
@@ -1110,8 +1117,8 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
             !changeMixSources(
               next,
               track.id,
-              clip.outputStart + start - clip.sourceStart,
-              clip.outputStart + end - clip.sourceStart,
+              atSource(clip, start),
+              atSource(clip, end, true),
               override.stemTrackIds,
             )
           )
@@ -1469,7 +1476,7 @@ function addRedactions(clips: Clip[], startTime: number, endTime: number, trackI
   const result: Clip[] = []
 
   for (const clip of clips) {
-    const clipOutputEnd = clip.outputStart + (clip.sourceEnd - clip.sourceStart)
+    const clipOutputEnd = clipFinish(clip)
     // Clip entirely outside the mute range — keep as-is
     if (clipOutputEnd <= startTime || clip.outputStart >= endTime) {
       result.push(clip)
@@ -1478,9 +1485,12 @@ function addRedactions(clips: Clip[], startTime: number, endTime: number, trackI
 
     const muteOutputStart = Math.max(clip.outputStart, startTime)
     const muteOutputEnd = Math.min(clipOutputEnd, endTime)
-    const effectiveMuteStart = clip.sourceStart + (muteOutputStart - clip.outputStart)
-    const effectiveMuteEnd = clip.sourceStart + (muteOutputEnd - clip.outputStart)
-    if (redactionCoverage(clip, effectiveMuteStart, effectiveMuteEnd) === 'full') {
+    const effectiveMuteStart = sourceAt(clip, muteOutputStart)
+    const effectiveMuteEnd = sourceAt(clip, muteOutputEnd)
+    if (
+      effectiveMuteStart >= effectiveMuteEnd ||
+      redactionCoverage(clip, effectiveMuteStart, effectiveMuteEnd) === 'full'
+    ) {
       result.push(clip)
       continue
     }

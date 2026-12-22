@@ -1,3 +1,4 @@
+import { clipLength, sourceAt, atSource } from '@shared/ClipTime'
 import type { ClipFades } from '@shared/ClipFades'
 import { clipFadeGain } from '@shared/audio/ClipFadeCurve'
 import type { Clip } from '@shared/ProjectTypes'
@@ -13,7 +14,7 @@ export function ClipFadeOverlay({
   pxPerSec: number
   viewport: { scrollLeft: number; width: number }
 }) {
-  const width = (clip.sourceEnd - clip.sourceStart) * pxPerSec
+  const width = clipLength(clip) * pxPerSec
   const clipLeft = clip.outputStart * pxPerSec
   const left = Math.max(0, viewport.scrollLeft - clipLeft)
   const right = Math.min(width, viewport.scrollLeft + viewport.width - clipLeft)
@@ -21,8 +22,15 @@ export function ClipFadeOverlay({
 
   const fadeIn = fades.in?.enabled ? fades.in : undefined
   const fadeOut = fades.out?.enabled ? fades.out : undefined
-  const inWidth = Math.min(width, (fadeIn?.durationSeconds ?? 0) * pxPerSec)
-  const outWidth = Math.min(width, (fadeOut?.durationSeconds ?? 0) * pxPerSec)
+  const sourceDuration = clip.sourceEnd - clip.sourceStart
+  const inTime = Math.min(sourceDuration, fadeIn?.durationSeconds ?? 0)
+  const outTime = Math.min(sourceDuration, fadeOut?.durationSeconds ?? 0)
+  const inWidth = fadeIn
+    ? (atSource(clip, clip.sourceStart + inTime) - clip.outputStart) * pxPerSec
+    : 0
+  const outWidth = fadeOut
+    ? width - (atSource(clip, clip.sourceEnd - outTime, true) - clip.outputStart) * pxPerSec
+    : 0
   const ranges =
     inWidth + outWidth >= width
       ? [[0, width]]
@@ -46,8 +54,13 @@ export function ClipFadeOverlay({
     const contour = [...points]
       .sort((a, b) => a - b)
       .map((x, index) => {
-        const gainIn = fadeIn ? clipFadeGain(x / inWidth, fadeIn.curve, 'in') : 1
-        const gainOut = fadeOut ? clipFadeGain((width - x) / outWidth, fadeOut.curve, 'out') : 1
+        const time = sourceAt(clip, clip.outputStart + x / pxPerSec)
+        const gainIn = fadeIn
+          ? clipFadeGain((time - clip.sourceStart) / inTime, fadeIn.curve, 'in')
+          : 1
+        const gainOut = fadeOut
+          ? clipFadeGain((clip.sourceEnd - time) / outTime, fadeOut.curve, 'out')
+          : 1
         return `${index === 0 ? 'M' : 'L'}${x - left},${100 * (1 - gainIn * gainOut)}`
       })
       .join(' ')

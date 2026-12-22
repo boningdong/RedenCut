@@ -12,6 +12,7 @@ export function useRedactionPresentation(
   scale: number,
   generation: number,
   selected: Pin | null,
+  viewport?: { scrollLeft: number; width: number },
 ) {
   const [pins, setPins] = useState<Pins>({ generation })
   const onPin = useCallback(
@@ -47,11 +48,11 @@ export function useRedactionPresentation(
         if (selectedClip === clip.id) retained.add(selectedRedaction)
         result.set(
           clip.id,
-          redactionDetail(clip, scale, (id) => retained.has(id)),
+          redactionDetail(clip, scale, (id) => retained.has(id), viewport),
         )
       }
     }
     return result
-  }, [tracks, pins, generation, scale, selectedClip, selectedRedaction])
+  }, [tracks, pins, generation, scale, selectedClip, selectedRedaction, viewport])
   return { details, overlaps, onPin }
 }

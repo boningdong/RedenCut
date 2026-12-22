@@ -1,3 +1,4 @@
+import { clipFinish, clipLength } from '@shared/ClipTime'
 import { openWithArrow } from '../ui/MenuTrigger'
 import React from 'react'
 import type { Clip, ClipRedaction, Track } from '@shared/ProjectTypes'
@@ -5,6 +6,7 @@ import { hasEnabledClipFade, type ClipFades } from '@shared/ClipFades'
 import { trackPresentationColor } from '../../themes/trackColors'
 import { useTranslation } from '../../i18n/useTranslation'
 import { CanvasWaveform } from './CanvasWaveform'
+import { delayWaveform } from './DelayWaveform'
 import { ClipRedactionOverlay } from './ClipRedactionOverlay'
 import type { WaveformDataProvider } from './WaveformDataProvider'
 import { calculateVisibleWaveformRange } from './waveformRange'
@@ -68,11 +70,18 @@ export function ClipView({
   onFadeMenu,
 }: Props) {
   const { t } = useTranslation()
+  const delayed = React.useMemo(
+    () =>
+      !displayProvider && provider && clip.delays?.length
+        ? delayWaveform(provider, clip)
+        : undefined,
+    [clip, provider, displayProvider],
+  )
+  displayProvider ??= delayed
   const showBadge = !readOnly && hasEnabledClipFade(clip.fades)
   const showGroup = !readOnly && clip.group
   const showLock = !readOnly && clip.locked
-  const showProtection =
-    (clip.sourceEnd - clip.sourceStart) * pxPerSec >= (showGroup && showLock ? 58 : 37)
+  const showProtection = clipLength(clip) * pxPerSec >= (showGroup && showLock ? 58 : 37)
   const groupLabel = clip.group?.name
     ? t('clipProtection.namedGroupBadge', { name: clip.group.name })
     : t('clipProtection.groupBadge')
@@ -81,9 +90,7 @@ export function ClipView({
       ? calculateVisibleWaveformRange({
           outputStart: clip.outputStart,
           sourceStart: displayProvider ? clip.outputStart : clip.sourceStart,
-          sourceEnd: displayProvider
-            ? clip.outputStart + clip.sourceEnd - clip.sourceStart
-            : clip.sourceEnd,
+          sourceEnd: displayProvider ? clipFinish(clip) : clip.sourceEnd,
           pxPerSec,
           viewportStartPx: viewport.scrollLeft,
           viewportWidthPx: viewport.width,
@@ -112,7 +119,7 @@ export function ClipView({
         {
           position: 'absolute',
           left: clip.outputStart * pxPerSec,
-          width: (clip.sourceEnd - clip.sourceStart) * pxPerSec,
+          width: clipLength(clip) * pxPerSec,
           top: readOnly ? 6 : REDACTION_CLIP_INSET,
           bottom: readOnly ? 6 : REDACTION_CLIP_INSET,
           borderRadius: REDACTION_CLIP_RADIUS,

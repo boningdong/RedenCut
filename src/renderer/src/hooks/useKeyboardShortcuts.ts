@@ -125,6 +125,23 @@ export function useKeyboardShortcuts({ onSave }: Options = {}) {
         return
 
       switch (e.code) {
+        case 'KeyI': {
+          if (
+            e.repeat ||
+            e.altKey ||
+            e.shiftKey ||
+            !player ||
+            target.closest('select,[role="dialog"],[role="menu"]') ||
+            document.querySelector('dialog[open],[aria-modal="true"],.delay-panel')
+          )
+            return
+          const button = document.querySelector<HTMLButtonElement>('[data-insert-delay]')
+          if (button && !button.disabled) {
+            e.preventDefault()
+            button.click()
+          }
+          break
+        }
         // ── Space — Play / Pause ───────────────────────────────────────────
         case 'Space': {
           e.preventDefault()
@@ -163,6 +180,7 @@ export function useKeyboardShortcuts({ onSave }: Options = {}) {
         // If a drag-selection is active: add a redaction.
         case 'Delete':
         case 'Backspace': {
+          if (document.querySelector('.delay-panel')) return
           if (
             !useTimelineStore.getState().selectedClipId &&
             !useTimelineStore.getState().timelineSelection &&

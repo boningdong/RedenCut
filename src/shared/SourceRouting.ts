@@ -1,4 +1,5 @@
 import type { AudioSourceId, Clip, Track } from './ProjectTypes'
+import { pauses, timelineFrame } from './ClipTime'
 
 type RoutingTrack = Pick<Track, 'id' | 'clips' | 'mixLink'>
 export interface ResolvedSourceSpan {
@@ -40,6 +41,9 @@ export function resolveSourceSpans(
     ...new Set([
       start,
       end,
+      ...pauses(masterClip)
+        .filter((g) => g.sourceFrame > start && g.sourceFrame < end)
+        .map((g) => g.sourceFrame),
       ...overrides.flatMap((range) => [
         Math.max(start, frame(range.sourceStart)),
         Math.min(end, frame(range.sourceEnd)),
@@ -47,10 +51,10 @@ export function resolveSourceSpans(
     ]),
   ].sort((a, b) => a - b)
   const spans: ResolvedSourceSpan[] = []
-  const offset = frame(masterClip.outputStart) - frame(masterClip.sourceStart)
   for (let index = 0; index < boundaries.length - 1; index++) {
     const a = boundaries[index],
       b = boundaries[index + 1]
+    const offset = timelineFrame(masterClip, a) - a
     const matching = overrides.filter(
       (range) => frame(range.sourceStart) <= a && frame(range.sourceEnd) >= b,
     )
@@ -78,11 +82,23 @@ export function resolveSourceSpans(
       if (!child || !master?.mixLink?.stemTrackIds.includes(trackId))
         throw new Error(`Source coverage references an unlinked track: ${trackId}`)
       const candidates = child.clips
-        .map((clip) => ({
-          clip,
-          start: frame(clip.outputStart) - offset,
-          end: frame(clip.outputStart) - offset + frame(clip.sourceEnd) - frame(clip.sourceStart),
-        }))
+        .flatMap((clip) => {
+          const gaps = pauses(clip)
+          const spans = []
+          let start = frame(clip.outputStart),
+            source = frame(clip.sourceStart)
+          for (let i = 0; i <= gaps.length; i++) {
+            const gap = gaps[i]
+            const stop = gap?.start ?? timelineFrame(clip, frame(clip.sourceEnd))
+            if (stop > start)
+              spans.push({ clip, start: start - offset, end: stop - offset, source })
+            if (gap) {
+              start = gap.end
+              source = gap.sourceFrame
+            }
+          }
+          return spans
+        })
         .filter((clip) => clip.start < b && clip.end > a)
       const childBoundaries = [
         ...new Set([
@@ -102,7 +118,7 @@ export function resolveSourceSpans(
             `Source coverage ${covering.length ? 'overlaps' : 'has a gap'} on track ${trackId} at ${(left + offset) / 48000}s`,
           )
         const candidate = covering[0]
-        const childStart = frame(candidate.clip.sourceStart) + left - candidate.start
+        const childStart = candidate.source + left - candidate.start
         spans.push({
           trackId,
           clipId: candidate.clip.id,

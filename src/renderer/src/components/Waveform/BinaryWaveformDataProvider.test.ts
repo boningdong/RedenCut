@@ -17,6 +17,26 @@ const descriptor: AudioSourceCacheDescriptor = {
 
 afterEach(() => vi.unstubAllGlobals())
 
+it('shares episode overview reads without coupling clip cancellations or retaining failed reads', async () => {
+  const bytes = new Float32Array(16)
+  bytes.set([-0.5, 0.75], 8)
+  const fetch = vi
+    .fn(async () => new Response(bytes, { status: 206 }))
+    .mockRejectedValueOnce(new Error('retry'))
+  vi.stubGlobal('fetch', fetch)
+  const provider = new BinaryWaveformDataProvider(descriptor)
+  await expect(provider.getPeak()).rejects.toThrow('retry')
+  const request = { sourceStartSeconds: 6, sourceEndSeconds: 9, targetPixelWidth: 1 }
+  const cancel = new AbortController()
+  const first = provider.readRange({ ...request, signal: cancel.signal })
+  const second = provider.readRange({ ...request, signal: new AbortController().signal })
+  cancel.abort()
+  await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+  expect((await second).buckets).toEqual([{ min: -0.5, max: 0.75 }])
+  expect(await provider.getPeak()).toBe(0.75)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
 describe('BinaryWaveformDataProvider', () => {
   it('selects a bounded visible level and decodes min/max pairs', async () => {
     const bytes = new Uint8Array(304)

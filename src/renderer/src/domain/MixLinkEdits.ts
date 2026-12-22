@@ -1,7 +1,9 @@
+import { clipFinish, atSource, sourceAt, frame, pauses } from '@shared/ClipTime'
+import { resolveSourceSpans } from '@shared/SourceRouting'
 import type { Clip, Track } from '@shared/ProjectTypes'
 import { bookmarksInSourceRange } from './TimelineBookmarks'
 
-const end = (clip: Clip) => clip.outputStart + (clip.sourceEnd - clip.sourceStart)
+const end = (clip: Clip) => clipFinish(clip)
 const overlapsRange = (clip: Clip, start: number, finish: number) =>
   clip.outputStart < finish && end(clip) > start
 
@@ -65,19 +67,6 @@ export function changeMixLink(
   )
 }
 
-function covers(clips: Clip[], start: number, finish: number): boolean {
-  const spans = clips
-    .map((clip) => ({ start: Math.max(start, clip.outputStart), end: Math.min(finish, end(clip)) }))
-    .filter((span) => span.end > span.start)
-    .sort((a, b) => a.start - b.start)
-  let cursor = start
-  for (const span of spans) {
-    if (Math.abs(span.start - cursor) > 1e-8) return false
-    cursor = span.end
-  }
-  return Math.abs(cursor - finish) < 1e-8
-}
-
 export function changeMixSources(
   tracks: Track[],
   mixTrackId: string,
@@ -90,24 +79,19 @@ export function changeMixSources(
     return null
   const affected = master.clips.filter((clip) => overlapsRange(clip, start, finish))
   if (!affected.length) return null
-  if (
-    stemTrackIds &&
-    (!stemTrackIds.length ||
-      new Set(stemTrackIds).size !== stemTrackIds.length ||
-      stemTrackIds.some(
-        (id) =>
-          !master.mixLink!.stemTrackIds.includes(id) ||
-          affected.some(
-            (clip) =>
-              !covers(
-                tracks.find((track) => track.id === id)!.clips,
-                Math.max(start, clip.outputStart),
-                Math.min(finish, end(clip)),
-              ),
-          ),
-      ))
-  )
-    return null
+  // Validate exactly the raw frames playback needs. A shared pause requires no child audio.
+  for (const clip of affected) {
+    const sourceStart = sourceAt(clip, Math.max(start, clip.outputStart))
+    const sourceEnd = sourceAt(clip, Math.min(finish, end(clip)))
+    if (frame(sourceStart) >= frame(sourceEnd)) return null
+    if (!stemTrackIds) continue
+    const sourceOverrides = [{ id: 'preview', sourceStart, sourceEnd, stemTrackIds }]
+    try {
+      resolveSourceSpans(tracks, { ...clip, sourceOverrides }, sourceStart, sourceEnd)
+    } catch {
+      return null
+    }
+  }
   return tracks.map((track) =>
     track !== master
       ? track
@@ -115,9 +99,8 @@ export function changeMixSources(
           ...track,
           clips: track.clips.map((clip) => {
             if (!affected.includes(clip)) return clip
-            const sourceStart =
-              clip.sourceStart + Math.max(start, clip.outputStart) - clip.outputStart
-            const sourceEnd = clip.sourceStart + Math.min(finish, end(clip)) - clip.outputStart
+            const sourceStart = sourceAt(clip, Math.max(start, clip.outputStart))
+            const sourceEnd = sourceAt(clip, Math.min(finish, end(clip)))
             if (
               !stemTrackIds &&
               !clip.sourceOverrides?.some(
@@ -175,10 +158,8 @@ export function sliceLinkedClip(
   outputStart = start,
   independent = false,
 ): Clip {
-  const sourceStart =
-    start === clip.outputStart ? clip.sourceStart : clip.sourceStart + (start - clip.outputStart)
-  const sourceEnd =
-    finish === end(clip) ? clip.sourceEnd : clip.sourceStart + (finish - clip.outputStart)
+  const sourceStart = start === clip.outputStart ? clip.sourceStart : sourceAt(clip, start)
+  const sourceEnd = finish === end(clip) ? clip.sourceEnd : sourceAt(clip, finish)
   return {
     ...clip,
     id: independent ? crypto.randomUUID() : clip.id,
@@ -207,11 +188,16 @@ export function sliceLinkedClip(
 type HiddenSegment = NonNullable<NonNullable<Track['mixLink']>['hiddenSegments']>[number]
 
 function sourceSegments(master: Track, original: Clip, stem: Track): HiddenSegment[] {
-  const segments = (master.mixLink?.hiddenSegments ?? [])
+  const segments: HiddenSegment[] = (master.mixLink?.hiddenSegments ?? [])
     .filter((segment) => segment.masterClipId === original.id && segment.clip.trackId === stem.id)
     .map((segment) => ({
       ...segment,
-      clip: sliceLinkedClip(segment.clip, segment.clip.outputStart, end(segment.clip)),
+      // Slices retain all anchors, even outside the trim. The live occurrence owns
+      // subsequent edits, including removals; hidden copies can be stale.
+      clip: {
+        ...sliceLinkedClip(segment.clip, segment.clip.outputStart, end(segment.clip)),
+        delays: (stem.clips.find((clip) => clip.id === segment.clip.id) ?? segment.clip).delays,
+      },
     }))
   for (const child of stem.clips) {
     const start = Math.max(child.outputStart, original.outputStart)
@@ -219,7 +205,7 @@ function sourceSegments(master: Track, original: Clip, stem: Track): HiddenSegme
     if (finish > start)
       segments.push({
         masterClipId: original.id,
-        masterSourceStart: original.sourceStart + start - original.outputStart,
+        masterSourceStart: sourceAt(original, start),
         clip: sliceLinkedClip(child, start, finish),
       })
   }
@@ -232,13 +218,11 @@ function sourceSegments(master: Track, original: Clip, stem: Track): HiddenSegme
       previous &&
       previous.clip.id === segment.clip.id &&
       previous.clip.audioSourceId === segment.clip.audioSourceId &&
-      Math.abs(previous.clip.sourceEnd - segment.clip.sourceStart) < 1e-8 &&
-      Math.abs(
-        previous.masterSourceStart +
-          previous.clip.sourceEnd -
-          previous.clip.sourceStart -
-          segment.masterSourceStart,
-      ) < 1e-8
+      frame(previous.clip.sourceEnd) === frame(segment.clip.sourceStart) &&
+      frame(previous.masterSourceStart) +
+        frame(previous.clip.sourceEnd) -
+        frame(previous.clip.sourceStart) ===
+        frame(segment.masterSourceStart)
     ) {
       previous.clip.sourceEnd = segment.clip.sourceEnd
       if (segment.clip.bookmarks?.length)
@@ -274,8 +258,8 @@ export function synchronizeMixEdits(
               old.audioSourceId === clip.audioSourceId &&
               old.sourceStart <= clip.sourceStart &&
               old.sourceEnd >= clip.sourceEnd &&
-              Math.abs(old.outputStart + clip.sourceStart - old.sourceStart - clip.outputStart) <
-                1e-8,
+              clip.outputStart >= atSource(old, clip.sourceStart, true) - 1e-8 &&
+              clip.outputStart <= atSource(old, clip.sourceStart) + 1e-8,
           ),
       }))
     const hiddenSegments: HiddenSegment[] = []
@@ -328,11 +312,33 @@ export function synchronizeMixEdits(
           if (finish <= start) continue
           const piece = sliceLinkedClip(
             segment.clip,
-            segment.clip.outputStart + start - segment.masterSourceStart,
-            segment.clip.outputStart + finish - segment.masterSourceStart,
-            Math.max(0, clip.outputStart + start - clip.sourceStart),
+            atSource(
+              segment.clip,
+              segment.clip.sourceStart + start - segment.masterSourceStart,
+              true,
+            ),
+            atSource(segment.clip, segment.clip.sourceStart + finish - segment.masterSourceStart),
+            Math.max(0, atSource(clip, start, true)),
             isSplit,
           )
+          if (isSplit && piece.delays?.length) {
+            // Source bounds alone cannot distinguish adjacent pauses at the same seam.
+            const owned = new Set(
+              pauses(segment.clip)
+                .filter(
+                  (p) =>
+                    (lower === -Infinity || p.start >= frame(clip.outputStart)) &&
+                    (upper === Infinity || p.end <= frame(end(clip))),
+                )
+                .map((p) => p.id),
+            )
+            piece.delays = piece.delays.filter(
+              (d) =>
+                owned.has(d.id) ||
+                (lower === -Infinity && d.sourceFrame < frame(segment.clip.sourceStart)) ||
+                (upper === Infinity && d.sourceFrame > frame(segment.clip.sourceEnd)),
+            )
+          }
           // A pre-edited master may divide a single child occurrence across several owners.
           // Keep visible/hidden fragments of one owner together, but give each owner its own ID.
           const occurrenceKey = JSON.stringify([clip.id, piece.id])
@@ -362,9 +368,9 @@ export function synchronizeMixEdits(
           const fragment = (from: number, to: number): Clip =>
             sliceLinkedClip(
               piece,
-              piece.outputStart + from - start,
-              piece.outputStart + to - start,
-              Math.max(0, clip.outputStart + from - clip.sourceStart),
+              atSource(piece, piece.sourceStart + from - start, true),
+              atSource(piece, piece.sourceStart + to - start),
+              Math.max(0, atSource(clip, from, true)),
             )
           const visibleStart = Math.max(start, clip.sourceStart),
             visibleEnd = Math.min(finish, clip.sourceEnd)

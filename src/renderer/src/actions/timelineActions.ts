@@ -1,3 +1,4 @@
+import { clipFinish } from '@shared/ClipTime'
 import { getAudioPlayerInstance } from '@shared/PlayerTypes'
 import { useEditorStore } from '../stores/editor.store'
 import { useTimelineStore } from '../stores/TimelineStore'
@@ -52,9 +53,7 @@ export function deleteSelection(): void {
   const trackId = selection.trackId
   if (!trackId) return
   const hits = (timeline.tracks.find((track) => track.id === trackId)?.clips ?? []).some(
-    (clip) =>
-      clip.outputStart < selection.end &&
-      clip.outputStart + clip.sourceEnd - clip.sourceStart > selection.start,
+    (clip) => clip.outputStart < selection.end && clipFinish(clip) > selection.start,
   )
   if (hits) muteSelection()
   else setSelection(null)
@@ -79,7 +78,7 @@ export function unmuteSelection(): void {
     .flatMap((track) => track.clips)
     .filter((clip) => {
       if (!clip.muted) return false
-      const outputEnd = clip.outputStart + clip.sourceEnd - clip.sourceStart
+      const outputEnd = clipFinish(clip)
       return clip.outputStart < selection.end && outputEnd > selection.start
     })
     .map((clip) => clip.id)

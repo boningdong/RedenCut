@@ -1,3 +1,4 @@
+import { clipLength, atSource, sourceAt } from '@shared/ClipTime'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { RedactionCrossfadeOverlay } from './RedactionCrossfadeOverlay'
 import { RedactionContextMenu } from './RedactionContextMenu'
@@ -187,7 +188,10 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
           const visibleEnd = Math.min(clip.sourceEnd, original.sourceEnd)
           const delta = Math.max(
             clip.sourceStart - visibleStart,
-            Math.min(clip.sourceEnd - visibleEnd, deltaTime),
+            Math.min(
+              clip.sourceEnd - visibleEnd,
+              sourceAt(clip, atSource(clip, visibleStart) + deltaTime) - visibleStart,
+            ),
           )
           drag.current.value = {
             ...original,
@@ -201,7 +205,10 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
           edge === 'sourceStart'
             ? Math.max(clip.sourceStart, original.sourceStart)
             : Math.min(clip.sourceEnd, original.sourceEnd)
-        const seconds = visibleEdge + deltaTime
+        const seconds = sourceAt(
+          clip,
+          atSource(clip, visibleEdge, edge === 'sourceEnd') + deltaTime,
+        )
         const bounded =
           edge === 'sourceStart'
             ? Math.max(
@@ -247,8 +254,8 @@ export const ClipRedactionOverlay = React.memo(function ClipRedactionOverlay({
         position: 'absolute',
         top: 0,
         bottom: 0,
-        left: `${((start - clip.sourceStart) / (clip.sourceEnd - clip.sourceStart)) * 100}%`,
-        width: `${((end - start) / (clip.sourceEnd - clip.sourceStart)) * 100}%`,
+        left: `${((atSource(clip, start) - clip.outputStart) / clipLength(clip)) * 100}%`,
+        width: `${((atSource(clip, end, true) - atSource(clip, start)) / clipLength(clip)) * 100}%`,
         boxSizing: 'border-box',
         zIndex: selected ? 12 : 10,
       }}

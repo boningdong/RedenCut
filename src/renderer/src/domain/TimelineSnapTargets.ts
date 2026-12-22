@@ -1,3 +1,4 @@
+import { clipFinish } from '@shared/ClipTime'
 import type { Clip, TimelineBookmark, Track } from '@shared/ProjectTypes'
 import { positionBookmarks } from './TimelineBookmarks'
 
@@ -38,11 +39,7 @@ export function stationaryBookmarkTimes(
         bookmark.kind === 'timeline' ||
         !movingCoverageByClip
           .get(bookmark.clipId)
-          ?.some(
-            (clip) =>
-              bookmark.time >= clip.outputStart &&
-              bookmark.time < clip.outputStart + (clip.sourceEnd - clip.sourceStart),
-          ),
+          ?.some((clip) => bookmark.time >= clip.outputStart && bookmark.time < clipFinish(clip)),
     )
     .map((bookmark) => bookmark.time)
 }

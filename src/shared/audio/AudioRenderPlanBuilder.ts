@@ -1,4 +1,5 @@
 import { getNormalizeEffect } from '../TrackEffects'
+import { timelineFrame } from '../ClipTime'
 import { getIndependentTracks, resolveSourceSpans } from '../SourceRouting'
 import type { Track } from '../ProjectTypes'
 import {
@@ -29,17 +30,13 @@ export function buildAudioRenderPlan(
   const transitions = mode === 'edited' ? activeTransitions : []
   const duration = independentTracks
     .flatMap((t) => t.clips)
-    .reduce(
-      (end, c) =>
-        Math.max(end, toFrame(c.outputStart) + toFrame(c.sourceEnd) - toFrame(c.sourceStart)),
-      0,
-    )
+    .reduce((end, c) => Math.max(end, timelineFrame(c, toFrame(c.sourceEnd))), 0)
   const editedTimeMap = createTimelineTimeMap(duration, skips, activeTransitions)
   const timeMap = mode === 'edited' ? editedTimeMap : createTimelineTimeMap(duration, [], [])
   const result = independentTracks.map((track) => {
     const contributions: AudioContribution[] = []
     for (const c of clips.filter((c) => c.track === track && !c.clip.muted)) {
-      const clipFrameCount = c.end - c.start
+      const clipFrameCount = toFrame(c.clip.sourceEnd) - toFrame(c.clip.sourceStart)
       const frameFade = (fade?: ClipFade) =>
         fade?.enabled && clipFrameCount > 0
           ? {
@@ -60,7 +57,7 @@ export function buildAudioRenderPlan(
           ? {
               ...envelope,
               clipFades: {
-                clipStartOutputFrame: outputStart - (clipSourceStart - c.start),
+                clipStartOutputFrame: outputStart - (clipSourceStart - toFrame(c.clip.sourceStart)),
                 clipFrameCount,
                 in: fadeIn,
                 out: fadeOut,
@@ -68,7 +65,12 @@ export function buildAudioRenderPlan(
             }
           : envelope
       const wings = transitions
-        .filter((t) => t.owner.clipId === c.clip.id)
+        .filter(
+          (t) =>
+            t.owner.clipId === c.clip.id &&
+            t.left.sourceStartFrame >= c.start &&
+            t.right.sourceStartFrame < c.end,
+        )
         .flatMap((t) => [
           {
             start: t.left.sourceStartFrame,

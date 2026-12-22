@@ -1,3 +1,4 @@
+import { clipFinish } from './ClipTime'
 import type { Track } from './ProjectTypes'
 
 export type AudioDropPlacement =
@@ -28,7 +29,7 @@ export function audioDropStartRanges(track: Track, duration: number): StartRange
   for (const clip of clips) {
     const lastStart = clip.outputStart - duration
     if (lastStart >= previousEnd) ranges.push({ start: previousEnd, end: lastStart })
-    previousEnd = Math.max(previousEnd, clip.outputStart + (clip.sourceEnd - clip.sourceStart))
+    previousEnd = Math.max(previousEnd, clipFinish(clip))
   }
   ranges.push({ start: previousEnd, end: Infinity })
   return ranges

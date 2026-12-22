@@ -13,6 +13,7 @@ import { PlaybackTimelineAdapter } from './PlaybackTimelineAdapter'
 const SOURCE_ID = '00000000-0000-4000-8000-000000000001' as AudioSourceId
 
 class FakePort {
+  close = vi.fn()
   static autoAcknowledge = true
   onmessage: ((event: MessageEvent) => void) | null = null
   messages: { message: Record<string, unknown>; transfer?: Transferable[] }[] = []
@@ -181,6 +182,26 @@ describe('WorkletAudioPlayer bounded scheduling', () => {
   })
 
   afterEach(() => vi.unstubAllGlobals())
+
+  it('releases each obsolete control port when rebuilding paused tracks', async () => {
+    const player = new WorkletAudioPlayer()
+    await player.registerAudioSource(SOURCE_ID, provider())
+    player.setTracks([track('one'), track('two')])
+    await player.play()
+    player.pause()
+    for (let i = 1; i <= 3; i++) {
+      const previous = FakeNode.instances.slice(-2)
+      player.seekTo(i)
+      for (const { port } of previous) {
+        expect(port.messages[port.messages.length - 1].message.type).toBe('close-refill')
+        expect(port.onmessage).toBeNull()
+        expect(port.close).toHaveBeenCalledOnce()
+      }
+      await vi.waitFor(() => expect(FakeNode.instances).toHaveLength(2 * (i + 1)))
+    }
+    await player.destroy()
+    for (const { port } of FakeNode.instances) expect(port.close).toHaveBeenCalledOnce()
+  })
 
   it('awaits normalized PCM, seeks in processed time, and updates gain without preparing again', async () => {
     const samples = provider()

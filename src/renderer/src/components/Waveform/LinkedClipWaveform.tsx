@@ -1,3 +1,6 @@
+import { clipFinish, atSource } from '@shared/ClipTime'
+import { useMemo } from 'react'
+import { delayWaveform } from './DelayWaveform'
 import type { Clip, Track } from '@shared/ProjectTypes'
 import { trackPresentationColor } from '../../themes/trackColors'
 import { CanvasWaveform } from './CanvasWaveform'
@@ -24,7 +27,11 @@ export function LinkedClipWaveform({
   pxPerSec: number
   viewport: { scrollLeft: number; width: number }
 }) {
-  const end = clip.outputStart + clip.sourceEnd - clip.sourceStart
+  const end = clipFinish(clip)
+  const peaks = useMemo(
+    () => (provider && clip.delays?.length ? delayWaveform(provider, clip) : provider),
+    [clip, provider],
+  )
   const ranges = tracks
     .filter((item) => item.mixLink?.stemTrackIds.includes(track.id))
     .flatMap((master) =>
@@ -32,11 +39,8 @@ export function LinkedClipWaveform({
         (item.sourceOverrides ?? [])
           .filter((override) => override.stemTrackIds.includes(track.id))
           .map((override) => ({
-            start:
-              item.outputStart +
-              Math.max(item.sourceStart, override.sourceStart) -
-              item.sourceStart,
-            end: item.outputStart + Math.min(item.sourceEnd, override.sourceEnd) - item.sourceStart,
+            start: atSource(item, Math.max(item.sourceStart, override.sourceStart)),
+            end: atSource(item, Math.min(item.sourceEnd, override.sourceEnd), true),
           })),
       ),
     )
@@ -58,8 +62,8 @@ export function LinkedClipWaveform({
         const enabled = ranges.some((range) => range.start <= start && range.end >= stop)
         const visible = calculateVisibleWaveformRange({
           outputStart: start,
-          sourceStart: clip.sourceStart + start - clip.outputStart,
-          sourceEnd: clip.sourceStart + stop - clip.outputStart,
+          sourceStart: clip.delays?.length ? start : clip.sourceStart + (start - clip.outputStart),
+          sourceEnd: clip.delays?.length ? stop : clip.sourceStart + (stop - clip.outputStart),
           pxPerSec,
           viewportStartPx: viewport.scrollLeft,
           viewportWidthPx: viewport.width,
@@ -80,9 +84,9 @@ export function LinkedClipWaveform({
               boxSizing: 'border-box',
             }}
           >
-            {provider && visible && (
+            {peaks && visible && (
               <CanvasWaveform
-                provider={provider}
+                provider={peaks}
                 amplitudeScale={waveformScale}
                 sourceStartSeconds={visible.sourceStartSeconds}
                 sourceEndSeconds={visible.sourceEndSeconds}

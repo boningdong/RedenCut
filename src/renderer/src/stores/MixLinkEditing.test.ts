@@ -2,6 +2,10 @@ import { beforeEach, expect, it } from 'vitest'
 import type { Track } from '@shared/ProjectTypes'
 import { useTimelineStore } from './TimelineStore'
 import { trimClip } from '../domain/TimelineEdits'
+import { beginDelay, planDelay } from '../domain/DelayEdit'
+import { clipFinish, pauses } from '@shared/ClipTime'
+import { buildAudioRenderPlan } from '@shared/audio/AudioRenderPlanBuilder'
+import { resolveSourceSpans } from '@shared/SourceRouting'
 const state = () => useTimelineStore.getState()
 const makeTrack = (id: string): Track => ({
   id,
@@ -30,6 +34,61 @@ beforeEach(() => {
   state().reset()
   useTimelineStore.setState({ tracks: [makeTrack('mix'), makeTrack('stem'), makeTrack('other')] })
 })
+function insertPause(id: string) {
+  const tracks = state().tracks
+  const edit = beginDelay(tracks, id, `${id}-clip`, 144000, 24000, 'pause')!
+  expect(
+    state().commitStructuralEdit(tracks, planDelay(edit).tracks!, 'Delay', [edit.clipId], true),
+  ).toBe(true)
+}
+it('rejects an unmatched stem pause without changing routing or history', () => {
+  insertPause('stem')
+  state().setMixLink('mix', ['stem'])
+  expect(state().replaceMixSources('mix', 1, 3, ['stem'])).toBe(true)
+  const { tracks, undoStack } = state()
+  expect(state().replaceMixSources('mix', 1, 4, ['stem', 'other'])).toBe(false)
+  expect(state().tracks).toBe(tracks)
+  expect(state().undoStack).toBe(undoStack)
+  expect(() => buildAudioRenderPlan(tracks, 'timeline')).not.toThrow()
+})
+it.each(['start', 'end'] as const)(
+  'restores aligned stem speech after revealing the %s',
+  async (edge) => {
+    state().setMixLink('mix', ['stem'])
+    expect(state().replaceMixSources('mix', 1, 4, ['stem'])).toBe(true)
+    function trim(at: number) {
+      const { tracks } = state()
+      expect(
+        state().commitStructuralEdit(tracks, trimClip(tracks, 'mix-clip', edge, at, 10)!, 'Trim'),
+      ).toBe(true)
+    }
+    // A pointer trim made before inserting the pause need not fall on a sample.
+    trim(edge === 'start' ? 0.7990480132450332 : 8)
+    insertPause('mix')
+    useTimelineStore.setState({ tracks: JSON.parse(JSON.stringify(state().tracks)) })
+    trim(edge === 'start' ? 0 : 10.5)
+    await state().undo()
+    await state().redo()
+    const { tracks } = state()
+    for (const track of tracks.slice(0, 2)) {
+      expect(clipFinish(track.clips[0])).toBe(10.5)
+      expect(pauses(track.clips[0]).map((p) => p.id)).toEqual(['pause'])
+    }
+    expect(
+      resolveSourceSpans(tracks, tracks[0].clips[0], 1, 4).map((s) => [
+        s.trackId,
+        s.sourceStart,
+        s.sourceEnd,
+      ]),
+    ).toEqual([
+      ['stem', 1, 3],
+      ['stem', 3, 4],
+    ])
+    expect(state().replaceMixSources('mix', 3, 3.5, ['stem'])).toBe(false)
+    expect(state().replaceMixSources('mix', 1, 4.5, ['stem'])).toBe(true)
+    expect(() => buildAudioRenderPlan(state().tracks, 'timeline')).not.toThrow()
+  },
+)
 it('protects locked master replacements and rejects protected or grouped backups', () => {
   state().setClipsLocked(['stem-clip'], true)
   expect(state().setMixLink('mix', ['stem'])).toBe(false)

@@ -150,6 +150,16 @@ export const ClipRedactionSchema = z
   .refine((range) => range.sourceEnd > range.sourceStart, 'Redaction must have positive duration')
 export type ClipRedaction = z.infer<typeof ClipRedactionSchema>
 
+export const DelaySchema = z
+  .object({
+    id: z.string().min(1),
+    sourceFrame: z.number().int().nonnegative(),
+    frames: z.number().int().positive(),
+    trackIds: z.array(z.string().min(1)).nonempty().optional(),
+  })
+  .strict()
+export type Delay = z.infer<typeof DelaySchema>
+
 export const ClipSchema = z.object({
   id: z.string(),
   trackId: z.string(),
@@ -160,6 +170,7 @@ export const ClipSchema = z.object({
   gain: z.number().default(1),
   muted: z.boolean().default(false),
   redactions: z.array(ClipRedactionSchema).optional(),
+  delays: z.array(DelaySchema).optional(),
   bookmarks: z.array(ClipBookmarkSchema).optional(),
   fades: ClipFadesSchema.optional(),
   locked: z.boolean().optional(),
@@ -256,6 +267,7 @@ export const ProjectFileSchema = z
       z.literal(5),
       z.literal(6),
       z.literal(7),
+      z.literal(8),
     ]),
     createdAt: z.string(),
     audioSettings: z.object({ processingSampleRate: z.literal(48_000) }).strict(),
@@ -273,10 +285,34 @@ export const ProjectFileSchema = z
   .strict()
   .superRefine((project, context) => {
     const groupNames = new Map<string, string | undefined>()
+    const projectTrackIds = new Set(project.tracks.map((track) => track.id))
     const linkedTrackIds = new Set(
       project.tracks.flatMap((track) => track.mixLink?.stemTrackIds ?? []),
     )
     const validateProtection = (clip: Clip, path: (string | number)[], linked: boolean) => {
+      const ids = new Set<string>()
+      clip.delays?.forEach((delay, index) => {
+        if (
+          project.version < 8 ||
+          ids.has(delay.id) ||
+          delay.sourceFrame < (clip.delays?.[index - 1]?.sourceFrame ?? 0) ||
+          delay.sourceFrame >
+            Math.round(
+              (project.audioSources.find((s) => s.id === clip.audioSourceId)?.metadata
+                .durationSeconds ?? 0) * 48000,
+            ) ||
+          (delay.trackIds &&
+            (!delay.trackIds.includes(clip.trackId) ||
+              delay.trackIds.some((id) => !projectTrackIds.has(id)) ||
+              new Set(delay.trackIds).size !== delay.trackIds.length))
+        )
+          context.addIssue({
+            code: 'custom',
+            path: [...path, 'delays', index],
+            message: 'Invalid delay identity, version or position',
+          })
+        ids.add(delay.id)
+      })
       if (clip.locked === undefined && !clip.group) return
       if (project.version < 7 || linked) {
         context.addIssue({
@@ -574,12 +610,12 @@ export const ProjectFileSchema = z
       overrides.add(key)
     })
   })
-  .transform((project) => ({ ...project, version: 7 as const }))
+  .transform((project) => ({ ...project, version: 8 as const }))
 export type ProjectFile = z.infer<typeof ProjectFileSchema>
 
 export function createEmptyProject(createdAt = new Date().toISOString()): ProjectFile {
   return ProjectFileSchema.parse({
-    version: 7,
+    version: 8,
     createdAt,
     audioSettings: { processingSampleRate: 48_000 },
     audioSources: [],

@@ -12,6 +12,9 @@ import { usePlaybackStore } from '../../stores/PlaybackStore'
 import type { WaveformDataProvider } from './WaveformDataProvider'
 import { WaveformPreparationStatus } from './WaveformPreparationStatus'
 import { WaveformView } from './WaveformView'
+import { DelayLayer } from './DelayLayer'
+import type { DelayEditor } from './UseDelayEditor'
+import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts'
 import { TranscriptPanel } from '../Transcript/TranscriptPanel'
 
 const canvasSpy = vi.fn()
@@ -84,6 +87,80 @@ describe('WaveformView managed providers', () => {
         disconnect() {}
       },
     })
+  })
+
+  it('aligns the overview bitmap and hover with the scrolled lane, then switches to detail', () => {
+    useTimelineStore.getState().initFromAudioSource(source)
+    const track = useTimelineStore.getState().tracks[0]
+    const delayed = {
+      ...track,
+      clips: [{ ...track.clips[0], delays: [{ id: 'd', sourceFrame: 24000, frames: 24000 }] }],
+    }
+    const fillRect = vi.fn()
+    const context = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ fillRect } as unknown as CanvasRenderingContext2D)
+    try {
+      const layer = (scale: number, scrollLeft: number) => (
+        <DelayLayer
+          track={delayed}
+          editor={{} as DelayEditor}
+          scale={scale}
+          viewport={{ width: 600, scrollLeft }}
+          onDrag={vi.fn()}
+        />
+      )
+      const { container, rerender } = render(layer(20, 0))
+      const node = container.querySelector('canvas')!
+      expect(node.style.width).toBe('600px')
+      expect(node.width).toBe(600)
+      expect(fillRect).toHaveBeenLastCalledWith(10, 0, 10, 1)
+      rerender(layer(20, 8))
+      expect(node.style.left).toBe('8px')
+      expect(fillRect).toHaveBeenLastCalledWith(2, 0, 10, 1)
+      fireEvent.pointerMove(container, { clientX: 12 })
+      expect(container.title).toBe('+0.50 s')
+      fireEvent.pointerMove(container, { clientX: 110 })
+      expect(container.title).toBe('')
+      rerender(layer(100, 30))
+      expect(container.querySelector<HTMLElement>('.delay-region')?.style.left).toBe('50px')
+      rerender(layer(100, 130))
+      expect(container.querySelector('.delay-region')).toBeNull()
+    } finally {
+      context.mockRestore()
+    }
+  })
+
+  it('keeps Enter and destructive keys local when focus leaves a delay', () => {
+    function Shortcuts() {
+      useKeyboardShortcuts()
+      return <button>Settings</button>
+    }
+    const state = useTimelineStore.getState
+    state().initFromAudioSource(source)
+    state().setSelectedClipId(state().tracks[0].clips[0].id)
+    const before = state().tracks
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    try {
+      const { container } = render(
+        <>
+          <Shortcuts />
+          <WaveformView duration={10} providersBySource={new Map()} onAddTrack={vi.fn()} />
+        </>,
+      )
+      fireEvent.click(container.querySelector('[data-insert-delay]')!)
+      const field = document.querySelector('.delay-field input')!
+      const outside = screen.getByText('Settings')
+      outside.focus()
+      for (const key of ['Enter', 'Delete', 'Backspace']) {
+        expect(fireEvent.keyDown(outside, { key, code: key })).toBe(true)
+        expect(state().tracks).toBe(before)
+      }
+      fireEvent.keyDown(field, { key: 'Enter', code: 'Enter' })
+      expect(state().tracks[0].clips[0].delays).toHaveLength(1)
+    } finally {
+      context.mockRestore()
+    }
   })
 
   it('keeps an unselected focused edit mounted below the detail cutoff until focus leaves', () => {

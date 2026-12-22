@@ -55,10 +55,35 @@ function managedProject(): any {
 }
 
 describe('ProjectFileSchema', () => {
+  it('keeps ordered clip delays only in version 8 and rejects damaged timing', () => {
+    const project = managedProject()
+    const clip = project.tracks[0].clips[0]
+    const gap = { id: 'a', sourceFrame: 0, frames: 24000, trackIds: ['track-1'] }
+    clip.delays = [gap]
+    expect(ProjectFileSchema.safeParse(project).success).toBe(false)
+    project.version = 8
+    expect(ProjectFileSchema.parse(project).tracks[0].clips[0].delays).toEqual([gap])
+    project.tracks.push({ id: 'gap', name: 'Gap', clips: [] })
+    clip.delays = [{ ...gap, trackIds: ['track-1', 'gap'] }]
+    project.tracks[0].clips[1].delays = [{ id: 'copy', frames: 10, sourceFrame: 480000 }]
+    expect(ProjectFileSchema.safeParse(project).success).toBe(true)
+    for (const invalid of [
+      [gap, gap],
+      [{ ...gap, frames: 0 }],
+      [{ ...gap, sourceFrame: 60 * 48000 + 1 }],
+      [{ ...gap, sourceFrame: 0.5 }],
+      [{ ...gap, trackIds: ['a', 'a'] }],
+      [{ ...gap, trackIds: ['gap'] }],
+      [{ ...gap, trackIds: ['track-1', 'missing'] }],
+    ]) {
+      clip.delays = invalid
+      expect(ProjectFileSchema.safeParse(project).success).toBe(false)
+    }
+  })
   it('parses the first published managed-package schema and applies defaults', () => {
     const project = ProjectFileSchema.parse(managedProject())
 
-    expect(project.version).toBe(7)
+    expect(project.version).toBe(8)
     expect(project.audioSettings.processingSampleRate).toBe(48_000)
     expect(project.tracks[0].clips.map((clip) => clip.audioSourceId)).toEqual([
       SOURCE_ID,
@@ -74,7 +99,7 @@ describe('ProjectFileSchema', () => {
 
   it.each([2, 3, 4, 5])('opens version %i with no clip fades', (version) => {
     const project = ProjectFileSchema.parse({ ...managedProject(), version })
-    expect(project.version).toBe(7)
+    expect(project.version).toBe(8)
     expect(project.tracks[0].clips.every((clip) => clip.fades === undefined)).toBe(true)
   })
 

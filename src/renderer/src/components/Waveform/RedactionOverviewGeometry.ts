@@ -1,3 +1,4 @@
+import { clipFinish, clipLength, atSource } from '@shared/ClipTime'
 import type { Clip, ClipRedaction } from '@shared/ProjectTypes'
 import { redactionOverlapGroups } from './RedactionOverlap'
 
@@ -46,6 +47,7 @@ export function redactionDetail(
   clip: Clip,
   scale: number,
   isPinned: (redactionId: string) => boolean,
+  viewport?: { scrollLeft: number; width: number },
 ): RedactionDetail {
   const redactions = (clip.redactions ?? []).filter((redaction) => {
     const start = Math.max(clip.sourceStart, redaction.sourceStart)
@@ -54,6 +56,13 @@ export function redactionDetail(
     if (isPinned(redaction.id)) return true
     const width = (end - start) * scale
     if (width < DETAIL_WIDTH) return false
+    if (
+      viewport &&
+      viewport.width > 0 &&
+      (atSource(clip, end, true) * scale < viewport.scrollLeft ||
+        atSource(clip, start) * scale > viewport.scrollLeft + viewport.width)
+    )
+      return false
     const count = redactionOverlapGroups(clip).get(redaction.id)?.length ?? 0
     return (
       count < 2 ||
@@ -73,7 +82,7 @@ export function clipsOverlap(clips: readonly Clip[]): boolean {
   let end = -Infinity
   for (const clip of [...clips].sort((a, b) => a.outputStart - b.outputStart)) {
     if (clip.outputStart < end) return true
-    end = clip.outputStart + (clip.sourceEnd - clip.sourceStart)
+    end = clipFinish(clip)
   }
   return false
 }
@@ -119,7 +128,7 @@ export function buildRedactionOverview({
 }): OverviewGeometry {
   const visible = clips.flatMap((clip) => {
     const left = clip.outputStart * scale - scrollLeft
-    const right = left + (clip.sourceEnd - clip.sourceStart) * scale
+    const right = left + clipLength(clip) * scale
     return right <= 0 || left >= width ? [] : [{ clip, bounds: { left, right } }]
   })
   const contributions: ClipContribution[] = []
@@ -134,9 +143,13 @@ export function buildRedactionOverview({
     for (const redaction of clip.redactions ?? []) {
       if (detail?.ids.has(redaction.id)) continue
       const left =
-        origin + (Math.max(clip.sourceStart, redaction.sourceStart) - clip.sourceStart) * scale
+        origin +
+        (atSource(clip, Math.max(clip.sourceStart, redaction.sourceStart)) - clip.outputStart) *
+          scale
       const right =
-        origin + (Math.min(clip.sourceEnd, redaction.sourceEnd) - clip.sourceStart) * scale
+        origin +
+        (atSource(clip, Math.min(clip.sourceEnd, redaction.sourceEnd), true) - clip.outputStart) *
+          scale
       let firstFragment = true
       for (const { visible, exposed } of spans) {
         const fragmentLeft = Math.max(left, visible.left)
