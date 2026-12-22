@@ -8,6 +8,7 @@ import type {
 
 export class BinaryWaveformDataProvider implements WaveformDataProvider {
   private peakPromise?: Promise<number>
+  private overview?: Promise<Uint8Array>
 
   getPeak(): Promise<number> {
     this.peakPromise ??= this.readRange({
@@ -53,22 +54,41 @@ export class BinaryWaveformDataProvider implements WaveformDataProvider {
     const endBucket = Math.min(level.bucketCount, Math.ceil(endFrame / level.samplesPerBucket))
     const bucketCount = Math.max(0, endBucket - startBucket)
     if (bucketCount === 0) return { buckets: [] }
-    const response = await fetch(
-      `redencut://cache/${this.descriptor.audioSourceId}/waveform/${level.samplesPerBucket}`,
-      {
-        headers: { Range: `bytes=${startBucket * 8}-${endBucket * 8 - 1}` },
-        signal: request.signal,
-      },
-    )
-    if (response.status !== 206) throw new Error('Waveform resource did not return a bounded range')
-    const bytes = new Uint8Array(await response.arrayBuffer())
-    if (bytes.byteLength !== bucketCount * 8) throw new Error('Incomplete waveform bucket range')
+    // At episode fit hundreds of clips can share the same small index as getPeak().
+    // Its lifetime belongs to the source, independent of any one canvas's cancellation.
+    let bytes: Uint8Array
+    if (level.samplesPerBucket === 65536 && level.bucketCount * 8 <= 64 * 1024) {
+      this.overview ??= this.fetchBuckets(level, 0, level.bucketCount).catch((error) => {
+        this.overview = undefined
+        throw error
+      })
+      bytes = (await this.overview).subarray(startBucket * 8, endBucket * 8)
+      request.signal.throwIfAborted()
+    } else {
+      bytes = await this.fetchBuckets(level, startBucket, endBucket, request.signal)
+    }
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     const decoded = Array.from({ length: bucketCount }, (_, index) => ({
       min: view.getFloat32(index * 8, true),
       max: view.getFloat32(index * 8 + 4, true),
     }))
     return { buckets: decoded.length <= width ? decoded : aggregate(decoded, width) }
+  }
+
+  private async fetchBuckets(
+    level: WaveformLevelDescriptor,
+    start: number,
+    end: number,
+    signal?: AbortSignal,
+  ) {
+    const response = await fetch(
+      `redencut://cache/${this.descriptor.audioSourceId}/waveform/${level.samplesPerBucket}`,
+      { headers: { Range: `bytes=${start * 8}-${end * 8 - 1}` }, signal },
+    )
+    if (response.status !== 206) throw new Error('Waveform resource did not return a bounded range')
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    if (bytes.byteLength !== (end - start) * 8) throw new Error('Incomplete waveform bucket range')
+    return bytes
   }
 
   private chooseLevel(samplesPerPixel: number): WaveformLevelDescriptor {
