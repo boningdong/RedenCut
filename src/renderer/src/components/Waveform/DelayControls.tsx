@@ -36,7 +36,7 @@ export function DelayControls({ editor, disabled }: { editor: DelayEditor; disab
       observer.disconnect()
       window.removeEventListener('resize', place)
     }
-  }, [active?.id])
+  }, [active?.id, active?.previous])
   const label = t('waveform.delay')
   return (
     <>
