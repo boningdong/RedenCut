@@ -51,7 +51,21 @@ async function exercise(context, saved, discard) {
     const result = await action({ kind: 'capture' })
     context.diagnostic(result.content[0].text)
   }
-  const snapshot = () => tool('browser_snapshot')
+  // X11 can lose the dialog between xdotool's search and xprop's window lookup.
+  // Retry only the observation, never the preceding key or click.
+  const snapshot = () =>
+    waitFor(
+      'dialog dismissal',
+      async () => {
+        try {
+          return await tool('browser_snapshot')
+        } catch (error) {
+          if (/BadWindow|NATIVE_DIALOG_PENDING/.test(error.message)) return undefined
+          throw error
+        }
+      },
+      Boolean,
+    )
   const diagnostics = async () =>
     (await tool('redencut_read_diagnostics')).structuredContent.renderer
   const ready = (name, dirty) =>
@@ -90,6 +104,17 @@ async function exercise(context, saved, discard) {
     })
   const read = (path) => inspect('cat', `.harness-runs/${identity.runId}/${path}`)
   const manifest = () => read(`projects/${project.name}/project.json`)
+  const checkMedia = (draft) => {
+    const [source] = Object.values(draft.project.audioSources)
+    const path = `${draft.root}/${source.location.path}`
+    const [copy, original] = inspect(
+      'sha256sum',
+      path,
+      `e2e/fixtures/audio/${audio.filename}`,
+    ).split('\n')
+    assert.equal(copy.split(' ')[0], original.split(' ')[0])
+    context.diagnostic(`Verified media ${copy}`)
+  }
   try {
     // The container compiles the checkout before it starts the MCP server.
     await client.connect(transport, { timeout: 180_000 })
@@ -154,6 +179,7 @@ async function exercise(context, saved, discard) {
       await snapshot()
       const restored = await ready('Unsaved edit', true)
       assert.deepEqual(restored.tracks[0].clips, imported.tracks[0].clips)
+      checkMedia(draft)
       if (!saved) assert.match(restored.title, /Untitled/)
     }
     if (saved) assert.equal(manifest(), baseline)
@@ -165,6 +191,10 @@ async function exercise(context, saved, discard) {
       await click('role=menuitem[name="Open Project"]')
       const reopened = await ready(discard ? 'Track 1' : 'Unsaved edit', false)
       assert.deepEqual(reopened.tracks[0].clips, imported.tracks[0].clips)
+      checkMedia({
+        root: `.harness-runs/${runId}/projects/${project.name}`,
+        project: JSON.parse(manifest()),
+      })
     }
     await tool('redencut_stop')
     for (let i = 2; i <= identity.generation; i++) {
