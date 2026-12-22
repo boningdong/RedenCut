@@ -101,6 +101,7 @@ Recorder cleanup is bounded and retained output lives in each test run's evidenc
 ## MCP entry
 
 For recovery checks rebuild the base image and use `sh harness/container/docker-harness.sh mcp base --crash-recovery`.
+For the automated fault suite and saved and untitled recovery scenarios, follow the [recovery CI commands](../../docs/continuous-integration.md#crash-recovery).
 This opt-in mode uses the isolated Xvfb display, `xdotool`, `xprop` and `scrot`; file pickers still use prepared replies.
 After `redencut_start` and a full `browser_snapshot`, call `redencut_recovery` with the current run ID, generation and `action: {kind: "crash"}` only on disposable work.
 Observe `redencut_status` reporting failure, then use `redencut_restart` with the failed identity and `discardUnsaved: true` to relaunch in the same profile.

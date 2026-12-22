@@ -90,7 +90,7 @@ sh harness/container/docker-harness.sh test e2e-base --models-path .runtime/ci-m
 
 Image preparation needs Docker Engine and network access; the test commands require the prepared image and do not build it implicitly.
 Direct `npm run test:integration` is also available with an installed managed audio runtime, but use Docker for harness and user-workflow tests to avoid opening host Electron windows or using host audio.
-The existing `test harness` shortcut includes deliberate-crash tests; CI uses `run base -- npm run test:harness` instead.
+The existing `test harness` shortcut includes deliberate-crash tests; shared PR and release checks use `run base -- npm run test:harness` instead.
 Do not replace that command with `test:harness:all` or a fault mode.
 
 The Linux container builds its own copied application source when starting.
@@ -122,8 +122,28 @@ Only that publication job has repository write permission; manual tests never cr
 This is a source/output consistency check, not a claim of reproducible builds or an independent signed provenance attestation.
 For credentials, package verification, retries, and draft publication, see [GitHub Releases](github-releases.md).
 
+## Crash recovery
+
+[Crash recovery](../.github/workflows/recovery.yml) runs on pushes to `main` and manual dispatch only.
+To reproduce it in a clean worktree with Docker running, use the repository Node version and a unique base tag:
+
+```sh
+npm ci
+export REDENCUT_HARNESS_IMAGE="redencut-harness:recovery-$(uuidgen)"
+node scripts/ci/CiEnvironment.mjs prepare-docker
+sh harness/container/docker-harness.sh build base
+sh harness/container/docker-harness.sh run base --models-path .runtime/ci-models -- npm run test:harness:faults -- --reporter=default --reporter=junit --outputFile=.harness-runs/faults.xml
+node --test harness/tests/recovery.container.mjs
+```
+
+The first suite checks deliberate crashes, process termination, cleanup and restart.
+The second uses [Docker MCP](../harness/container/README.md#mcp-entry) to force-terminate saved and untitled projects, postpone and restore unsaved changes, cancel and confirm discard, and check clean relaunch and saved media.
+CI runs both after a successful build even if the fault suite fails.
+The `recovery-evidence-<attempt>` artifact retains the `.harness-runs/container/` test logs, generation events and native dialog screenshots for seven days, including on test failure.
+Use the run IDs in `recovery.log` to locate each case.
+
 ## Deferred Checks
 
-Automatic real speech inference, deliberate-crash suites, and additional packaged-macOS application behavior tests are deferred in [issue #8](https://github.com/boningdong/RedenCut/issues/8).
+Automatic real speech inference and additional packaged-macOS application behavior tests are deferred in [issue #8](https://github.com/boningdong/RedenCut/issues/8).
 Their existing manual commands remain available.
 Existing release runtime, signing, document-type, DMG, checksum, and draft-publication safeguards remain enabled.

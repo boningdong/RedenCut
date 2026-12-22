@@ -1,0 +1,47 @@
+name: Crash recovery
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      REDENCUT_HARNESS_IMAGE: redencut-harness:recovery-${{ github.run_id }}-${{ github.run_attempt }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      - run: node scripts/ci/CiEnvironment.mjs prepare-docker
+      - id: build
+        run: sh harness/container/docker-harness.sh build base
+      - name: Isolated harness faults
+        run: sh harness/container/docker-harness.sh run base --models-path .runtime/ci-models -- npm run test:harness:faults -- --reporter=default --reporter=junit --outputFile=.harness-runs/faults.xml
+      - name: Saved and untitled crash recovery
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node --test harness/tests/recovery.container.mjs 2>&1 | tee .harness-runs/container/recovery.log
+      - name: Collect container evidence
+        if: always()
+        run: node scripts/ci/CiEnvironment.mjs collect-docker
+      - name: Retain recovery evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: recovery-evidence-${{ github.run_attempt }}
+          path: .harness-runs/container/
+          include-hidden-files: true
+          retention-days: 7

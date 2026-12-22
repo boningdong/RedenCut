@@ -81,7 +81,12 @@ test('does not report ready when Electron crashes while the UI adapter is being 
 })
 
 test('bounds UI adapter creation and disposes an adapter that completes after the timeout', async () => {
-  const runtime = new HarnessRuntime({ ...options, startupTimeoutMs: 1000 })
+  // Let the renderer initialize before testing the one-second adapter deadline.
+  const runtime = new HarnessRuntime({
+    ...options,
+    startupTimeoutMs: 1000,
+    readinessTimeoutMs: 10_000,
+  })
   let release!: () => void
   const blocked = new Promise<void>((resolve) => {
     release = resolve
