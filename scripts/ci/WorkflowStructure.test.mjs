@@ -35,6 +35,7 @@ function validate(files) {
     Object.keys(files).sort(),
     [
       'pr.yml',
+      'recovery.yml',
       'release.yml',
       'release-test.yml',
       '_package-macos.yml',
@@ -251,6 +252,38 @@ function validate(files) {
     ),
   )
 }
+
+test('recovery runs separately, preserves failures and collects both suites', async () => {
+  const workflow = (await workflows())['recovery.yml']
+  assert.deepEqual(workflow.on, { push: { branches: ['main'] }, workflow_dispatch: null })
+  assert.deepEqual(Object.keys(workflow.jobs), ['recovery'])
+  assert.doesNotMatch(JSON.stringify(workflow), /speech|release|secrets|setup:models/)
+  const job = workflow.jobs.recovery
+  assert.equal(job.defaults.run.shell, 'bash', 'Explicit bash enables pipefail for tee')
+  const [prepare, build, faults, recovery, collect, upload] = job.steps.slice(-6)
+  assert.equal(prepare.run, 'node scripts/ci/CiEnvironment.mjs prepare-docker')
+  assert.equal(build.id, 'build')
+  assert.equal(build.run, 'sh harness/container/docker-harness.sh build base')
+  assert.equal(
+    faults.run,
+    'sh harness/container/docker-harness.sh run base --models-path .runtime/ci-models -- npm run test:harness:faults -- --reporter=default --reporter=junit --outputFile=.harness-runs/faults.xml',
+  )
+  assert.equal(recovery.if, "${{ !cancelled() && steps.build.outcome == 'success' }}")
+  assert.equal(
+    recovery.run,
+    'node --test harness/tests/recovery.container.mjs 2>&1 | tee .harness-runs/container/recovery.log',
+  )
+  assert.equal(collect.if, 'always()')
+  assert.equal(collect.run, 'node scripts/ci/CiEnvironment.mjs collect-docker')
+  assert.equal(upload.if, 'always()')
+  assert.match(upload.uses, /^actions\/upload-artifact@/)
+  assert.deepEqual(upload.with, {
+    name: 'recovery-evidence-${{ github.run_attempt }}',
+    path: '.harness-runs/container/',
+    'include-hidden-files': true,
+    'retention-days': 7,
+  })
+})
 
 test('PR and release share the selected checks with safe dependencies and artifact transfer', async () =>
   validate(await workflows()))
