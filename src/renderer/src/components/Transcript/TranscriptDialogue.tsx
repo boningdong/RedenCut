@@ -10,7 +10,6 @@ import {
   type DialogueBlock,
 } from '../../domain/transcriptDialogue'
 import { trackPresentationColor } from '../../themes/trackColors'
-import { useSpeakerColors } from '../../hooks/useSpeakerColors'
 import { useEditorStore } from '../../stores/editor.store'
 import {
   linkedSpeakerPresentation,
@@ -145,6 +144,7 @@ function OverlapCard({
   const start = block.overlaps[0].start,
     end = block.overlaps[block.overlaps.length - 1].end
   const lines = useMemo(() => {
+    if (!aligned) return []
     const canvas = document.createElement('canvas')
     // jsdom has no canvas; actual browsers measure in the transcript's computed font.
     const context = typeof CanvasRenderingContext2D === 'undefined' ? null : canvas.getContext('2d')
@@ -158,7 +158,7 @@ function OverlapCard({
       (text) => (context ? context.measureText(text).width : text.length * 8),
       tracks,
     )
-  }, [block, width, tracks])
+  }, [aligned, block, width, tracks])
   return (
     <section
       className={`transcript-overlap${active ? ' is-live' : ''}`}
@@ -273,13 +273,14 @@ export function TranscriptDialogue({
   units,
   tracks,
   renderWords,
+  colors = new Map(),
 }: {
   units: TranscriptOccurrence[]
   tracks?: TrackContent[]
   renderWords: RenderWords
+  colors?: SpeakerPresentation['colors']
 }) {
   const blocks = useMemo(() => buildDialogueBlocks(units, tracks), [units, tracks])
-  const colors = useSpeakerColors()
   const catalog = useEditorStore((s) => s.session?.speakerIdentities)
   const presentation = { colors, catalog }
   return (

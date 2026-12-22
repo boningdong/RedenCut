@@ -32,12 +32,16 @@ function roundRect(
 
 function paintRun(
   context: CanvasRenderingContext2D,
-  { left, right }: OverviewRun,
+  { left, right, pending, inactive }: OverviewRun,
   height: number,
   fill: string,
   ink: string,
 ) {
   const width = right - left
+  if (pending) {
+    ink = inactive ? '#159b9066' : '#159b90'
+    fill = inactive ? '#159b9022' : '#159b90bb'
+  }
   context.beginPath()
   roundRect(context, left, 0, width, height, 4)
   context.fillStyle = width <= 1 ? ink : fill

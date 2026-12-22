@@ -3,6 +3,7 @@ import { getIndependentTracks, resolveSourceSpans } from '@shared/SourceRouting'
 import { hasValidatedTiming } from './transcriptReliability'
 import {
   clipRedactionRanges,
+  isActiveRedaction,
   mergeSourceIntervals,
   redactionRangeCoverage,
   type SourceInterval,
@@ -67,6 +68,20 @@ function projectRawTranscript(
   return result
 }
 
+// Both ordinary and routed clips supply sorted, merged intervals.
+function projectedCoverage(ranges: readonly SourceInterval[], start: number, end: number) {
+  let lo = 0,
+    hi = ranges.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (ranges[mid].end <= start) lo = mid + 1
+    else hi = mid
+  }
+  let stop = lo
+  while (stop < ranges.length && ranges[stop].start < end) stop++
+  return stop === lo ? 'none' : redactionRangeCoverage(ranges.slice(lo, stop), start, end)
+}
+
 function* projectClipTranscript(
   { analysis, index }: IndexedTranscriptSource,
   track: TrackContent,
@@ -97,7 +112,7 @@ function* projectClipTranscript(
     const context = !acoustic && anchor ? index.attribution.get(anchor.id) : undefined
     const redaction =
       redactions.length && sourceStart !== null && sourceEnd !== null
-        ? redactionRangeCoverage(redactions, sourceStart, sourceEnd)
+        ? projectedCoverage(redactions, sourceStart, sourceEnd)
         : 'none'
     yield {
       id: `[${serializedScope},${serializedId}]`,
@@ -187,7 +202,7 @@ export function projectTranscript(analyses: RendererSpeechAnalysis[], tracks: Tr
         if (!indexData) continue
         // Routing can round past a trimmed clip edge; narrow to each span after translation.
         masterRedactions ??= mergeSourceIntervals(
-          (masterClip.redactions ?? []).map((range) => ({
+          (masterClip.redactions ?? []).filter(isActiveRedaction).map((range) => ({
             start: range.sourceStart,
             end: range.sourceEnd,
           })),

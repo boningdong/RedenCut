@@ -20,6 +20,7 @@ import { useTimelineStore } from '../../stores/TimelineStore'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { BookmarkManager } from '../Bookmarks/BookmarkList'
+import { EditsButton } from '../Pauses/Edits'
 import { PlaybackCounter } from './PlaybackCounter'
 
 function formatTime(seconds: number): string {
@@ -168,6 +169,7 @@ export function TransportBar({
             {t('transport.previewEdits')}
           </Button>
           <BookmarkManager />
+          <EditsButton />
           <Button
             size="sm"
             className="transport-settings"

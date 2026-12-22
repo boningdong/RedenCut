@@ -55,7 +55,20 @@ function managedProject(): any {
 }
 
 describe('ProjectFileSchema', () => {
-  it('keeps ordered clip delays only in version 8 and rejects damaged timing', () => {
+  it('rejects invalid and unversioned automatic edits', () => {
+    const project = managedProject()
+    const automatic = { origin: 'long-pause', eventId: 'event', state: 'inactive' }
+    project.tracks[0].clips[0].redactions = [
+      { id: 'edit', sourceStart: 1, sourceEnd: 2, automatic },
+    ]
+    project.version = 8
+    expect(ProjectFileSchema.safeParse(project).success).toBe(false)
+    project.version = 9
+    expect(ProjectFileSchema.safeParse(project).success).toBe(true)
+    automatic.state = 'unknown'
+    expect(ProjectFileSchema.safeParse(project).success).toBe(false)
+  })
+  it('keeps ordered clip delays from version 8 and rejects damaged timing', () => {
     const project = managedProject()
     const clip = project.tracks[0].clips[0]
     const gap = { id: 'a', sourceFrame: 0, frames: 24000, trackIds: ['track-1'] }
@@ -83,7 +96,7 @@ describe('ProjectFileSchema', () => {
   it('parses the first published managed-package schema and applies defaults', () => {
     const project = ProjectFileSchema.parse(managedProject())
 
-    expect(project.version).toBe(8)
+    expect(project.version).toBe(9)
     expect(project.audioSettings.processingSampleRate).toBe(48_000)
     expect(project.tracks[0].clips.map((clip) => clip.audioSourceId)).toEqual([
       SOURCE_ID,
@@ -99,7 +112,7 @@ describe('ProjectFileSchema', () => {
 
   it.each([2, 3, 4, 5])('opens version %i with no clip fades', (version) => {
     const project = ProjectFileSchema.parse({ ...managedProject(), version })
-    expect(project.version).toBe(8)
+    expect(project.version).toBe(9)
     expect(project.tracks[0].clips.every((clip) => clip.fades === undefined)).toBe(true)
   })
 

@@ -243,6 +243,23 @@ Lock protects clip position, boundaries, redactions, effects, clip mute, clip bo
 
 Group and lock edits follow project Undo/Redo and survive saving and reopening. Pasted and duplicated clips start unlocked and ungrouped. A Mix child remains read-only; unlock and ungroup clips on an independent track before linking it as a child.
 
+## Find long pauses and Edits
+
+Open **Find long pauses** in Audio to scan the entire episode or the selected timeline area.
+Switching scope keeps the range visible.
+The scanner looks for complete interior pauses shared across tracks, using 10 ms windows and a −60 dBFS peak threshold.
+Quieter signals can be treated as silence, and background noise above that threshold can prevent detection.
+Intentional delays, gaps and existing redactions are excluded.
+Compare the first example, then use **Scan & apply** to shorten all matches in one undoable action.
+
+**Edits** beside Bookmarks lists pending automatic events in time order.
+Select a row to reveal its region; use the row, a wide selected region or its context menu to toggle, approve or remove the event.
+Active events use teal stripes and affect Preview and export immediately.
+Inactive events are dashed and retain the original audio.
+Approval activates the event and returns it to ordinary redaction styling; committing a move or resize also approves it.
+The two bulk actions affect pending events only.
+Escape dismisses the panel.
+
 ## Bookmarks
 
 The ruler, clip and blank-lane context menus offer **Add timeline bookmark** and, when clips are selected, **Add bookmark(s) to selected clips**. Both read the editing playhead and keep the existing selection; the context-click position and clip do not change the target. The clip command is disabled when no selected editable clip contains the playhead.

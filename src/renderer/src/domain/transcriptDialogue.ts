@@ -71,6 +71,18 @@ export function dialogueScopes(
   return scopes
 }
 
+// Regions are ordered and disjoint. A boundary at exactly `time` belongs to the next band.
+function firstEndingAfter(regions: readonly { end: number }[], time: number) {
+  let lo = 0,
+    hi = regions.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (regions[mid].end <= time) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
 export function buildDialogueBlocks(
   units: TranscriptOccurrence[],
   tracks?: TrackContent[],
@@ -89,12 +101,10 @@ export function buildDialogueBlocks(
   for (const unit of units) {
     if (regions.length < 2) break
     if (unit.muted || unit.outputStart === null || unit.outputEnd === null) continue
-    const hits = regions
-      .map((r, i) => (unit.outputStart! < r.end && unit.outputEnd! > r.start ? i : -1))
-      .filter((i) => i >= 0)
-    if (hits.length < 2) continue
-    const first = hits[0],
-      last = hits[hits.length - 1]
+    const first = firstEndingAfter(regions, unit.outputStart)
+    let last = first
+    while (last + 1 < regions.length && regions[last + 1].start < unit.outputEnd) last++
+    if (last === first) continue
     regions = [
       ...regions.slice(0, first),
       {
@@ -108,27 +118,32 @@ export function buildDialogueBlocks(
   // Reading context may include a short boundary fragment; acoustic overlap remains exact.
   // Bound the whole extension so a chain of tiny units cannot consume a later paragraph.
   const contextRegion = new Map<string, number>()
-  regions.forEach((region, index) => {
-    const members = units.filter(
-      (unit) =>
-        !unit.muted &&
-        unit.outputStart !== null &&
-        unit.outputEnd !== null &&
-        unit.outputStart < region.end &&
-        unit.outputEnd > region.start,
-    )
-    for (const unit of units) {
-      if (unit.muted || unit.outputStart === null || unit.outputEnd === null) continue
-      const after = unit.outputStart >= region.end && unit.outputEnd <= region.end + 0.25
-      const before = unit.outputEnd <= region.start && unit.outputStart >= region.start - 0.25
-      if (!after && !before) continue
-      if (
-        regions.some(
-          (candidate) => unit.outputStart! < candidate.end && unit.outputEnd! > candidate.start,
-        )
-      )
-        continue
-      const neighbor = members.find(
+  const membership = new Map<TranscriptOccurrence, number>()
+  const members = regions.map((): TranscriptOccurrence[] => [])
+  const outside: TranscriptOccurrence[] = []
+  for (const unit of units) {
+    if (!regions.length) break
+    if (unit.muted || unit.outputStart === null || unit.outputEnd === null) continue
+    const index = firstEndingAfter(regions, unit.outputStart)
+    // The bridge pass guarantees a timed member intersects at most one region.
+    if (index < regions.length && unit.outputEnd > regions[index].start) {
+      members[index].push(unit)
+      membership.set(unit, index)
+    } else outside.push(unit)
+  }
+  for (const unit of outside) {
+    const start = unit.outputStart!,
+      end = unit.outputEnd!
+    const next = firstEndingAfter(regions, start)
+    let first = next
+    while (first > 0 && end <= regions[first - 1].end + 0.25) first--
+    // Visit candidates in order: the last qualifying neighbor owns a context tie.
+    for (let index = first; index < regions.length; index++) {
+      const region = regions[index]
+      const after = index < next
+      if (!after && start < region.start - 0.25) break
+      if (!after && end > region.start) continue
+      const neighbor = members[index].some(
         (member) =>
           scopes.get(member.scopeId) === scopes.get(unit.scopeId) &&
           (member.speakerId ?? member.contextSpeakerId) ===
@@ -138,7 +153,7 @@ export function buildDialogueBlocks(
       )
       if (neighbor) contextRegion.set(unit.id, index)
     }
-  })
+  }
   for (const unit of units) {
     if (!contextRegion.size) break
     if (unit.muted || unit.outputStart !== null || unit.unit.kind !== 'punctuation') continue
@@ -170,15 +185,12 @@ export function buildDialogueBlocks(
         previousByScope.delete(lastAudibleScope)
       lastAudibleScope = scope
     }
-    const hit =
-      unit.muted || !regions.length
-        ? -1
-        : (contextRegion.get(unit.id) ??
-          regions.findIndex((r) =>
-            unit.outputStart !== null && unit.outputEnd !== null
-              ? unit.outputStart < r.end && unit.outputEnd > r.start
-              : unit.orderTime >= r.start && unit.orderTime < r.end,
-          ))
+    const index = firstEndingAfter(regions, unit.orderTime)
+    const inside = index < regions.length && unit.orderTime >= regions[index].start
+    const untimed = unit.outputStart === null || unit.outputEnd === null
+    const hit = unit.muted
+      ? -1
+      : (contextRegion.get(unit.id) ?? membership.get(unit) ?? (untimed && inside ? index : -1))
     if (hit >= 0) {
       cards[hit].units.push(unit)
       previousByScope.delete(scope)
@@ -186,13 +198,7 @@ export function buildDialogueBlocks(
     }
     // Interleaved muted/solo-suppressed occurrences still form one source paragraph.
     // Region boundaries keep natural context on each side of a card separate.
-    const band = regions.length
-      ? regions.reduce(
-          (count, region) =>
-            count + Number(unit.orderTime >= region.start) + Number(unit.orderTime >= region.end),
-          0,
-        )
-      : 0
+    const band = index * 2 + Number(inside)
     const candidate = previousByScope.get(scope)
     const previous = candidate?.band === band ? candidate.block : undefined
     if (

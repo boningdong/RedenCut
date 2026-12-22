@@ -1,4 +1,9 @@
-import type { Clip } from './ProjectTypes'
+import { reviewState, type Clip, type ClipRedaction } from './ProjectTypes'
+
+export const isActiveRedaction = (edit: ClipRedaction) =>
+  edit.automatic?.state !== reviewState.inactive
+export const pendingEdit = (edit: ClipRedaction) =>
+  edit.automatic?.state === reviewState.approved ? undefined : edit.automatic
 
 export interface SourceInterval {
   start: number
@@ -8,7 +13,7 @@ export interface SourceInterval {
 /** Effective source coverage, without changing independently editable overlay identities. */
 export function clipRedactionRanges(clip: Clip): SourceInterval[] {
   return mergeSourceIntervals(
-    (clip.redactions ?? []).map((r) => ({
+    (clip.redactions ?? []).filter(isActiveRedaction).map((r) => ({
       start: Math.max(clip.sourceStart, r.sourceStart),
       end: Math.min(clip.sourceEnd, r.sourceEnd),
     })),
