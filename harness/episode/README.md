@@ -83,11 +83,22 @@ This adds observer overhead, including possible layout work and allocations, on 
 Heap samples are rounded by Chromium and cover navigation, drags and preview through the pause before export.
 Wheel, drag, cancellation and start timings estimate event timestamp to the first observed changed frame.
 They exclude hardware input and display latency.
-Seek measures to resumed output progression, with RMS windows from the monitor as a separate audible-output check.
+Seek measures player-clock progression after repositioning.
+The PulseAudio monitor starts separately after that progression, so startup sound cannot stand in for sustained audio.
+Inspect `playback.continuity` for clock loss, gaps between frame observations and unexpected quiet 100 ms windows.
+Clock loss measures the largest fall in player time relative to elapsed wall time, even if the clock later catches up.
+Loss above 250 ms, observation gaps above 500 ms, FFmpeg timestamp corrections and uncertain capture timing require investigation.
+These are evidence warnings; a finding does not identify whether the application, recorder or host caused the interruption.
+The first 300 monitor windows must include at least 280 audible windows, allowing up to four half-second pauses.
+Quiet windows outside scheduled silence are flagged using the measured recorder startup interval and one window of buffering tolerance.
+Legacy captures that include sound before seek lack this timing reference and are explicitly marked unverified.
+Do not infer uninterrupted playback or hardware output latency from such records.
 Export time includes MCP dispatch and waiting for visible completion.
 Three source windows compare 128 frames on either side and the entire inserted silence against the expected unity mix within two PCM16 steps.
 
 The comparison reports nearest-rank median, p95 and maximum where repeated, and absolute and percentage changes.
+It checks both viewport geometries, the wheel sequence, gesture release and restoration, and project, media and transcript digests.
+Only equivalent-to-native pairing permits a different project and media for the same schedule and edit density.
 An increase flags a measurement for investigation; percentage is null at zero baseline.
 Review raw outliers and repeat noisy comparisons before attributing a change to the app.
 The existing `profile:timeline` and `profile:waveform` checks retain their own budgets.

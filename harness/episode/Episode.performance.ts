@@ -10,6 +10,7 @@ import { recordedRms } from '../../e2e/audioAnalysis'
 import { measureEdits } from './EpisodeEdits'
 import { measureExport } from './EpisodeExport'
 import { click, zoom } from './EpisodeControls'
+import { timestampCorrections } from './EpisodePlayback'
 
 // Full DOM snapshots for each pointer event overwhelm the 15k transcript nodes.
 // Keep MCP input, explicit snapshots, screenshots and the per-frame observations.
@@ -93,7 +94,7 @@ async function pause(ui: McpTestSession) {
 }
 
 async function sustain(ui: McpTestSession) {
-  const capture = await AudioCapture.start(ui.directory, 'preview')
+  let capture: AudioCapture | undefined
   try {
     const start = await play(ui)
     const bounds = await ui.page.locator('.audio-timeline-viewport').boundingBox()
@@ -117,6 +118,8 @@ async function sustain(ui: McpTestSession) {
       ({ position, at }) => window.episodeFrames.find((f) => f[2] > position + 0.02)![0] - at,
       seek,
     )
+    const startOutput = (await frame(ui.page))[2]
+    capture = await AudioCapture.start(ui.directory, 'preview')
     const before = await frame(ui.page)
     await ui.page.waitForFunction((t) => window.episodeFrames.at(-1)![0] - t >= 30000, before[0], {
       timeout: 40000,
@@ -124,8 +127,7 @@ async function sustain(ui: McpTestSession) {
     const after = await frame(ui.page)
     await pause(ui)
     const rms = recordedRms(await capture.stop())
-    if (after[2] - before[2] < 28 || !rms.some((x) => x > 0.01))
-      throw new Error('Playback did not sustain')
+    const log = readFileSync(join(ui.directory, 'preview.capture.log'), 'utf8')
     return {
       start,
       seek,
@@ -133,10 +135,11 @@ async function sustain(ui: McpTestSession) {
       before,
       after,
       rms,
+      capture: { startOutput, timestampCorrections: timestampCorrections(log) },
       diagnostics: await ui.page.evaluate(() => window.episodePlayer()),
     }
   } finally {
-    await capture.stop()
+    await capture?.stop()
   }
 }
 

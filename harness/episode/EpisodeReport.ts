@@ -2,19 +2,46 @@ import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import { isDeepStrictEqual } from 'node:util'
 import { episodeSchedule } from './EpisodeSchedule'
+import { assessPlayback } from './EpisodePlayback'
 
 const timing = z.number().nonnegative()
+const wheel = [
+  [0, -120],
+  [80, 0],
+  [-80, 0],
+  [0, 120],
+]
 const navigation = z
   .array(
-    z
-      .object({ deltaX: z.number(), ms: timing, at: timing, before: timing, after: timing })
-      .refine((a) => a.before !== a.after),
+    z.object({
+      deltaX: z.number(),
+      deltaY: z.number(),
+      ms: timing,
+      at: timing,
+      before: timing,
+      after: timing,
+    }),
   )
   .length(12)
+  .refine(
+    (actions) =>
+      actions.every(({ deltaX, deltaY, at, before, after }, i) => {
+        const [x, y] = wheel[i % wheel.length]
+        return (
+          deltaX === x &&
+          deltaY === y &&
+          (!i || at > actions[i - 1].at) &&
+          (x ? after - before === x : (after - before) * y < 0)
+        )
+      }),
+    'Missing or incorrect navigation sequence',
+  )
+const bounds = z.tuple([timing, timing]).refine(([start, end]) => end > start)
+const digest = z.string().regex(/^[a-f0-9]{64}$/)
 // Keep indices aligned with the renderer sample in EpisodeProbe.
 const frame = z.array(z.number()).length(9)
 const view = z.object({
-  width: timing,
+  width: z.number().positive(),
   zoom: z.string(),
   mounted: timing,
   visible: timing,
@@ -30,14 +57,20 @@ const report = z.object({
   build: z.object({ renderer: z.string(), instrumented: z.string() }),
   directory: z.string(),
   manifest: z.object({
-    scheduleSha256: z.string(),
+    scheduleSha256: digest,
     projects: z.array(
       z.object({
         variant: z.string(),
         redactions: timing,
         words: timing,
         clips: timing,
-        projectSha256: z.string(),
+        projectSha256: digest,
+        mediaSha256: digest,
+        transcriptSha256: digest,
+        tracks: timing,
+        bakedSilences: timing,
+        nativeDelays: timing,
+        durationSeconds: timing,
       }),
     ),
   }),
@@ -51,11 +84,26 @@ const report = z.object({
   resume: z.object({ ms: timing }),
   edits: z
     .array(
-      z.object({
-        action: z.enum(['move', 'start', 'end']),
-        samples: z.array(z.array(timing).length(4)).length(3),
-        cancellation: timing.nullable(),
-      }),
+      z
+        .object({
+          action: z.enum(['move', 'start', 'end']),
+          cancel: z.boolean(),
+          original: bounds,
+          released: bounds,
+          restored: bounds,
+          samples: z.array(z.array(timing).length(4)).length(3),
+          cancellation: timing.nullable(),
+        })
+        .refine(({ action, cancel, cancellation, original, samples, released, restored }) => {
+          const [, start, end] = samples.at(-1)!
+          return (
+            (cancellation !== null) === cancel &&
+            isDeepStrictEqual(original, restored) &&
+            isDeepStrictEqual(released, cancel ? original : [start, end]) &&
+            (action === 'end' ? start === original[0] : start > original[0]) &&
+            (action === 'start' ? end === original[1] : end > original[1])
+          )
+        }, 'Invalid release or restoration'),
     )
     .length(12),
   frames: z.array(frame).min(2),
@@ -70,7 +118,8 @@ const report = z.object({
       maximumReadFrames: timing,
       underruns: timing,
     }),
-    rms: z.array(timing).min(280),
+    rms: z.array(timing),
+    capture: z.object({ startOutput: timing, timestampCorrections: timing.int() }).optional(),
   }),
   export: z.object({
     ms: timing,
@@ -119,7 +168,9 @@ export function summarize(input: unknown) {
   if (
     !project ||
     data.overview.words !== project.words * 2 ||
-    data.overview.clips !== project.clips
+    data.overview.clips !== project.clips ||
+    data.close.words !== data.overview.words ||
+    data.close.clips !== data.overview.clips
   )
     throw new Error('Loaded fixture mismatch')
   const metrics: Record<string, number> = {}
@@ -196,17 +247,13 @@ export function summarize(input: unknown) {
   const expected =
     data.variant === 'ordinary' ? schedule.ordinaryExportFrames : schedule.denseExportFrames
   const error = Math.max(...data.export.boundaries.flatMap((b) => b.errors))
-  const findings: string[] = []
+  const continuity = assessPlayback(sustained, data.preview, data.variant === 'ordinary', schedule)
+  const findings: string[] = [...continuity.findings]
   const quarter = expected / schedule.rate / 4
   const tolerance = expected / schedule.rate / data.overview.width + 1
   if (Math.abs(data.preview.seek.position - quarter) > tolerance)
     throw new Error('Seek missed quarter point')
-  if (
-    after[0] - before[0] < 29900 ||
-    after[2] - before[2] < 28 ||
-    !data.preview.rms.some((r) => r > 0.01)
-  )
-    throw new Error('Insufficient sustained playback evidence')
+  if (after[0] - before[0] < 29900) throw new Error('Insufficient sustained playback evidence')
   if (data.overview.mounted >= project.redactions || data.overview.canvases !== 2)
     findings.push('Overview detail or canvas count unexpected')
   if (data.export.stream.duration_ts !== expected || error > 2 / 32768)
@@ -240,6 +287,8 @@ export function summarize(input: unknown) {
     findings,
     heapBytes: { before: heap[0], after: heap.at(-1), peak: metrics.peakHeapBytes },
     playback: {
+      capture: data.preview.capture ?? null,
+      continuity,
       typicalFrame: ordered[Math.floor(ordered.length / 2)],
       slowFrame: ordered.at(-1),
       elapsedMs: after[0] - before[0],
@@ -260,9 +309,18 @@ export function compare(before: ReturnType<typeof summarize>, after: ReturnType<
     !isDeepStrictEqual(before.environment, after.environment) ||
     before.schedule !== after.schedule ||
     (!paired && !isDeepStrictEqual(before.project, after.project)) ||
-    before.overview.width !== after.overview.width ||
-    before.overview.zoom !== after.overview.zoom ||
-    before.close.zoom !== after.close.zoom
+    (paired &&
+      (before.project.tracks !== after.project.tracks ||
+        before.project.clips !== after.project.clips ||
+        before.project.words !== after.project.words ||
+        before.project.redactions !== after.project.redactions)) ||
+    (['overview', 'close'] as const).some((view) => {
+      const a = before[view],
+        b = after[view]
+      return (
+        a.width !== b.width || a.zoom !== b.zoom || a.extent !== b.extent || a.scroll !== b.scroll
+      )
+    })
   )
     throw new Error('Incompatible episode measurements')
   const changes = Object.keys(before.metrics).map((name) => {
