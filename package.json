@@ -25,6 +25,7 @@
     "runtime:build": "node scripts/runtime/BuildRuntime.mjs",
     "runtime:stage": "node scripts/StageReleaseResources.mjs",
     "harness:mcp": "node --import tsx harness/server.ts",
+    "profile:episode": "node --import tsx harness/episode/Episode.ts",
     "profile:timeline": "node --expose-gc ./node_modules/vitest/vitest.mjs run --config vitest.config.performance.ts src/renderer/src/domain/TimelineSnapshot.performance.ts",
     "profile:waveform": "node --expose-gc ./node_modules/vitest/vitest.mjs run --config vitest.config.performance.ts src/renderer/src/components/Waveform/waveform.performance.ts",
     "test": "vitest run",
