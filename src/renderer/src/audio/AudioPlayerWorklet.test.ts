@@ -41,7 +41,10 @@ describe('RedenCut AudioWorklet queue', () => {
     const processor = createProcessor()
     send(processor, { type: 'flush', generation: 4 })
     send(processor, { type: 'close-refill' })
-    expect(processor.port.messages.at(-1)).toMatchObject({ type: 'retired', generation: 4 })
+    expect(processor.port.messages[processor.port.messages.length - 1]).toMatchObject({
+      type: 'retired',
+      generation: 4,
+    })
     expect(processor.port.onmessage).toBeNull()
     expect(processor.process([], [[new Float32Array(128)]])).toBe(false)
   })

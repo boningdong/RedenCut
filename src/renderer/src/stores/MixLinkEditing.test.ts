@@ -62,7 +62,8 @@ it.each(['start', 'end'] as const)(
         state().commitStructuralEdit(tracks, trimClip(tracks, 'mix-clip', edge, at, 10)!, 'Trim'),
       ).toBe(true)
     }
-    trim(edge === 'start' ? 1 : 8)
+    // A pointer trim made before inserting the pause need not fall on a sample.
+    trim(edge === 'start' ? 0.7990480132450332 : 8)
     insertPause('mix')
     useTimelineStore.setState({ tracks: JSON.parse(JSON.stringify(state().tracks)) })
     trim(edge === 'start' ? 0 : 10.5)

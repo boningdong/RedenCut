@@ -1,4 +1,4 @@
-import { clipFinish, atSource, sourceAt } from '@shared/ClipTime'
+import { clipFinish, atSource, sourceAt, frame, rate, timelineFrame } from '@shared/ClipTime'
 import { linkedMasterForTrack } from './MixLinkEdits'
 import type { Clip, Track } from '@shared/ProjectTypes'
 import { bookmarksInSourceRange } from './TimelineBookmarks'
@@ -30,7 +30,9 @@ export function trimClip(
   const full = clip.delays?.length
     ? { ...clip, sourceStart: 0, sourceEnd: sourceDuration, outputStart: 0 }
     : undefined
-  if (full) full.outputStart = clip.outputStart - atSource(full, clip.sourceStart, true)
+  if (full)
+    full.outputStart =
+      (frame(clip.outputStart) - timelineFrame(full, frame(clip.sourceStart), true)) / rate
   const mapping = full ?? clip
 
   let replacement: Clip

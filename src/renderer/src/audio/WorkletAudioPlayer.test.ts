@@ -193,7 +193,7 @@ describe('WorkletAudioPlayer bounded scheduling', () => {
       const previous = FakeNode.instances.slice(-2)
       player.seekTo(i)
       for (const { port } of previous) {
-        expect(port.messages.at(-1)?.message.type).toBe('close-refill')
+        expect(port.messages[port.messages.length - 1].message.type).toBe('close-refill')
         expect(port.onmessage).toBeNull()
         expect(port.close).toHaveBeenCalledOnce()
       }

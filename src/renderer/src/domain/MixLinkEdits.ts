@@ -188,7 +188,7 @@ export function sliceLinkedClip(
 type HiddenSegment = NonNullable<NonNullable<Track['mixLink']>['hiddenSegments']>[number]
 
 function sourceSegments(master: Track, original: Clip, stem: Track): HiddenSegment[] {
-  const segments = (master.mixLink?.hiddenSegments ?? [])
+  const segments: HiddenSegment[] = (master.mixLink?.hiddenSegments ?? [])
     .filter((segment) => segment.masterClipId === original.id && segment.clip.trackId === stem.id)
     .map((segment) => ({
       ...segment,
@@ -218,13 +218,11 @@ function sourceSegments(master: Track, original: Clip, stem: Track): HiddenSegme
       previous &&
       previous.clip.id === segment.clip.id &&
       previous.clip.audioSourceId === segment.clip.audioSourceId &&
-      Math.abs(previous.clip.sourceEnd - segment.clip.sourceStart) < 1e-8 &&
-      Math.abs(
-        previous.masterSourceStart +
-          previous.clip.sourceEnd -
-          previous.clip.sourceStart -
-          segment.masterSourceStart,
-      ) < 1e-8
+      frame(previous.clip.sourceEnd) === frame(segment.clip.sourceStart) &&
+      frame(previous.masterSourceStart) +
+        frame(previous.clip.sourceEnd) -
+        frame(previous.clip.sourceStart) ===
+        frame(segment.masterSourceStart)
     ) {
       previous.clip.sourceEnd = segment.clip.sourceEnd
       if (segment.clip.bookmarks?.length)
