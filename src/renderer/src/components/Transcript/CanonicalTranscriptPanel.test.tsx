@@ -278,6 +278,26 @@ describe('canonical transcript editability', () => {
     expect(useTimelineStore.getState().tracks[0].clips[0].redactions ?? []).toHaveLength(0)
   })
 
+  it('targets the current overlay when its ID changes without a visible word change', () => {
+    const [track] = timeline().tracks
+    const withEdit = (id: string) => [
+      {
+        ...track,
+        clips: [
+          { ...track.clips[0], muted: false, redactions: [{ id, sourceStart: 0.5, sourceEnd: 1 }] },
+        ],
+      },
+    ]
+    useTimelineStore.setState({ tracks: withEdit('old') })
+    render(<TranscriptPanel onGenerate={vi.fn()} isGenerating={false} generatingStatus={null} />)
+    const word = document.querySelector('[data-unit-id="speech"]')!
+    act(() => useTimelineStore.setState({ tracks: withEdit('new') }))
+    expect(document.querySelector('[data-unit-id="speech"]')).toBe(word)
+    fireEvent.contextMenu(word)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove redact' }))
+    expect(timeline().tracks[0].clips[0].redactions ?? []).toHaveLength(0)
+  })
+
   it('reuses the projection for clip metadata and reprojects on real edits and Undo/Redo', () => {
     const [track] = timeline().tracks
     const clip = { ...track.clips[0], muted: false }

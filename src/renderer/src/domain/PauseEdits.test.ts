@@ -146,6 +146,40 @@ describe('pause history', () => {
     timeline().reset()
     timeline().loadFromProject([], tracks())
   })
+  it('copies only the owning paths in the transform and committed snapshot', async () => {
+    const paired = applyPauses(tracks(), cuts)
+    const other = applyPauses(tracks(), cuts)[0]
+    const unrelated = { ...other.clips[0], id: 'later', outputStart: 13 }
+    paired[0].clips.push(unrelated)
+    paired.push({
+      ...other,
+      id: 'third',
+      clips: [{ ...other.clips[0], id: 'third-clip', trackId: 'third' }],
+    })
+    timeline().loadFromProject([], paired)
+    const initial = timeline().tracks
+    const id = initial[0].clips[0].redactions![1].automatic!.eventId
+    const check = (next: Track[]) => {
+      expect(next[2]).toBe(initial[2])
+      expect(next[0].clips[1]).toBe(initial[0].clips[1])
+      for (const i of [0, 1]) {
+        const edits = next[i].clips[0].redactions!
+        const before = initial[i].clips[0].redactions!
+        expect(edits[0]).toBe(before[0])
+        expect(edits[2]).toBe(before[2])
+        expect(edits[1].automatic?.state).toBe('inactive')
+        expect(before[1].automatic?.state).toBe('active')
+      }
+    }
+    expect(reviewPauses(initial, 'toggle', 'unknown')).toBe(initial)
+    expect(timeline().reviewPauses('toggle', 'unknown')).toBe(false)
+    check(reviewPauses(initial, 'toggle', id))
+    expect(timeline().reviewPauses('toggle', id)).toBe(true)
+    check(timeline().tracks)
+    expect(timeline().undoStack).toHaveLength(1)
+    await timeline().undo()
+    expect(timeline().tracks).toEqual(initial)
+  })
   it('serializes paired source cuts and reversible activity without losing origin', async () => {
     const initial = timeline().tracks
     expect(timeline().applyPauses(initial, cuts)).toBe(true)

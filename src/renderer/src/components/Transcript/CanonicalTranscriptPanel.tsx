@@ -24,6 +24,8 @@ import {
 } from '../../domain/transcriptSelection'
 import type { TranscriptPanelProps } from './TranscriptPanel'
 import { TranscriptDialogue } from './TranscriptDialogue'
+import { sameTranscriptWord } from './CanonicalTranscriptUnit'
+import { shallow } from 'zustand/shallow'
 import { TranscriptWordRow } from './TranscriptWordRow'
 import { useTranscriptDocumentWords } from './UseTranscriptDocumentWords'
 import { TranscriptBookmarkDocument } from '../Bookmarks/TranscriptBookmarkDocument'
@@ -36,6 +38,88 @@ import { useSpeakerColors } from '../../hooks/useSpeakerColors'
 import './transcript.css'
 
 type SessionSelection = OccurrenceSelection & { workspaceToken: string | undefined }
+
+// Only reuse the rendered document. Menus, selection and playback resolve keys
+// against the fresh projection in the parent, including visually identical edits.
+const DialogueView = React.memo(
+  function DialogueView({
+    units,
+    tracks,
+    colors,
+    bind,
+    inlineBookmarks,
+    isHighlighted,
+  }: Required<Omit<React.ComponentProps<typeof TranscriptDialogue>, 'renderWords'>> &
+    Omit<React.ComponentProps<typeof TranscriptWordRow>, 'color'> & { generation: number }) {
+    return (
+      <TranscriptDialogue
+        units={units}
+        tracks={tracks}
+        colors={colors}
+        renderWords={(row) => {
+          if (!row.length) return null
+          const first = row[0]
+          const speaker = first.speakerId ?? first.contextSpeakerId
+          return (
+            <TranscriptWordRow
+              units={row}
+              bind={bind}
+              color={speaker ? colors.get(speakerKey(first.analysis, speaker)) : undefined}
+              inlineBookmarks={inlineBookmarks}
+              isHighlighted={isHighlighted}
+            />
+          )
+        }}
+      />
+    )
+  },
+  (a, b) => {
+    if (
+      a.generation !== b.generation ||
+      a.bind !== b.bind ||
+      a.isHighlighted ||
+      b.isHighlighted ||
+      !shallow(a.inlineBookmarks, b.inlineBookmarks) ||
+      !shallow(a.colors, b.colors)
+    )
+      return false
+    // Scope continuity also depends on intervening clips with no visible words.
+    if (
+      a.tracks.length !== b.tracks.length ||
+      !a.tracks.every((track, i) => {
+        const next = b.tracks[i]
+        return (
+          shallow({ ...track, clips: undefined }, { ...next, clips: undefined }) &&
+          track.clips.length === next.clips.length &&
+          track.clips.every((clip, j) => {
+            const other = next.clips[j]
+            return (
+              clip === other ||
+              shallow({ ...clip, redactions: undefined }, { ...other, redactions: undefined })
+            )
+          })
+        )
+      })
+    )
+      return false
+    return (
+      a.units.length === b.units.length &&
+      a.units.every((u, i) => {
+        const v = b.units[i]
+        return (
+          sameTranscriptWord(u, v) &&
+          u.id === v.id &&
+          u.scopeId === v.scopeId &&
+          u.orderTime === v.orderTime &&
+          u.outputStart === v.outputStart &&
+          u.outputEnd === v.outputEnd &&
+          u.contextSpeakerId === v.contextSpeakerId &&
+          u.ambiguous === v.ambiguous
+        )
+      })
+    )
+  },
+)
 
 export function CanonicalTranscriptPanel({
   onSaveSpeakerIdentities,
@@ -51,6 +135,7 @@ export function CanonicalTranscriptPanel({
 }: TranscriptPanelProps & { analyses: RendererSpeechAnalysis[] }) {
   const { t } = useTranslation()
   const tracks = useTranscriptTrackContent()
+  const generation = useTimelineStore((s) => s.projectGeneration)
   const setSelection = useEditorStore((s) => s.setSelection)
   const colors = useSpeakerColors()
   const displayMode = useTranscriptStore((s) => s.displayMode)
@@ -273,17 +358,10 @@ export function CanonicalTranscriptPanel({
     (inlineBookmarks: ReadonlyMap<string, PositionedBookmark[]>) =>
     (row: TranscriptOccurrence[]) => {
       if (!row.length) return null
-      const first = row[0]
-      const speaker = first.speakerId ?? first.contextSpeakerId
       return (
         <TranscriptWordRow
           units={row}
           bind={bind}
-          color={
-            displayMode === 'speakers' && speaker
-              ? colors.get(speakerKey(first.analysis, speaker))
-              : undefined
-          }
           inlineBookmarks={inlineBookmarks}
           isHighlighted={pending ? isHighlighted : undefined}
         />
@@ -347,7 +425,15 @@ export function CanonicalTranscriptPanel({
                 {displayMode === 'continuous' ? (
                   <ContinuousTranscript units={units} tracks={tracks} renderWords={render} />
                 ) : (
-                  <TranscriptDialogue units={units} tracks={tracks} renderWords={render} />
+                  <DialogueView
+                    units={units}
+                    tracks={tracks}
+                    generation={generation}
+                    colors={colors}
+                    bind={bind}
+                    inlineBookmarks={inlineBookmarks}
+                    isHighlighted={pending ? isHighlighted : undefined}
+                  />
                 )}
                 {!units.length && (
                   <p>

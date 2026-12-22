@@ -19,6 +19,27 @@ function unit(
     muted: false,
   } as TranscriptOccurrence
 }
+it('assigns a boundary fragment and its punctuation to the later qualifying overlap', () => {
+  const fragment = unit('context', 'a', 1.03125, 1.21875)
+  const punctuation = {
+    ...unit('p', 'a', fragment.orderTime, fragment.orderTime),
+    outputStart: null,
+    outputEnd: null,
+    unit: { id: 'p', kind: 'punctuation', text: '.' },
+  } as TranscriptOccurrence
+  const blocks = buildDialogueBlocks([
+    unit('a', 'a', 0, 1),
+    unit('b', 'b', 0, 1),
+    fragment,
+    punctuation,
+    unit('c', 'a', 1.25, 2),
+    unit('d', 'b', 1.25, 2),
+  ])
+  expect(blocks.map((b) => b.units.map((u) => u.id))).toEqual([
+    ['a', 'b'],
+    ['context', 'p', 'c', 'd'],
+  ])
+})
 it('keeps two disjoint interjections linked by a long acoustic unit in one card without duplicating words', () => {
   const units = [unit('long', 'a', 0, 10), unit('one', 'b', 2, 3), unit('two', 'b', 7, 8)]
   const blocks = buildDialogueBlocks(units)

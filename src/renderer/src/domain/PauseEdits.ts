@@ -47,29 +47,38 @@ export function pendingPauses(tracks: Track[]) {
 
 export function reviewPauses(tracks: Track[], action: ReviewAction, eventId?: string) {
   const independent = new Set(getIndependentTracks(tracks))
-  return tracks.map((track) =>
-    !independent.has(track)
-      ? track
-      : {
-          ...track,
-          clips: track.clips.map((clip) => {
-            if (!clip.redactions?.length) return clip
-            const redactions = clip.redactions.flatMap((edit): ClipRedaction[] => {
-              const automatic = pendingEdit(edit)
-              if (!automatic || (eventId && eventId !== automatic.eventId)) return [edit]
-              if (action === 'remove') return []
-              const state =
-                action === 'approve'
-                  ? reviewState.approved
-                  : automatic.state === reviewState.active
-                    ? reviewState.inactive
-                    : reviewState.active
-              return [{ ...edit, automatic: { ...automatic, state } }]
-            })
-            return { ...clip, redactions }
-          }),
-        },
-  )
+  let next = tracks
+  tracks.forEach((track, index) => {
+    if (!independent.has(track)) return
+    let clips = track.clips
+    track.clips.forEach((clip, position) => {
+      if (!clip.redactions) return
+      let redactions: ClipRedaction[] | undefined
+      for (const [i, edit] of clip.redactions.entries()) {
+        const automatic = pendingEdit(edit)
+        if (!automatic || (eventId !== undefined && eventId !== automatic.eventId)) {
+          redactions?.push(edit)
+          continue
+        }
+        redactions ??= clip.redactions.slice(0, i)
+        if (action === 'remove') continue
+        const state =
+          action === 'approve'
+            ? reviewState.approved
+            : automatic.state === reviewState.active
+              ? reviewState.inactive
+              : reviewState.active
+        redactions.push({ ...edit, automatic: { ...automatic, state } })
+      }
+      if (!redactions) return
+      if (clips === track.clips) clips = clips.slice()
+      clips[position] = { ...clip, redactions }
+    })
+    if (clips === track.clips) return
+    if (next === tracks) next = tracks.slice()
+    next[index] = { ...track, clips }
+  })
+  return next
 }
 
 /** Cuts are ordered, disjoint editing-frame intervals, shared across all owners. */

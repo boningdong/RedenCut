@@ -28,6 +28,33 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
+it('measures only in Align and reads current text after returning from Read', () => {
+  const measureText = vi.fn(() => ({ width: 20 }))
+  vi.stubGlobal('CanvasRenderingContext2D', class {})
+  const canvas = vi
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockReturnValue({ measureText } as unknown as CanvasRenderingContext2D)
+  try {
+    const view = (text: string) => (
+      <TranscriptDialogue
+        units={[occurrence('a', 'x', 0, 1, text), occurrence('b', 'y', 0, 1)]}
+        renderWords={(row) => row.map((u) => u.unit.text).join(' ')}
+      />
+    )
+    const { rerender } = render(view('first'))
+    expect(canvas).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Align' }))
+    expect(measureText).toHaveBeenCalledWith('first')
+    fireEvent.click(screen.getByRole('button', { name: 'Read' }))
+    measureText.mockClear()
+    rerender(view('second'))
+    expect(measureText).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Align' }))
+    expect(measureText).toHaveBeenCalledWith('second')
+  } finally {
+    canvas.mockRestore()
+  }
+})
 it('wraps shared measured columns inside each speaker lane and preserves every unit through resize', () => {
   let resize: ((entries: unknown[]) => void) | undefined
   vi.stubGlobal(

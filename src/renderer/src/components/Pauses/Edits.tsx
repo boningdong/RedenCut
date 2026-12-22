@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getAudioPlayerInstance } from '@shared/PlayerTypes'
 import { pendingPauses, type PendingPause } from '../../domain/PauseEdits'
 import { usePlaybackStore } from '../../stores/PlaybackStore'
@@ -25,7 +25,7 @@ const reviewRequest = new EventTarget()
 export function openEdits() {
   reviewRequest.dispatchEvent(new Event('open'))
 }
-export function Edits() {
+function Edits() {
   const { t } = useTranslation()
   const anchor = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -54,6 +54,7 @@ export function Edits() {
     anchor.current?.focus()
   }, [])
   const label = t('pauses.edits')
+  const focusClose = useCallback(() => closeButton.current?.focus(), [])
   return (
     <>
       <Button
@@ -101,28 +102,12 @@ export function Edits() {
             </div>
             <div className="pause-list">
               {items.map((item) => (
-                <div
-                  className="pause-line"
+                <PauseRow
                   key={item.eventId}
-                  data-current={currentEvent === item.eventId}
-                >
-                  <button
-                    className="pause-jump"
-                    aria-current={currentEvent === item.eventId || undefined}
-                    onClick={(event) =>
-                      revealPause(
-                        item,
-                        event.currentTarget.closest('[role="dialog"]')?.getBoundingClientRect()
-                          .left,
-                      )
-                    }
-                  >
-                    <time>{bookmarkTimeLabel(item.start)}</time>{' '}
-                    {t(item.active ? 'pauses.pause' : 'pauses.off')} ·{' '}
-                    {(item.end - item.start).toFixed(2)} {t('pauses.unit')}
-                  </button>
-                  <ReviewActions {...item} onFinish={() => closeButton.current?.focus()} />
-                </div>
+                  {...item}
+                  currentEvent={currentEvent === item.eventId ? currentEvent : undefined}
+                  onFinish={focusClose}
+                />
               ))}
               {!items.length && <p>{t('pauses.empty')}</p>}
             </div>
@@ -132,3 +117,33 @@ export function Edits() {
     </>
   )
 }
+
+// The transport updates on every playback tick. Only store and locale changes affect Edits.
+export const EditsButton = memo(Edits)
+
+const PauseRow = memo(function PauseRow({
+  currentEvent,
+  onFinish,
+  ...item
+}: PendingPause & { currentEvent?: string; onFinish(): void }) {
+  const { t } = useTranslation()
+  return (
+    <div className="pause-line" data-current={currentEvent === item.eventId}>
+      <button
+        className="pause-jump"
+        aria-current={currentEvent === item.eventId || undefined}
+        onClick={(event) =>
+          revealPause(
+            item,
+            event.currentTarget.closest('[role="dialog"]')?.getBoundingClientRect().left,
+          )
+        }
+      >
+        <time>{bookmarkTimeLabel(item.start)}</time>{' '}
+        {t(item.active ? 'pauses.pause' : 'pauses.off')} · {(item.end - item.start).toFixed(2)}{' '}
+        {t('pauses.unit')}
+      </button>
+      <ReviewActions {...item} onFinish={onFinish} />
+    </div>
+  )
+})
