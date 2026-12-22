@@ -24,6 +24,7 @@ export interface ProjectDraft {
 }
 
 export interface RendererSession extends SessionPrecondition {
+  recovered?: boolean
   workspace: WorkspaceDescriptor
   sources: RendererAudioSource[]
   draft: ProjectDraft
@@ -34,6 +35,8 @@ export interface RendererSession extends SessionPrecondition {
 export interface ProjectMutationRequest extends SessionPrecondition {
   draft: ProjectDraft
 }
+
+export const SnapshotChannel = 'project:snapshot'
 
 export type OpenProjectRequest = SessionPrecondition & { operationId: string } & (
     { isDirty: false } | { isDirty: true; draft: ProjectDraft }

@@ -38,6 +38,8 @@ import { AsyncMutex } from './AsyncMutex'
 import { discardCleanupWarnings, type CleanupWarningSink } from './CleanupWarningSink'
 import { ProjectPathResolver } from './ProjectPathResolver'
 import { ProjectWorkspace } from './ProjectWorkspace'
+import { APP_FILE_EXT } from '../../shared/constants'
+import type { CrashRecoveryStore, RecoveryChoice, RecoveryPrompt } from './CrashRecoveryStore'
 import { mergeProjectDraft, toRendererSession, toRendererSpeechAnalysis } from './sessionProjection'
 
 type PreparationUpdate = Omit<ProjectOpenProgressEvent, 'operationId' | 'sequence'>
@@ -89,15 +91,19 @@ export class WorkspaceController {
     private readonly cleanupWarningSink: CleanupWarningSink = discardCleanupWarnings,
     private readonly saveAsPolicy: 'replace' | 'create' = 'replace',
     private readonly sampleAssets?: () => SampleAssets,
+    private readonly recovery?: CrashRecoveryStore,
   ) {}
 
   async initialize(temporaryParent: string): Promise<RendererSession> {
     return this.mutex.runExclusive(async () => {
       if (!this.current) {
-        const candidate = await ProjectWorkspace.initialize(temporaryParent, {
-          saveAsPolicy: this.saveAsPolicy,
-          cleanupWarningSink: this.cleanupWarningSink,
-        })
+        const candidate = await ProjectWorkspace.initialize(
+          this.recovery?.temporaryParent ?? temporaryParent,
+          {
+            saveAsPolicy: this.saveAsPolicy,
+            cleanupWarningSink: this.cleanupWarningSink,
+          },
+        )
         const descriptors = await this.descriptors(candidate)
         this.current = candidate
         this.workspaceToken = randomUUID() as WorkspaceToken
@@ -111,6 +117,77 @@ export class WorkspaceController {
   get workspace(): ProjectWorkspace {
     if (!this.current) throw new Error('Project workspace has not been initialized')
     return this.current
+  }
+
+  async snapshot(request: ProjectMutationRequest) {
+    return this.runTransition(request, async () => {
+      const project = mergeProjectDraft(this.workspace.project, request.draft)
+      await this.recovery?.capture(this.workspace, project)
+    })
+  }
+
+  async recoverAtStartup(
+    choose: (prompt: RecoveryPrompt) => Promise<RecoveryChoice>,
+    failed: () => Promise<void>,
+  ) {
+    const recovery = this.recovery
+    if (!recovery) return
+    await this.mutex.runExclusive(async () => {
+      const entries = await recovery.list()
+      for (const entry of entries) {
+        const choice = await choose({
+          name: entry.temporary ? undefined : basename(entry.root, APP_FILE_EXT),
+          capturedAt: entry.capturedAt,
+          savedAt: entry.savedAt,
+        })
+        if (choice === 'later') continue
+        try {
+          if (choice === 'discard') {
+            await recovery.discard(entry)
+            continue
+          }
+          const candidate = await ProjectWorkspace.restore(entry, {
+            saveAsPolicy: this.saveAsPolicy,
+            cleanupWarningSink: this.cleanupWarningSink,
+          })
+          await recovery.verify(candidate)
+          await this.descriptors(candidate)
+          const previous = this.workspace
+          this.installWorkspace(this.captureState(), candidate)
+          await previous.close()
+          break
+        } catch (error) {
+          recovery.report(error)
+          await failed()
+        }
+      }
+    })
+  }
+
+  private async updateWorkspace(
+    workspace: ProjectWorkspace,
+    project: ProjectFile,
+    explicit = false,
+  ) {
+    const recovery = this.recovery
+    const previousDigest = workspace.digest
+    await recovery?.verify(workspace)
+    await workspace.save(project, explicit)
+    if (!recovery) return
+    // Publication has committed; a metadata cleanup error cannot roll it back.
+    try {
+      if (!workspace.recovered) await recovery.published(workspace, explicit, previousDigest)
+      if (explicit) await recovery.clear(workspace.recoveryId)
+    } catch (error) {
+      recovery.report(error)
+    }
+  }
+
+  async closeCleanSession() {
+    return this.mutex.runExclusive(async () => {
+      if (this.recovery)
+        await this.recovery.closeCleanSession(this.workspace).catch(this.recovery.report)
+    })
   }
 
   get activeWorkspaceToken(): WorkspaceToken | undefined {
@@ -147,6 +224,7 @@ export class WorkspaceController {
       saveAsPolicy: this.saveAsPolicy,
       cleanupWarningSink: this.cleanupWarningSink,
     })
+    await this.recovery?.opened(workspace)
     await recover?.(workspace)
     const descriptors = await this.descriptors(workspace, workspace.project, 'full', onProgress)
     return { workspace, descriptors }
@@ -219,7 +297,7 @@ export class WorkspaceController {
       )
       const next = validateSpeakerIdentityChange(current, request.expected, request.next, analyses)
       const descriptors = await this.descriptors(workspace, workspace.project, 'quick')
-      await workspace.save({ ...workspace.project, speakerIdentities: next })
+      await this.updateWorkspace(workspace, { ...workspace.project, speakerIdentities: next })
       this.advanceRetainingWorkspace(state, workspace)
       return toRendererSession(workspace, state.workspaceToken, state.revision, descriptors)
     })
@@ -303,7 +381,7 @@ export class WorkspaceController {
             },
           ],
         })
-        await workspace.save(project)
+        await this.updateWorkspace(workspace, project)
         const captured = this.captureState()
         if (
           captured.workspaceToken !== state.workspaceToken ||
@@ -373,7 +451,11 @@ export class WorkspaceController {
             stage: 'reading-project',
             progress: { kind: 'indeterminate' },
           })
-          const workspace = await createStarterWorkspace(tmpdir(), kind, this.sampleAssets)
+          const workspace = await createStarterWorkspace(
+            this.recovery?.temporaryParent ?? tmpdir(),
+            kind,
+            this.sampleAssets,
+          )
           try {
             const candidate = {
               workspace,
@@ -518,7 +600,7 @@ export class WorkspaceController {
     const workspace = state.workspace
     const project = mergeProjectDraft(workspace.project, draft)
     const descriptors = await this.descriptors(workspace, project, 'quick')
-    await workspace.save(project)
+    await this.updateWorkspace(workspace, project, true)
     this.advanceRetainingWorkspace(state, workspace)
     return toRendererSession(workspace, state.workspaceToken, state.revision, descriptors)
   }
@@ -532,12 +614,21 @@ export class WorkspaceController {
     const workspace = state.workspace
     const project = mergeProjectDraft(workspace.project, draft)
     await assertSafeSwitchRoot(workspace, destination)
+    if (
+      workspace.recovered &&
+      (await canonicalRoot(destination)) === (await canonicalRoot(workspace.root))
+    )
+      await this.recovery?.verify(workspace)
     let descriptors: AudioSourceCacheDescriptor[] | null = null
     const candidate = await workspace.saveAs(destination, project, async (prepared) => {
       descriptors = await this.descriptors(prepared)
     })
     if (!descriptors) throw new Error('Save As candidate was not validated')
     this.installWorkspace(state, candidate)
+    if (this.recovery) {
+      await this.recovery.published(candidate, true).catch(this.recovery.report)
+      await this.recovery.clear(workspace.recoveryId).catch(this.recovery.report)
+    }
     if (retainPrevious) retainPrevious(workspace)
     else await workspace.close('save-as-publication')
     return toRendererSession(candidate, state.workspaceToken, state.revision, descriptors)
@@ -560,6 +651,8 @@ export class WorkspaceController {
       await assertSafeSwitchRoot(oldWorkspace, candidate.workspace.root)
     this.preparedAgainstWorkspace.delete(candidate)
     this.installWorkspace(state, candidate.workspace)
+    if (this.recovery)
+      await this.recovery.clear(oldWorkspace.recoveryId).catch(this.recovery.report)
     await oldWorkspace.close('workspace-switch')
     return toRendererSession(
       candidate.workspace,
@@ -597,7 +690,7 @@ export class WorkspaceController {
       speakerIdentities: workspace.project.speakerIdentities,
     })
     const descriptors = await this.descriptors(workspace, project, 'quick')
-    await workspace.save(project)
+    await this.updateWorkspace(workspace, project)
     this.advanceRetainingWorkspace(state, workspace)
     return toRendererSession(workspace, state.workspaceToken, state.revision, descriptors)
   }
@@ -657,7 +750,7 @@ export class WorkspaceController {
               : override,
           ),
       })
-      await workspace.save(project)
+      await this.updateWorkspace(workspace, project)
       this.advanceRetainingWorkspace(state, workspace)
       return toRendererSession(workspace, state.workspaceToken, state.revision, descriptors)
     } finally {

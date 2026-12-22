@@ -25,9 +25,32 @@ test('publishes lifecycle and curated official UI schemas before launch without 
   expect(tools.map((tool) => tool.name)).not.toContain('browser_evaluate')
   expect(tools.map((tool) => tool.name)).not.toContain('browser_close')
   expect(tools.map((tool) => tool.name)).not.toContain('browser_navigate')
+  expect(tools.map((tool) => tool.name)).not.toContain('redencut_recovery')
   const screenshot = tools.find((tool) => tool.name === 'browser_take_screenshot')!
   expect(screenshot.inputSchema.required).toEqual(expect.arrayContaining(['runId', 'generation']))
   expect(screenshot.inputSchema.properties).not.toHaveProperty('filename')
+})
+
+test('recovery tools accept only the current generation and bounded actions without process or path overrides', async () => {
+  const runtime = new HarnessRuntime({
+    repositoryRoot: resolve('.'),
+    outputRoot: tmpdir(),
+    crashRecovery: true,
+  })
+  const service = new RuntimeToolBackend(runtime, false, false, true)
+  const args = { runId: 'old', generation: 1 }
+  for (const action of [
+    { kind: 'crash', pid: 42 },
+    { kind: 'click', x: -1, y: 0 },
+    { kind: 'capture', path: 'custom' },
+    { kind: 'key', key: 'Alt+F4' },
+  ]) {
+    const result = await service.callTool('redencut_recovery', { ...args, action })
+    expect(result.isError).toBe(true)
+  }
+  const stale = await service.callTool('redencut_recovery', { ...args, action: { kind: 'crash' } })
+  expect(stale.isError).toBe(true)
+  expect(runtime.status().state).toBe('idle')
 })
 
 test('rejects unlisted tools and hidden upstream overrides instead of forwarding them', async () => {

@@ -8,6 +8,7 @@ import {
   audioDragTool,
   generationSchema,
   runtimeTools,
+  recoveryTool,
   themeDragTool,
 } from './runtimeTools'
 
@@ -18,6 +19,7 @@ export class RuntimeToolBackend implements ToolBackend {
     private readonly runtime: HarnessRuntime,
     private readonly audioDrop = false,
     private readonly themeDrop = false,
+    private readonly crashRecovery = false,
   ) {}
 
   async listTools(): Promise<Tool[]> {
@@ -35,6 +37,10 @@ export class RuntimeToolBackend implements ToolBackend {
   ): Promise<CallToolResult> {
     try {
       if (signal?.aborted) throw new Error('CALL_CANCELLED')
+      if (this.crashRecovery && name === recoveryTool.name) {
+        const { action, ...identity } = recoveryTool.schema.parse(args)
+        return await this.runtime.recoveryAction(action, identity)
+      }
       if (this.audioDrop && name === audioDragTool.name) {
         const { action, ...identity } = audioDragTool.schema.parse(args)
         return jsonResult(await this.runtime.audioDrag(action, identity, signal))
@@ -117,7 +123,7 @@ export class RuntimeToolBackend implements ToolBackend {
         delete properties.filename
         return {
           ...tool,
-          description: `${tool.description ?? ''} RedenCut: requires current runId/generation and an initial full browser_snapshot. Prepare import/open/save/export dialog replies with redencut_prepare_dialog before clicking; dirty-project confirmation is unsupported. Generated files use the runtime-owned artifact directory.`,
+          description: `${tool.description ?? ''} RedenCut: requires current runId/generation and an initial full browser_snapshot. Prepare import/open/save/export dialog replies with redencut_prepare_dialog before clicking; ${this.crashRecovery ? 'use redencut_recovery for native questions' : 'dirty-project confirmation is unsupported'}. Generated files use the runtime-owned artifact directory.`,
           inputSchema: {
             ...tool.inputSchema,
             additionalProperties: false,
@@ -141,6 +147,7 @@ export class RuntimeToolBackend implements ToolBackend {
     return [
       ...[
         ...runtimeTools,
+        ...(this.crashRecovery ? [recoveryTool] : []),
         ...(this.audioDrop ? [audioDragTool] : []),
         ...(this.themeDrop ? [themeDragTool] : []),
       ].map((tool): Tool => ({

@@ -7,16 +7,18 @@ import { HarnessRuntime } from './runtime/HarnessRuntime'
 const repositoryRoot = resolve(__dirname, '..')
 const audioDrop = process.argv.includes('--audio-drop')
 const themeDrop = process.argv.includes('--theme-drop')
+const crashRecovery = process.argv.includes('--crash-recovery')
 if (
-  (audioDrop || themeDrop) &&
+  (audioDrop || themeDrop || crashRecovery) &&
   (process.platform !== 'linux' || !process.env.REDENCUT_GIT_DIRECTORY)
 )
-  throw new Error('The file drag tools are available only in the Docker harness.')
+  throw new Error('These tools are available only in the Docker harness.')
 if (audioDrop && themeDrop) throw new Error('Choose one file drag mode.')
 const runtime = new HarnessRuntime({
   repositoryRoot,
   outputRoot: join(repositoryRoot, '.harness-runs'),
   themeDrop,
+  crashRecovery,
   ...(process.argv.includes('--updates')
     ? { applicationEntry: join(repositoryRoot, 'dist/harness-updates/index.js') }
     : {}),
@@ -27,7 +29,7 @@ const runtime = new HarnessRuntime({
       }
     : {}),
 })
-const server = createMcpFacade(new RuntimeToolBackend(runtime, audioDrop, themeDrop))
+const server = createMcpFacade(new RuntimeToolBackend(runtime, audioDrop, themeDrop, crashRecovery))
 let closing: Promise<void> | undefined
 
 function shutdown(exitCode = 0): Promise<void> {

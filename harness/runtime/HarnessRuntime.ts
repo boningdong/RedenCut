@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process'
+import { once } from 'node:events'
+import { driveDialog, ownedDialog, type RecoveryAction } from './RecoveryDesktop'
 import { access } from 'node:fs/promises'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { prepareDialog } from '../dialogs/prepareDialog'
@@ -136,6 +138,13 @@ export class HarnessRuntime {
     this.assertReady(identity)
     return this.gate.runUi(async () => {
       this.assertReady(identity)
+      if (this.options.crashRecovery) {
+        if (await ownedDialog(this.session!.child.pid!)) throw new Error('NATIVE_DIALOG_PENDING')
+        if (this.current.stage === 'recovery-dialog') {
+          await this.session!.waitUntilReady(this.startupTimeout)
+          this.update({ stage: 'ready' })
+        }
+      }
       if (signal?.aborted) throw new Error('CALL_CANCELLED')
       if (name !== 'browser_snapshot' && !this.hasSnapshot)
         throw new Error('SNAPSHOT_REQUIRED: capture browser_snapshot for this generation first')
@@ -199,6 +208,31 @@ export class HarnessRuntime {
               .map((line) => JSON.parse(line))
           : [],
       }
+    })
+  }
+
+  async recoveryAction(
+    action: RecoveryAction,
+    identity: GenerationIdentity,
+  ): Promise<CallToolResult> {
+    return this.gate.runUi(async () => {
+      this.assertReady(identity)
+      if (!this.options.crashRecovery || !this.session || !this.artifacts)
+        throw new Error('RECOVERY_MODE_REQUIRED')
+      const child = this.session.child
+      if (!child.pid || child.exitCode !== null || child.signalCode !== null)
+        throw new Error('APPLICATION_NOT_READY')
+      this.artifacts.record(identity.generation, 'recovery-action', action)
+      if (action.kind === 'crash') {
+        if (!this.hasSnapshot) throw new Error('SNAPSHOT_REQUIRED')
+        const exit = once(child, 'exit')
+        if (!child.kill('SIGKILL')) throw new Error('CRASH_FAILED')
+        await deadline(exit, 10_000, 'CRASH_TIMEOUT')
+        if (this.current.state !== 'failed') this.fail(new Error('APPLICATION_CRASHED'))
+        return { content: [{ type: 'text', text: JSON.stringify(this.status()) }] }
+      }
+      this.hasSnapshot = false
+      return driveDialog(child.pid, this.artifacts.generationDirectory(identity.generation), action)
     })
   }
 
@@ -363,6 +397,7 @@ export class HarnessRuntime {
             this.fail(new Error('APPLICATION_CRASHED'))
         },
         this.options.applicationEntry,
+        this.options.crashRecovery,
       )
       this.update({ stage: 'renderer-ready', pid: this.session.child.pid })
       this.assertStartingGeneration(generation)
@@ -373,12 +408,15 @@ export class HarnessRuntime {
         'TRACE_START_TIMEOUT',
       )
       this.assertStartingGeneration(generation)
-      await this.session.waitUntilReady(this.options.readinessTimeoutMs ?? this.startupTimeout)
+      const ready = await this.session.waitUntilReady(
+        this.options.readinessTimeoutMs ?? this.startupTimeout,
+        this.options.crashRecovery,
+      )
       this.assertStartingGeneration(generation)
       this.update({ stage: 'ui-adapter' })
       this.adapter = await this.createUiAdapter(this.session, generation)
       this.assertStartingGeneration(generation)
-      this.update({ state: 'ready', stage: 'ready' })
+      this.update({ state: 'ready', stage: ready ? 'ready' : 'recovery-dialog' })
       return this.status()
     } catch (error) {
       this.fail(error)

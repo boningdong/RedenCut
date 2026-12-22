@@ -100,6 +100,14 @@ Recorder cleanup is bounded and retained output lives in each test run's evidenc
 
 ## MCP entry
 
+For recovery checks rebuild the base image and use `sh harness/container/docker-harness.sh mcp base --crash-recovery`.
+This opt-in mode uses the isolated Xvfb display, `xdotool`, `xprop` and `scrot`; file pickers still use prepared replies.
+After `redencut_start` and a full `browser_snapshot`, call `redencut_recovery` with the current run ID, generation and `action: {kind: "crash"}` only on disposable work.
+Observe `redencut_status` reporting failure, then use `redencut_restart` with the failed identity and `discardUnsaved: true` to relaunch in the same profile.
+At `stage: recovery-dialog` or during native dirty confirmation, use the current generation and `{kind: "capture"}`, then `{kind: "key", key: "Escape"}` or `{kind: "click", x, y}` using desktop PNG coordinates.
+Inspect each new prompt and take a full browser snapshot after dismissal before continuing.
+Save or discard disposable changes through the UI, stop the owned run and close the client.
+
 Use `sh` as the MCP command with the absolute path to `harness/container/docker-harness.sh` followed by `mcp` (and optionally `speech --models-path DIRECTORY`).
 
 For Theme pane file-drop checks, use `mcp base --theme-drop`. After `redencut_start` and a full `browser_snapshot`, call `redencut_theme_drag` with the current run ID and generation and `action: {kind: "begin", fixture: "mixed", point: {x, y}}` (or `fixture: "compatibility"`); follow with separate `move`, `release`, or `cancel` actions. This mode feeds fixed external fixtures through Chromium to the normal product entry. The viewport points come from the current UI; verify the actual overlay and installation from screenshots and snapshots. It does not verify macOS Finder or AppKit.

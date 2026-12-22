@@ -41,7 +41,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   loadSession: (session, preserveDirty = false) =>
     set((state) => ({
       session,
-      isDirty: preserveDirty ? state.isDirty : false,
+      isDirty: !!session.recovered || (preserveDirty && state.isDirty),
       localEditRevision: state.localEditRevision,
     })),
 
@@ -59,7 +59,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
               ...session,
               draft: state.session.draft,
             },
-      isDirty: unchanged ? false : state.isDirty,
+      isDirty: !!session.recovered || (!unchanged && state.isDirty),
     })
     return unchanged
   },

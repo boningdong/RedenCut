@@ -12,6 +12,48 @@ export function createNativeProjectDialogs(
   platform: NodeJS.Platform = process.platform,
 ): ProjectDialogs {
   return {
+    async recovery(window, prompt) {
+      const t = getTranslator()
+      const name = prompt.name ?? t('dialogs.untitled')
+      const format = new Intl.DateTimeFormat(
+        t('dialogs.untitled', { returnDetails: true }).usedLng,
+        { dateStyle: 'short', timeStyle: 'short' },
+      )
+      const time = format.format(prompt.capturedAt)
+      const saved = prompt.savedAt === undefined ? undefined : format.format(prompt.savedAt)
+      for (;;) {
+        const choice = await dialog.showMessageBox(window, {
+          title: APP_NAME,
+          type: 'question',
+          message: t('dialogs.recover', { name }),
+          detail: saved
+            ? t('dialogs.savedRecovery', { saved, time })
+            : t('dialogs.recovery', { time }),
+          buttons: [t('dialogs.restore'), t('dialogs.askDiscard'), t('dialogs.later')],
+          defaultId: 0,
+          cancelId: 2,
+        })
+        if (choice.response === 0) return 'restore'
+        if (choice.response !== 1) return 'later'
+        const confirmed = await dialog.showMessageBox(window, {
+          title: APP_NAME,
+          type: 'warning',
+          message: t('dialogs.confirmDiscard', { name }),
+          detail: saved ? t('dialogs.loseSince', { saved }) : t('dialogs.loseChanges'),
+          buttons: [t('common.cancel'), t('dialogs.discardChanges')],
+          defaultId: 0,
+          cancelId: 0,
+        })
+        if (confirmed.response === 1) return 'discard'
+      }
+    },
+    async recoveryFailed(window) {
+      await dialog.showMessageBox(window, {
+        type: 'error',
+        title: APP_NAME,
+        message: getTranslator()('dialogs.recoveryFailed'),
+      })
+    },
     async importAudio(window, purpose) {
       const t = getTranslator()
       const result = await dialog.showOpenDialog(window, {

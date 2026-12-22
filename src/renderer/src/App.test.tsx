@@ -307,6 +307,7 @@ function installApi(initial: RendererSession) {
       setMenuReady: vi.fn(),
       respondToClose: vi.fn(async () => true),
       initialize: vi.fn(async () => initial),
+      snapshot: vi.fn(async () => {}),
       openStarter: vi.fn<IElectronAPI['project']['openStarter']>(async () => ({
         outcome: 'stayed',
         reason: 'cancelled',
@@ -1525,30 +1526,34 @@ describe('App transcription job identity', () => {
     expect(useEditorStore.getState().isDirty).toBe(false)
   })
 
-  it('queues a forwarded open until the initial renderer session is ready', async () => {
-    const initial = session(TOKEN_A, 1, SOURCE_A, 'A')
-    const installed = installApi(initial)
-    const initialization = deferred<RendererSession>()
-    installed.api.project.initialize.mockReturnValueOnce(initialization.promise)
-    render(<App />)
-    await waitFor(() => expect(installed.api.on.pendingProjectOpen).toHaveBeenCalledTimes(1))
+  it.each([false, true])(
+    'queues a forwarded open until initialization (recovered: %s)',
+    async (recovered) => {
+      const initial = { ...session(TOKEN_A, 1, SOURCE_A, 'A'), recovered }
+      const installed = installApi(initial)
+      const initialization = deferred<RendererSession>()
+      installed.api.project.initialize.mockReturnValueOnce(initialization.promise)
+      render(<App />)
+      await waitFor(() => expect(installed.api.on.pendingProjectOpen).toHaveBeenCalledTimes(1))
 
-    act(() => {
-      void installed.pendingOpen()({ requestId: 'early-request', displayName: 'Early' })
-    })
-    expect(installed.api.project.openPending).not.toHaveBeenCalled()
+      act(() => {
+        void installed.pendingOpen()({ requestId: 'early-request', displayName: 'Early' })
+      })
+      expect(installed.api.project.openPending).not.toHaveBeenCalled()
 
-    initialization.resolve(initial)
+      initialization.resolve(initial)
 
-    await waitFor(() => expect(installed.api.project.openPending).toHaveBeenCalledTimes(1))
-    expect(installed.api.project.openPending).toHaveBeenCalledWith({
-      operationId: expect.any(String),
-      workspaceToken: TOKEN_A,
-      revision: 1,
-      isDirty: false,
-      requestId: 'early-request',
-    })
-  })
+      await waitFor(() => expect(installed.api.project.openPending).toHaveBeenCalledTimes(1))
+      expect(installed.api.project.openPending).toHaveBeenCalledWith({
+        operationId: expect.any(String),
+        workspaceToken: TOKEN_A,
+        revision: 1,
+        isDirty: recovered,
+        ...(recovered ? { draft: expect.objectContaining({ tracks: initial.draft.tracks }) } : {}),
+        requestId: 'early-request',
+      })
+    },
+  )
 
   it('acknowledges the advanced rollback session produced by an in-flight dirty Save', async () => {
     const initial = session(TOKEN_A, 1, SOURCE_A, 'A')

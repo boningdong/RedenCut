@@ -5,6 +5,7 @@ import { _electron } from 'playwright'
 import type { ElectronApplication, Page } from 'playwright'
 import type { RunArtifacts } from '../artifacts/RunArtifacts'
 import { deadline } from './deadline'
+import { ownedDialog } from './RecoveryDesktop'
 import { electronEnvironment } from './electronEnvironment'
 import { readProcessIdentity } from './processIdentity'
 import { quitElectronOnEventLoop } from './quitElectronOnEventLoop'
@@ -63,8 +64,10 @@ export class ElectronSession {
     timeoutMs: number,
     onCrash: () => void,
     applicationEntry = join(repositoryRoot, 'out/main/index.js'),
+    crashRecovery = false,
   ): Promise<ElectronSession> {
     const env = electronEnvironment(process.env)
+    if (crashRecovery) env.REDENCUT_HARNESS_CRASH_RECOVERY = '1'
     env.REDENCUT_HARNESS_RUN_DIRECTORY = artifacts.directory
     env.REDENCUT_HARNESS_RUN_ID = artifacts.runId
     env.REDENCUT_HARNESS_GENERATION = String(generation)
@@ -92,11 +95,11 @@ export class ElectronSession {
     }
   }
 
-  async waitUntilReady(timeoutMs: number): Promise<void> {
-    await deadline(this.observeReadiness(timeoutMs), timeoutMs, 'READINESS_TIMEOUT')
+  async waitUntilReady(timeoutMs: number, allowPrompt = false): Promise<boolean> {
+    return deadline(this.observeReadiness(timeoutMs, allowPrompt), timeoutMs, 'READINESS_TIMEOUT')
   }
 
-  private async observeReadiness(timeoutMs: number): Promise<void> {
+  private async observeReadiness(timeoutMs: number, allowPrompt: boolean): Promise<boolean> {
     // Launch returns before the upstream loader's asynchronous readiness release is guaranteed.
     await deadline(
       this.application.evaluate(async ({ app }) => {
@@ -107,7 +110,15 @@ export class ElectronSession {
     )
     this.artifacts.record(this.generation, 'main-ready', { ready: true })
     this.page = await deadline(this.application.firstWindow(), timeoutMs, 'WINDOW_READY_TIMEOUT')
-    await this.page.locator('[data-redencut-session-ready="true"]').waitFor({ timeout: timeoutMs })
+    const ready = this.page.locator('[data-redencut-session-ready="true"]')
+    if (allowPrompt) {
+      await this.page.locator('[data-redencut-session-ready]').waitFor({ timeout: timeoutMs })
+      const end = Date.now() + timeoutMs
+      while (!(await ready.count()) && Date.now() < end) {
+        if (await ownedDialog(this.child.pid!)) break
+        await this.page.waitForTimeout(100)
+      }
+    } else await ready.waitFor({ timeout: timeoutMs })
     const diagnostics = await this.diagnostics()
     if (!diagnostics.main.hasSingleInstanceLock) throw new Error('SINGLE_INSTANCE_LOCK_NOT_OWNED')
     if (
@@ -118,6 +129,9 @@ export class ElectronSession {
       throw new Error('APPLICATION_ISOLATION_FAILED')
     }
     this.artifacts.record(this.generation, 'application-ready', diagnostics)
+    if (!diagnostics.renderer.ready && (!allowPrompt || !(await ownedDialog(this.child.pid!))))
+      throw new Error('READINESS_TIMEOUT')
+    return diagnostics.renderer.ready
   }
 
   async diagnostics(): Promise<ApplicationDiagnostics> {

@@ -205,3 +205,11 @@ Only an accepted explicit restart calls the updater's relaunch path.
 - Temporary media requires an explicit project destination even when the local draft is clean; derive departure protection from workspace kind and populated content as well as local edits.
 - Native window close and application quit await the protected empty-session transition before teardown. Sender-owned close responses cannot authorize another window; duplicate requests share one decision.
 - Keep project command and close-request types transient.
+
+### Crash recovery
+
+The renderer periodically submits committed drafts for dirty saved and populated temporary sessions through the project IPC boundary.
+Main serializes capture against workspace changes and keeps recovery records and temporary workspaces under the active Electron userData directory.
+Recovery uses the managed project schema and existing media references; the saved manifest digest and last known explicit save time are independent.
+Restored sessions stay dirty through internal updates, which must preserve the explicit manifest until the user saves.
+Retire the matching record only after successful publication or committed discard.

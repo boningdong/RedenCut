@@ -1,3 +1,4 @@
+import { CrashRecoveryStore } from './project/CrashRecoveryStore'
 import { DiagnosticChannels } from '../shared/DiagnosticBundleTypes'
 import { UpdateChannels } from '../shared/UpdateTypes'
 import { UpdateController, type UpdateSource } from './updates/UpdateController'
@@ -214,6 +215,7 @@ export function startRedenCut(
             ? join(process.resourcesPath, 'samples')
             : join(mainOutputDirectory, '../../src/assets/samples'),
         }),
+        new CrashRecoveryStore(app.getPath('userData'), appLogger.reportError),
       )
       await controller.initialize(app.getPath('temp'))
       const jobs = new SessionJobRegistry()
@@ -462,6 +464,7 @@ export function startRedenCut(
           await Promise.all([developmentEnvironment?.shutdown(), resources.shutdown()])
           await mediaRecovery.shutdown()
           await barrier.shutdown()
+          if (!rendererFailed && closeAllowed) await controller.closeCleanSession()
           await diagnosticReports.dispose()
           await diagnosticLog.dispose()
           await appLogger.dispose()

@@ -179,6 +179,7 @@ export interface IElectronAPI {
     setMenuReady?(ready: boolean): void
     respondToClose(requestId: string, allowed: boolean): Promise<boolean>
     initialize(): Promise<RendererSession>
+    snapshot(request: ProjectMutationRequest): Promise<void>
     openStarter(request: OpenProjectRequest, kind: 'sample' | 'empty'): Promise<OpenProjectResult>
     openDialog(request: OpenProjectRequest): Promise<OpenProjectResult>
     openPending(request: OpenProjectRequest & { requestId: string }): Promise<OpenProjectResult>

@@ -1,6 +1,7 @@
 import { reconcileSpeakerIdentities } from '../../shared/SpeakerIdentityReconciler'
 import { toRendererSpeechAnalysis } from './sessionProjection'
 import { randomUUID } from 'crypto'
+import { manifestDigest, type RecoverySnapshot } from './CrashRecoveryStore'
 import {
   cp,
   mkdir,
@@ -38,6 +39,10 @@ interface ProjectWorkspaceDependencies {
 }
 
 export class ProjectWorkspace {
+  recoveryId: string = randomUUID()
+  recovered = false
+  savedAt?: number
+  digest = ''
   private constructor(
     public root: string,
     public project: ProjectFile,
@@ -61,20 +66,37 @@ export class ProjectWorkspace {
     root: string,
     options: ProjectWorkspaceOptions = {},
   ): Promise<ProjectWorkspace> {
-    const project = ProjectFileSchema.parse(
-      JSON.parse(await readFile(join(root, 'project.json'), 'utf8')),
-    )
+    const manifest = await readFile(join(root, 'project.json'), 'utf8')
+    const project = ProjectFileSchema.parse(JSON.parse(manifest))
     const artifactStore = new SpeechArtifactStore(root)
     const speechArtifacts = await Promise.all(
       project.speechArtifacts.map((reference) => artifactStore.load(reference)),
     )
-    return new ProjectWorkspace(
+    const workspace = new ProjectWorkspace(
       root,
       project,
       speechArtifacts,
       false,
       workspaceDependencies(options),
     )
+    workspace.digest = manifestDigest(manifest)
+    return workspace
+  }
+
+  static async restore(entry: RecoverySnapshot, options: ProjectWorkspaceOptions) {
+    const workspace = new ProjectWorkspace(
+      entry.root,
+      entry.project,
+      [],
+      entry.temporary,
+      workspaceDependencies(options),
+    )
+    workspace.recovered = true
+    workspace.recoveryId = entry.id
+    workspace.savedAt = entry.savedAt
+    workspace.digest = entry.digest
+    await workspace.save(entry.project)
+    return workspace
   }
 
   get descriptor(): WorkspaceDescriptor {
@@ -85,7 +107,7 @@ export class ProjectWorkspace {
     }
   }
 
-  async save(project: ProjectFile): Promise<void> {
+  async save(project: ProjectFile, explicit = false): Promise<void> {
     const validated = ProjectFileSchema.parse(project)
     const store = new SpeechArtifactStore(this.root)
     const speechArtifacts = await Promise.all(
@@ -96,12 +118,19 @@ export class ProjectWorkspace {
       speechArtifacts.map((artifact) => toRendererSpeechAnalysis(artifact, validated)),
       validated.tracks,
     )
+    if (!this.recovered || explicit) await this.publishManifest(validated)
+    this.project = validated
+    this.speechArtifacts = speechArtifacts
+    if (explicit) this.recovered = false
+  }
+
+  private async publishManifest(validated: ProjectFile) {
     const temporaryFile = join(this.root, `.project-${randomUUID()}.json`)
+    const manifest = JSON.stringify(validated, null, 2)
     try {
-      await writeFile(temporaryFile, JSON.stringify(validated, null, 2))
+      await writeFile(temporaryFile, manifest)
       await rename(temporaryFile, join(this.root, 'project.json'))
-      this.project = validated
-      this.speechArtifacts = speechArtifacts
+      this.digest = manifestDigest(manifest)
     } finally {
       await rm(temporaryFile, { force: true }).catch(() => {})
     }

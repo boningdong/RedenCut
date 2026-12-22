@@ -1,4 +1,5 @@
 import { appLogger } from '../logging/AppLogger'
+import { SnapshotChannel } from '../../shared/session.types'
 import { BrowserWindow, ipcMain } from 'electron'
 import { nativeProjectDialogs } from '../dialogs/nativeProjectDialogs'
 import type { ProjectDialogs } from '../dialogs/ProjectDialogs'
@@ -25,8 +26,24 @@ export function registerProjectIpc(
   diagnosticSink: DiagnosticSink = appLogger.reportError,
   dialogs: ProjectDialogs = nativeProjectDialogs,
 ): void {
-  ipcMain.handle('project:initialize', () =>
-    toIpcResult(() => controller.describe(), diagnosticSink),
+  let startup: Promise<void> | undefined
+  ipcMain.handle('project:initialize', (event) =>
+    toIpcResult(async () => {
+      const window = BrowserWindow.fromWebContents(event.sender)
+      if (window && dialogs.recovery && dialogs.recoveryFailed) {
+        startup ??= controller
+          .recoverAtStartup(
+            (prompt) => dialogs.recovery!(window, prompt),
+            () => dialogs.recoveryFailed!(window),
+          )
+          .catch(diagnosticSink)
+        await startup
+      }
+      return controller.describe()
+    }, diagnosticSink),
+  )
+  ipcMain.handle(SnapshotChannel, (_event, input: unknown) =>
+    toIpcResult(() => controller.snapshot(mutationRequest(input)), diagnosticSink),
   )
   ipcMain.handle('project:open-starter', (event, input: unknown, kind: unknown) =>
     toIpcResult(() => {

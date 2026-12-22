@@ -1,3 +1,4 @@
+import { SnapshotChannel } from '../shared/session.types'
 import {
   DiagnosticChannels,
   type DiagnosticCollectionRequest,
@@ -226,6 +227,7 @@ const api = {
     openStarter: (request: OpenProjectRequest, kind: 'sample' | 'empty') =>
       invokeSafe<OpenProjectResult>(invoke, 'project:open-starter', request, kind),
     initialize: () => invokeSafe<RendererSession>(invoke, 'project:initialize'),
+    snapshot: (request) => invokeSafe<void>(invoke, SnapshotChannel, request),
     openDialog: (request: OpenProjectRequest) =>
       invokeSafe<OpenProjectResult>(invoke, 'project:open-dialog', request),
     openPending: (request: OpenProjectRequest & { requestId: string }) =>

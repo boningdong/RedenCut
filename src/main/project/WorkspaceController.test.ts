@@ -30,8 +30,228 @@ import { AudioSourceCacheManifestSchema } from '../audio/cache/cacheManifest'
 import type { FfmpegAudioSourceCacheBuilder } from '../audio/import/FfmpegAudioSourceCacheBuilder'
 import { ProjectWorkspace } from './ProjectWorkspace'
 import { WorkspaceController } from './WorkspaceController'
+import { CrashRecoveryStore } from './CrashRecoveryStore'
 
 const SOURCE_ID = '00000000-0000-4000-8000-000000000001' as AudioSourceId
+
+describe('crash recovery', () => {
+  async function launch(parent: string) {
+    const recovery = new CrashRecoveryStore(parent, vi.fn())
+    const controller = new WorkspaceController(undefined, undefined, 'create', undefined, recovery)
+    const initial = await controller.initialize(parent)
+    return { controller, recovery, initial }
+  }
+  const restore = async () => 'restore' as const
+  const unexpected = async () => {
+    throw new Error('Unexpected recovery failure')
+  }
+
+  it('serializes a running capture with Save As and protects the explicit time through internal writes', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'rc-recovery-'))
+    try {
+      const { controller, initial, recovery } = await launch(parent)
+      const entered = deferred()
+      const release = deferred()
+      const publish = recovery.capture.bind(recovery)
+      vi.spyOn(recovery, 'capture').mockImplementationOnce(async (...args) => {
+        entered.resolve()
+        await release.promise
+        await publish(...args)
+      })
+      const pending = controller.snapshot(request(initial))
+      await entered.promise
+      const root = join(parent, 'saved.redencut')
+      const saving = controller.saveAs(root, request(initial))
+      release.resolve()
+      await pending
+      const saved = await saving
+      expect(await recovery.list()).toEqual([])
+      const savedAt = controller.workspace.savedAt
+      await controller.snapshot(request(saved, draftWithLufs(saved, -10)))
+      await controller.runTransition(saved, (transaction) =>
+        transaction.commitImport({
+          ...controller.workspace.project,
+          export: draftWithLufs(saved, -12).export,
+        }),
+      )
+      const [entry] = await recovery.list()
+      expect(entry.digest).toBe(controller.workspace.digest)
+      expect(entry.savedAt).toBe(savedAt)
+      const second = await launch(parent)
+      await second.controller.recoverAtStartup(async () => 'later', unexpected)
+      await second.controller.open(root)
+      expect(second.controller.workspace.savedAt).toBe(savedAt)
+      await second.controller.closeCleanSession()
+      expect(await recovery.list()).toHaveLength(1)
+      await controller.closeCleanSession()
+      expect(await recovery.list()).toEqual([])
+    } finally {
+      await rm(parent, { recursive: true, force: true })
+    }
+  })
+
+  it('retains a complete snapshot on missing media and refuses temporary deletion outside its parent', async () => {
+    const root = await packageWithoutCache()
+    const parent = await mkdtemp(join(tmpdir(), 'rc-recovery-'))
+    try {
+      await writeValidCache(root)
+      const { controller, recovery } = await launch(parent)
+      const opened = await controller.open(root)
+      await controller.snapshot(request(opened))
+      const [entry] = await recovery.list()
+      await rm(join(root, 'media', SOURCE_ID, 'source.wav'))
+      const second = await launch(parent)
+      const failed = vi.fn(async () => {})
+      await second.controller.recoverAtStartup(restore, failed)
+      expect(failed).toHaveBeenCalledOnce()
+      expect((await second.controller.describe()).workspace.kind).toBe('temporary')
+      expect(await recovery.list()).toHaveLength(1)
+      await expect(recovery.discard({ ...entry, temporary: true })).rejects.toThrow(
+        'Invalid recovery workspace',
+      )
+      expect((await stat(root)).isDirectory()).toBe(true)
+    } finally {
+      await rm(parent, { recursive: true, force: true })
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it.each(['copy', 'reference'] as const)(
+    'isolates %s media, speech and speaker updates until Save',
+    async (mode) => {
+      const root = await packageWithoutCache()
+      const parent = await mkdtemp(join(tmpdir(), 'rc-recovery-'))
+      try {
+        await writeValidCache(root)
+        if (mode === 'reference') {
+          const project = (await ProjectWorkspace.open(root)).project
+          project.audioSources[0].location = {
+            mode,
+            path: join(root, 'media', SOURCE_ID, 'source.wav'),
+          }
+          await writeFile(join(root, 'project.json'), JSON.stringify(project))
+        }
+        const first = await launch(parent)
+        const saved = await first.controller.save(request(await first.controller.open(root)))
+        const baseline = await readFile(join(root, 'project.json'), 'utf8')
+        const draft = {
+          ...saved.draft,
+          timelineBookmarks: [{ id: 'edit', time: 0.5, color: '#a88bd8', label: 'Edit' }],
+        }
+        await first.controller.snapshot(request(saved, draft))
+        const { controller, recovery } = await launch(parent)
+        await controller.recoverAtStartup(restore, unexpected)
+        const opened = await controller.describe()
+        expect(opened.recovered).toBe(true)
+        expect(opened.sources[0].id).toBe(SOURCE_ID)
+        expect(controller.workspace.project.audioSources[0].location.mode).toBe(mode)
+        const analyzed = await controller.commitBackgroundSpeechAnalysis(
+          controller.captureBackgroundSpeechGuard(opened, SOURCE_ID),
+          completedIdentityArtifact(controller),
+        )
+        const expected = analyzed.speakerIdentities!
+        const next = structuredClone(expected)
+        next.people[0].displayName = 'Host'
+        const edited = await controller.saveSpeakerIdentities({
+          workspaceToken: opened.workspaceToken,
+          expected,
+          next,
+        })
+        expect(edited.recovered).toBe(true)
+        expect(await readFile(join(root, 'project.json'), 'utf8')).toEqual(baseline)
+        const savedAgain = await controller.save(request(edited))
+        expect(savedAgain.recovered).toBeUndefined()
+        expect(await recovery.list()).toEqual([])
+        const reopened = await ProjectWorkspace.open(root)
+        expect(reopened.project.timelineBookmarks).toEqual(draft.timelineBookmarks)
+        expect(reopened.project.speakerIdentities).toEqual(next)
+        expect(reopened.speechArtifacts).toHaveLength(1)
+      } finally {
+        await rm(root, { recursive: true, force: true })
+        await rm(parent, { recursive: true, force: true })
+      }
+    },
+  )
+
+  it('keeps the saved baseline across internal imports, a second crash, cancelled publication and discard', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'rc-recovery-'))
+    try {
+      const first = await launch(parent)
+      const root = join(parent, 'B.redencut')
+      const saved = await first.controller.saveAs(root, request(first.initial))
+      const baseline = await readFile(join(root, 'project.json'), 'utf8')
+      const draft = draftWithLufs(saved, -11)
+      await first.controller.snapshot(request(saved, draft))
+      const second = await launch(parent)
+      await second.controller.recoverAtStartup(restore, unexpected)
+      const session = await second.controller.describe()
+      const imported = await second.controller.runTransition(session, (transaction) =>
+        transaction.commitImport({
+          ...second.controller.workspace.project,
+          export: { ...draft.export, targetLUFS: -10 },
+        }),
+      )
+      expect(imported.recovered).toBe(true)
+      await expect(second.controller.snapshot(request(session))).rejects.toThrow('Stale')
+      await second.controller.snapshot(request(imported))
+      await expect(second.controller.saveAs(root, request(imported))).rejects.toThrow()
+      expect((await second.recovery.list())[0].savedAt).toBe(first.controller.workspace.savedAt)
+      const third = await launch(parent)
+      await third.controller.recoverAtStartup(restore, unexpected)
+      expect((await third.controller.describe()).draft.export.targetLUFS).toBe(-10)
+      expect(await readFile(join(root, 'project.json'), 'utf8')).toEqual(baseline)
+      const reopened = await third.controller.open(await emptyPackage(parent, 'other.redencut'))
+      expect(reopened.recovered).toBeUndefined()
+      expect((await third.controller.open(root)).draft).toEqual(saved.draft)
+      expect(await third.recovery.list()).toEqual([])
+    } finally {
+      await rm(parent, { recursive: true, force: true })
+    }
+  })
+
+  it('preserves distinct deferred temporary projects and isolates invalid records', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'rc-recovery-'))
+    try {
+      const first = await launch(parent)
+      await first.controller.snapshot(request(first.initial, draftWithLufs(first.initial, -11)))
+      const second = await launch(parent)
+      await second.controller.recoverAtStartup(async () => 'later', unexpected)
+      await second.controller.snapshot(request(second.initial, draftWithLufs(second.initial, -12)))
+      await writeFile(join(parent, 'crash-recovery', 'invalid.json'), '{')
+      await writeFile(join(parent, 'crash-recovery', 'partial.tmp'), 'invalid')
+      const third = await launch(parent)
+      await third.controller.recoverAtStartup(async () => 'discard', unexpected)
+      expect(third.recovery.report).toHaveBeenCalledTimes(1)
+      await expect(stat(first.controller.workspace.root)).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(stat(second.controller.workspace.root)).rejects.toMatchObject({ code: 'ENOENT' })
+      expect((await stat(third.controller.workspace.root)).isDirectory()).toBe(true)
+    } finally {
+      await rm(parent, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses external replacements and rejects late captures after explicit save', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'rc-recovery-'))
+    try {
+      const { controller, initial, recovery } = await launch(parent)
+      const root = join(parent, 'B.redencut')
+      const saved = await controller.saveAs(root, request(initial))
+      const updated = await controller.save(request(saved))
+      await expect(controller.snapshot(request(saved))).rejects.toThrow('Stale')
+      expect(await recovery.list()).toEqual([])
+      await controller.snapshot(request(updated, draftWithLufs(updated, -11)))
+      await writeFile(join(root, 'project.json'), 'replaced')
+      const next = await launch(parent)
+      const failed = vi.fn(async () => {})
+      await next.controller.recoverAtStartup(restore, failed)
+      expect(failed).toHaveBeenCalledOnce()
+      expect(await next.recovery.list()).toHaveLength(1)
+      expect(await readFile(join(root, 'project.json'), 'utf8')).toBe('replaced')
+    } finally {
+      await rm(parent, { recursive: true, force: true })
+    }
+  })
+})
 
 it.each([2, 3, 4])(
   'preserves version %i legacy markers when saving a new bookmark',

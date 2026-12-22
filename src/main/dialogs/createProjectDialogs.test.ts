@@ -19,6 +19,37 @@ afterEach(() => {
   roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true }))
 })
 const window = {} as BrowserWindow
+test('recovery defaults to restore, cancellation backs out of discard and escape postpones', async () => {
+  const dialogs = createNativeProjectDialogs()
+  native.showMessageBox
+    .mockResolvedValueOnce({ response: 1 })
+    .mockResolvedValueOnce({ response: 0 })
+    .mockResolvedValueOnce({ response: 2 })
+  expect(
+    await dialogs.recovery!(window, { name: 'Episode', capturedAt: 180000, savedAt: 60000 }),
+  ).toBe('later')
+  expect(native.showMessageBox.mock.calls[0][1]).toMatchObject({
+    message: 'Restore unsaved changes to “Episode”?',
+    buttons: ['Restore Changes', 'Discard Changes…', 'Not Now'],
+    defaultId: 0,
+    cancelId: 2,
+  })
+  expect(native.showMessageBox.mock.calls[1][1]).toMatchObject({
+    buttons: ['Cancel', 'Discard Changes'],
+    defaultId: 0,
+    cancelId: 0,
+  })
+  expect(native.showMessageBox.mock.calls[2][1]).toEqual(native.showMessageBox.mock.calls[0][1])
+})
+test('localized untitled recovery omits last save and requires explicit confirmation', async () => {
+  const dialogs = createNativeProjectDialogs(() => createTranslator('zh-CN').getFixedT('zh-CN'))
+  native.showMessageBox
+    .mockResolvedValueOnce({ response: 1 })
+    .mockResolvedValueOnce({ response: 1 })
+  expect(await dialogs.recovery!(window, { capturedAt: 1 })).toBe('discard')
+  expect(native.showMessageBox.mock.calls[0][1].message).toContain('未命名')
+  expect(native.showMessageBox.mock.calls[0][1].detail).not.toContain('覆盖')
+})
 test('production selection preserves native options, suffix normalization and cancellation', async () => {
   const dialogs = createProjectDialogs(false, {})
   native.showOpenDialog
