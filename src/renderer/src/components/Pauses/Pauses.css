@@ -59,7 +59,7 @@
 .pause-notice button:hover,
 .pause-actions button:hover,
 .pause-line[data-current='true'] {
-  background: var(--color-accent-subtle);
+  background: var(--color-accent-muted);
 }
 .pause-panel :focus-visible,
 .pause-notice button:focus-visible,

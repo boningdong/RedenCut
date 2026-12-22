@@ -9,6 +9,7 @@ export interface FrameRange {
 }
 export type ReviewAction = 'toggle' | 'approve' | 'remove'
 export interface PendingPause {
+  trackId: string
   eventId: string
   clipId: string
   redactionId: string
@@ -31,6 +32,7 @@ export function pendingPauses(tracks: Track[]) {
         if (current && current.start <= start) current.end = Math.max(end, current.end)
         else
           events.set(automatic.eventId, {
+            trackId: track.id,
             eventId: automatic.eventId,
             clipId: clip.id,
             redactionId: edit.id,

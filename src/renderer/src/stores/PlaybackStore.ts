@@ -18,6 +18,12 @@
 
 import { create } from 'zustand'
 
+interface TimelineRegion {
+  trackId: string
+  end: number
+  panelLeft?: number
+}
+
 interface PlaybackState {
   isPreparing: boolean
   isPlaying: boolean
@@ -26,8 +32,8 @@ interface PlaybackState {
   outputCurrentTime: number
   outputDuration: number
 
-  timelineRevealRequest: { time: number } | null
-  revealTimelineTime: (time: number) => void
+  timelineRevealRequest: { time: number; region?: TimelineRegion } | null
+  revealTimelineTime: (time: number, region?: TimelineRegion) => void
 
   // ── Actions ──────────────────────────────────────────────────────────────
   setPreparing: (preparing: boolean) => void
@@ -57,7 +63,7 @@ export const usePlaybackStore = create<PlaybackState>()((set) => ({
   setDuration: (duration, outputDuration = duration) => set({ duration, outputDuration }),
 
   // A fresh request also handles clicking the same word after manually scrolling away.
-  revealTimelineTime: (time) => set({ timelineRevealRequest: { time } }),
+  revealTimelineTime: (time, region) => set({ timelineRevealRequest: { time, region } }),
 
   reset: () => set(initialState),
 }))

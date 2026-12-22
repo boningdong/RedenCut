@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { usePlaybackStore } from '../../stores/PlaybackStore'
-import { scrollTimelineTo } from './TimelineViewportGeometry'
+import { regionScrollLeft, revealTrack, scrollTimelineTo } from './TimelineViewportGeometry'
 
 const LEFT_THRESHOLD = 0.18
 const RIGHT_THRESHOLD = 0.82
@@ -62,7 +62,13 @@ export function useTimelinePlaybackNavigation(
         if (request && request !== previous.timelineRevealRequest) {
           const x = request.time * pxPerSec
           const left = viewport.scrollLeft
-          if (x < left || x >= left + viewport.clientWidth - 2) move(viewport, x, 0.5)
+          if (request.region) {
+            const { trackId, end, panelLeft } = request.region
+            revealTrack(viewport, trackId)
+            const bounds = viewport.getBoundingClientRect()
+            const width = Math.min(panelLeft ?? bounds.right, bounds.right) - bounds.left - 12
+            move(viewport, regionScrollLeft(x, end * pxPerSec, left, width), 0)
+          } else if (x < left || x >= left + viewport.clientWidth - 2) move(viewport, x, 0.5)
         }
         if (
           activeFollowGeneration.current === projectGeneration &&

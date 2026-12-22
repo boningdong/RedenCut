@@ -11,9 +11,13 @@ import { bookmarkTimeLabel } from '../Bookmarks/BookmarkButton'
 import { ReviewActions } from './ReviewActions'
 import './Pauses.css'
 
-export function revealPause(item: PendingPause) {
+export function revealPause(item: PendingPause, panelLeft?: number) {
   getAudioPlayerInstance()?.seekTo(item.start, { preserveTimelinePosition: true })
-  usePlaybackStore.getState().revealTimelineTime(item.start)
+  usePlaybackStore.getState().revealTimelineTime(item.start, {
+    trackId: item.trackId,
+    end: item.end,
+    panelLeft,
+  })
   useTimelineStore.getState().selectRedaction(item.clipId, item.redactionId)
 }
 
@@ -30,6 +34,14 @@ export function Edits() {
   const review = useTimelineStore((s) => s.reviewPauses)
   const selected = useTimelineStore((s) => s.timelineSelection)
   const items = useMemo(() => pendingPauses(tracks), [tracks])
+  const currentEvent = useMemo(() => {
+    if (selected?.kind !== 'redaction') return
+    for (const track of tracks) {
+      const clip = track.clips.find((candidate) => candidate.id === selected.clipId)
+      if (clip)
+        return clip.redactions?.find((edit) => edit.id === selected.redactionId)?.automatic?.eventId
+    }
+  }, [selected, tracks])
   const [opened, setOpened] = useState<number | null>(null)
   const open = opened === generation
   useEffect(() => {
@@ -92,13 +104,19 @@ export function Edits() {
                 <div
                   className="pause-line"
                   key={item.eventId}
-                  data-current={
-                    selected?.kind === 'redaction' &&
-                    selected.clipId === item.clipId &&
-                    selected.redactionId === item.redactionId
-                  }
+                  data-current={currentEvent === item.eventId}
                 >
-                  <button className="pause-jump" onClick={() => revealPause(item)}>
+                  <button
+                    className="pause-jump"
+                    aria-current={currentEvent === item.eventId || undefined}
+                    onClick={(event) =>
+                      revealPause(
+                        item,
+                        event.currentTarget.closest('[role="dialog"]')?.getBoundingClientRect()
+                          .left,
+                      )
+                    }
+                  >
                     <time>{bookmarkTimeLabel(item.start)}</time>{' '}
                     {t(item.active ? 'pauses.pause' : 'pauses.off')} ·{' '}
                     {(item.end - item.start).toFixed(2)} {t('pauses.unit')}
