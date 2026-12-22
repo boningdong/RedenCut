@@ -54,7 +54,12 @@ class RedenCutPlayerProcessor extends AudioWorkletProcessor {
         this.queue = []
         this.queuedFrames = 0
         this.ended = true
-        if (this.refillPort !== this.port) this.refillPort.close()
+        this.retired = true
+        this.port.onmessage = null
+        if (this.refillPort !== this.port) {
+          this.refillPort.onmessage = null
+          this.refillPort.close()
+        }
       } else {
         this.receiveRefill(data)
       }
@@ -107,6 +112,7 @@ class RedenCutPlayerProcessor extends AudioWorkletProcessor {
   }
 
   process(_inputs, outputs) {
+    if (this.retired) return false
     const output = outputs[0]
     const blockSize = output[0]?.length ?? 128
     let filled = 0

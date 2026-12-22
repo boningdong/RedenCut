@@ -409,8 +409,12 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
   }
 
   private onQueueMessage(queue: TrackQueue, data: Record<string, number | string>): void {
-    if (data.type === 'retired' && data.generation === queue.generation)
+    if (data.type === 'retired' && queue.controller.signal.aborted) {
       this.traceQueue(queue, 'retired', data)
+      queue.node.port.onmessage = null
+      queue.node.port.close()
+      return
+    }
     if (queue.controller.signal.aborted || data.generation !== queue.generation) return
     if (data.type === 'started') this.traceQueue(queue, 'started', data)
     if (
@@ -483,6 +487,12 @@ export class WorkletAudioPlayer implements RenderAudioPlayer {
       this.cancelPrefill(queue)
       queue.controller.abort()
       queue.node.port.postMessage({ type: 'close-refill' })
+      // Disconnecting the audio graph leaves the control port and its queue callback live.
+      // Only diagnostic tracing needs the processor's final acknowledgement.
+      if (!this.traceQueues) {
+        queue.node.port.onmessage = null
+        queue.node.port.close()
+      }
       this.refill.retire(queue.generation)
     }
     this.queues.clear()

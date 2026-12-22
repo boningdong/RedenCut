@@ -37,6 +37,14 @@ function send(processor: ReturnType<typeof createProcessor>, data: Record<string
 }
 
 describe('RedenCut AudioWorklet queue', () => {
+  it('stops requesting processing and detaches the listener on retirement', () => {
+    const processor = createProcessor()
+    send(processor, { type: 'flush', generation: 4 })
+    send(processor, { type: 'close-refill' })
+    expect(processor.port.messages.at(-1)).toMatchObject({ type: 'retired', generation: 4 })
+    expect(processor.port.onmessage).toBeNull()
+    expect(processor.process([], [[new Float32Array(128)]])).toBe(false)
+  })
   it('applies gain, maps mono to every output channel, and reports acknowledged depth', () => {
     const processor = createProcessor()
     send(processor, { type: 'flush', generation: 2 })
