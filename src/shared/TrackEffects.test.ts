@@ -15,7 +15,7 @@ describe('track effect contracts', () => {
       version,
       tracks: [{ id: 't', name: 'Voice' }],
     })
-    expect(project.version).toBe(7)
+    expect(project.version).toBe(8)
     expect(trackGain(project.tracks[0])).toBe(1)
     expect(project.tracks[0].effects).toEqual([])
   })

@@ -1,8 +1,9 @@
+import { clipFinish, atSource, sourceAt } from '@shared/ClipTime'
 import { linkedMasterForTrack } from './MixLinkEdits'
 import type { Clip, Track } from '@shared/ProjectTypes'
 import { bookmarksInSourceRange } from './TimelineBookmarks'
 
-const clipEnd = (clip: Clip) => clip.outputStart + clip.sourceEnd - clip.sourceStart
+const clipEnd = (clip: Clip) => clipFinish(clip)
 const MINIMUM_CLIP_DURATION = 1 / 48_000
 
 export function trimClip(
@@ -25,10 +26,16 @@ export function trimClip(
   const clipIndex = track.clips.findIndex((clip) => clip.id === clipId)
   const clip = track.clips[clipIndex]
   const otherClips = track.clips.filter((item) => item.id !== clipId)
+  // Extend the mapping over hidden source so a reveal restores the same speech positions.
+  const full = clip.delays?.length
+    ? { ...clip, sourceStart: 0, sourceEnd: sourceDuration, outputStart: 0 }
+    : undefined
+  if (full) full.outputStart = clip.outputStart - atSource(full, clip.sourceStart, true)
+  const mapping = full ?? clip
 
   let replacement: Clip
   if (edge === 'start') {
-    const sourceLimit = clip.outputStart - clip.sourceStart
+    const sourceLimit = full?.outputStart ?? clip.outputStart - clip.sourceStart
     const precedingEnd = Math.max(
       0,
       ...otherClips.filter((item) => clipEnd(item) <= clip.outputStart).map(clipEnd),
@@ -37,11 +44,13 @@ export function trimClip(
     const earliestOutputStart = Math.max(sourceLimit, precedingEnd)
     if (earliestOutputStart > latestOutputStart) return null
     const nextOutputStart = Math.min(latestOutputStart, Math.max(earliestOutputStart, outputTime))
-    const nextSourceStart = clip.sourceStart + (nextOutputStart - clip.outputStart)
-    replacement = { ...clip, sourceStart: nextSourceStart, outputStart: nextOutputStart }
+    const nextSourceStart = sourceAt(mapping, nextOutputStart)
+    const aligned = full ? atSource(mapping, nextSourceStart, true) : nextOutputStart
+    if (aligned < earliestOutputStart || nextSourceStart >= clip.sourceEnd) return null
+    replacement = { ...clip, sourceStart: nextSourceStart, outputStart: aligned }
   } else {
     const followingStart = Math.min(
-      clip.outputStart + sourceDuration - clip.sourceStart,
+      atSource(mapping, sourceDuration),
       ...otherClips
         .filter((item) => item.outputStart >= clipEnd(clip))
         .map((item) => item.outputStart),
@@ -51,8 +60,10 @@ export function trimClip(
     const nextOutputEnd = Math.max(earliestOutputEnd, Math.min(followingStart, outputTime))
     replacement = {
       ...clip,
-      sourceEnd: clip.sourceStart + (nextOutputEnd - clip.outputStart),
+      sourceEnd: sourceAt(mapping, nextOutputEnd),
     }
+    if (replacement.sourceEnd <= clip.sourceStart || clipEnd(replacement) > followingStart + 1e-8)
+      return null
   }
   if (
     replacement.sourceStart === clip.sourceStart &&

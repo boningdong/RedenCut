@@ -1,3 +1,4 @@
+import { atSource } from '@shared/ClipTime'
 import { hasSamePlaybackStructure } from '../../audio/PlaybackStructure'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Clip, ClipRedaction, Track } from '@shared/ProjectTypes'
@@ -112,7 +113,7 @@ export function RedactionCrossfadeOverlay({
     transition && (editing || (!groupEditing && resolution?.owner.redactionIds[0] === redaction.id))
   const start = Math.max(clip.sourceStart, redaction.sourceStart)
   const end = Math.min(clip.sourceEnd, redaction.sourceEnd)
-  const timelineStart = clip.outputStart + start - clip.sourceStart
+  const timelineStart = atSource(clip, start)
   const width = showWings ? transition.frameCount / 48000 : 0
   const left = showWings ? transition.leftTimelineStartFrame / 48000 - timelineStart : 0
   const right = showWings ? transition.rightTimelineStartFrame / 48000 - timelineStart : end - start

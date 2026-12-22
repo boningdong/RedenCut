@@ -1,3 +1,4 @@
+import { atSource } from '@shared/ClipTime'
 import { useLayoutEffect, useRef } from 'react'
 import { useTranslation } from '../../i18n/useTranslation'
 import type { AudioSourceId, Clip, Track } from '@shared/ProjectTypes'
@@ -53,7 +54,7 @@ export function MixClipWaveform({
         if (!provider) return null
         const row = override?.stemTrackIds.indexOf(span.trackId) ?? 0
         const rows = override?.stemTrackIds.length ?? 1
-        const outputStart = clip.outputStart + span.masterSourceStart - clip.sourceStart
+        const outputStart = atSource(clip, span.masterSourceStart)
         const visible = calculateVisibleWaveformRange({
           outputStart,
           sourceStart: processed ? outputStart : span.sourceStart,
@@ -111,14 +112,14 @@ export function MixClipWaveform({
         const members = override.stemTrackIds
           .map((id) => tracks.find((track) => track.id === id))
           .filter((track): track is Track => !!track)
-        const width = (end - start) * pxPerSec
-        const outputStart = clip.outputStart + start - clip.sourceStart
+        const width = (atSource(clip, end, true) - atSource(clip, start)) * pxPerSec
+        const outputStart = atSource(clip, start)
         const combinedVisible =
           !layered &&
           calculateVisibleWaveformRange({
             outputStart,
             sourceStart: outputStart,
-            sourceEnd: outputStart + end - start,
+            sourceEnd: atSource(clip, end, true),
             pxPerSec,
             viewportStartPx: viewport.scrollLeft,
             viewportWidthPx: viewport.width,
@@ -131,23 +132,17 @@ export function MixClipWaveform({
             aria-label={label}
             className="mix-replacement-range"
             data-mix-presentation={layered ? 'layered' : 'combined'}
-            style={{ left: (start - clip.sourceStart) * pxPerSec, width }}
+            style={{ left: (outputStart - clip.outputStart) * pxPerSec, width }}
             onPointerDown={(event) => {
               if (!event.altKey) event.stopPropagation()
             }}
             onClick={(event) => {
               if (event.altKey) return
               event.stopPropagation()
-              onEdit(
-                clip.outputStart + start - clip.sourceStart,
-                clip.outputStart + end - clip.sourceStart,
-              )
+              onEdit(atSource(clip, start), atSource(clip, end, true))
             }}
             onContextMenu={(event) => {
-              onEdit(
-                clip.outputStart + start - clip.sourceStart,
-                clip.outputStart + end - clip.sourceStart,
-              )
+              onEdit(atSource(clip, start), atSource(clip, end, true))
               // Bubble to the lane's replacement context menu after selecting this interval.
               event.preventDefault()
             }}

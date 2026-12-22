@@ -1,3 +1,4 @@
+import { atSource } from '@shared/ClipTime'
 import type { Word, TrackContent } from '@shared/ProjectTypes'
 
 /**
@@ -22,5 +23,5 @@ export function getWordOutputTime(word: Word, tracks: TrackContent[]): number {
   )
   if (!clip) return word.start
 
-  return clip.outputStart + (word.start - clip.sourceStart)
+  return atSource(clip, word.start)
 }

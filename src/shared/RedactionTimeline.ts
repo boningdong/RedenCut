@@ -1,4 +1,5 @@
 import { getIndependentTracks } from './SourceRouting'
+import { frameSkipRanges, quantizedClips } from './audio/RedactionTransitionResolver'
 import type { Track } from './ProjectTypes'
 import { clipRedactionRanges, clipRetainedRanges } from './ClipRedactions'
 
@@ -9,6 +10,11 @@ export interface RedactionRange {
 
 /** Only overlays contract time; ordinary mute never creates a deletion interval. */
 export function redactionSkipRanges(tracks: Track[]): RedactionRange[] {
+  if (tracks.some((track) => track.clips.some((clip) => clip.delays?.length)))
+    return frameSkipRanges(quantizedClips(tracks)).map((r) => ({
+      start: r.start / 48000,
+      end: r.end / 48000,
+    }))
   tracks = getIndependentTracks(tracks)
   const solo = tracks.some((track) => track.solo)
   const events = tracks

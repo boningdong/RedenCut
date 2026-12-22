@@ -28,6 +28,8 @@
 - Project format version 5 adds fixed bookmarks to the project and source-time bookmarks to their clips. Versions 2–4 open with no new bookmarks; legacy `markers` retain their separate saved representation.
 - Project format version 6 adds optional per-clip Fade in and Fade out settings; versions 2–5 open without clip fades. Apply uses the existing track snapshot; settings drafts are renderer-only.
 - Project format version 7 saves clip locks and optional group membership and names in the track snapshot. Versions 2–6 open with unlocked, ungrouped clips.
+- Version 8 adds optional ordered clip delays in 48 kHz source frames, with positive frame counts and shared event identities and track scope for synchronized edits. Earlier projects open with no delays.
+- Use `ClipTime.ts` for mapping source landmarks and timeline positions. Inserted silence extends the editing timeline before redaction contraction; it consumes no source frames and does not advance fades. Delay previews remain transient until the entire affected track snapshot passes protection checks.
 - Keep clip bookmark changes in the same history entry as their clip edits. Splits partition bookmark points, and trims discard excluded points rather than storing them as hidden clip data. Bookmark metadata does not participate in playback or export composition.
 
 ## Clip Editing

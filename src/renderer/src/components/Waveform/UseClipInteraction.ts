@@ -1,3 +1,4 @@
+import { clipFinish } from '@shared/ClipTime'
 import {
   useCallback,
   useEffect,
@@ -118,11 +119,7 @@ export function useClipInteraction({
           const to = (box.left + box.width - rect.left) / active.scale
           for (const clip of active.tracks.find((track) => track.id === lane.dataset.lane)?.clips ??
             []) {
-            if (
-              clip.outputStart < to &&
-              clip.outputStart + clip.sourceEnd - clip.sourceStart > from
-            )
-              hitIds.push(clip.id)
+            if (clip.outputStart < to && clipFinish(clip) > from) hitIds.push(clip.id)
           }
         }
         active.marqueeIds = [...new Set([...active.ids, ...hitIds])]
@@ -135,10 +132,7 @@ export function useClipInteraction({
         const source = useTimelineStore
           .getState()
           .audioSources.find((item) => item.id === clip.audioSourceId)
-        const edge =
-          active.kind === 'start'
-            ? clip.outputStart
-            : clip.outputStart + clip.sourceEnd - clip.sourceStart
+        const edge = active.kind === 'start' ? clip.outputStart : clipFinish(clip)
         const next = source
           ? trimClip(
               active.tracks,
@@ -292,7 +286,7 @@ export function useClipInteraction({
             origin: 'clip',
             trackId: clip.trackId,
             start: clip.outputStart,
-            end: clip.outputStart + clip.sourceEnd - clip.sourceStart,
+            end: clipFinish(clip),
           }
         : null,
     )
@@ -393,8 +387,7 @@ export function useClipInteraction({
     select(clip, false)
     event.currentTarget.focus({ preventScroll: true })
     const delta = (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 0.1 : 0.01)
-    const time =
-      edge === 'start' ? clip.outputStart : clip.outputStart + clip.sourceEnd - clip.sourceStart
+    const time = edge === 'start' ? clip.outputStart : clipFinish(clip)
     const next = trimClip(
       state.tracks,
       clip.id,

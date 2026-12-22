@@ -1,3 +1,4 @@
+import { clipFinish } from '@shared/ClipTime'
 import { HINT_DURATION_MS } from '../../FeedbackDuration'
 import { WaveformPreparationStatus } from './WaveformPreparationStatus'
 import { TimelineScrollbar } from './TimelineScrollbar'
@@ -15,6 +16,9 @@ import { useTimelineContextMenu } from './UseTimelineContextMenu'
 import { useClipFadeEditor } from './UseClipFadeEditor'
 import './ClipFades.css'
 import { TimelineRuler } from './TimelineRuler'
+import { useDelayEditor } from './UseDelayEditor'
+import { DelayControls, DelayFlag } from './DelayControls'
+import { DelayLayer } from './DelayLayer'
 import { resolveTrackThemeColors } from '../../themes/TrackThemeColors'
 import { useThemeStore } from '../../stores/theme.store'
 import { useRangeSelection } from './UseRangeSelection'
@@ -125,11 +129,7 @@ function TimelineSplitButton({
   onClick: () => void
 }) {
   const insideClip = usePlaybackStore(({ currentTime }) =>
-    Boolean(
-      clip &&
-      currentTime > clip.outputStart &&
-      currentTime < clip.outputStart + clip.sourceEnd - clip.sourceStart,
-    ),
+    Boolean(clip && currentTime > clip.outputStart && currentTime < clipFinish(clip)),
   )
   return (
     <button
@@ -166,13 +166,15 @@ export function WaveformView({
   }, [mixFeedback])
   const [actionFailed, setActionFailed] = useState(false)
   const block = useTimelineStore((s) => s.clipEditBlock)
-  const tracks = useTimelineStore((s) => s.tracks)
+  const baseTracks = useTimelineStore((s) => s.tracks)
+  const delay = useDelayEditor(baseTracks)
+  const tracks = delay.tracks
   const themeTrackColors = useThemeStore((state) => state.theme.trackColors)
   const trackColors = useMemo(
     () => resolveTrackThemeColors(tracks, themeTrackColors),
     [tracks, themeTrackColors],
   )
-  const waveformDisplays = useTrackWaveformDisplays(tracks, providersBySource)
+  const waveformDisplays = useTrackWaveformDisplays(baseTracks, providersBySource)
   const waveformScales = useWaveformDisplayStore((s) => s.scales)
   const waveformGainPreviews = useWaveformDisplayStore((s) => s.gainPreviews)
   const fitWaveform = async (trackId: string) => {
@@ -245,7 +247,7 @@ export function WaveformView({
   // even after the original track is removed or a longer clip is added.
   const maxClipEnd = tracks
     .flatMap((t) => t.clips)
-    .reduce((max, c) => Math.max(max, c.outputStart + (c.sourceEnd - c.sourceStart)), 0)
+    .reduce((max, c) => Math.max(max, clipFinish(c)), 0)
   const duration = Math.max(sourceDuration, maxClipEnd)
   const bookmarks = useBookmarks()
   const rulerExtent = Math.max(duration, bookmarks[bookmarks.length - 1]?.time ?? 0)
@@ -443,6 +445,7 @@ export function WaveformView({
     pxPerSec,
     projectGeneration,
     timelineSelection?.kind === 'redaction' ? timelineSelection : null,
+    viewport,
   )
   const {
     details: redactionDetails,
@@ -586,10 +589,7 @@ export function WaveformView({
   const previewEnd =
     interaction.preview?.tracks
       .flatMap((track) => track.clips)
-      .reduce(
-        (end, clip) => Math.max(end, clip.outputStart + clip.sourceEnd - clip.sourceStart),
-        duration,
-      ) ?? duration
+      .reduce((end, clip) => Math.max(end, clipFinish(clip)), duration) ?? duration
 
   const contentWidth = getTimelineContentWidth(
     Math.max(previewEnd, rulerExtent),
@@ -665,8 +665,23 @@ export function WaveformView({
           onMouseDown={(event) => event.preventDefault()}
           onClick={muteSelection}
         >
-          <Icon name="mute" />
+          {selectedClipId ? (
+            <Icon name="mute" />
+          ) : (
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+            >
+              <rect x="2" y="4" width="16" height="12" rx="1" />
+              <path d="M2 10l6-6M2 16 14 4M8 16 18 6m-4 10 4-4" />
+            </svg>
+          )}
         </button>
+        <DelayControls editor={delay} disabled={hasTranscriptSelection} />
         <button
           aria-label={t('waveform.delete')}
           title={hasTranscriptSelection ? transcriptEditHint : t('waveform.deleteHint')}
@@ -920,6 +935,13 @@ export function WaveformView({
                     pxPerSec={rulerScale}
                     empty={rulerExtent === 0}
                   />
+                  {delay.active && (
+                    <DelayFlag
+                      start={delay.active.start}
+                      scale={pxPerSec}
+                      right={viewport.scrollLeft + viewport.width}
+                    />
+                  )}
                   <RulerBookmarks
                     key={projectGeneration}
                     items={bookmarks}
@@ -1004,6 +1026,15 @@ export function WaveformView({
                           display={waveformDisplays.get(track.id)!}
                         />
                       )}
+                      {!childIds.has(track.id) && (
+                        <DelayLayer
+                          track={track}
+                          editor={delay}
+                          scale={pxPerSec}
+                          viewport={viewport}
+                          onDrag={stopFollowing}
+                        />
+                      )}
                       {track.clips.map((clip) => {
                         const proposed = previewClips.get(clip.id)
                         const dimmed =
@@ -1018,7 +1049,9 @@ export function WaveformView({
                             track={track}
                             color={trackColors.get(track.id)}
                             readOnly={childIds.has(track.id)}
-                            displayProvider={waveformDisplays.get(track.id)?.provider}
+                            displayProvider={
+                              delay.active ? undefined : waveformDisplays.get(track.id)?.provider
+                            }
                             waveformScale={waveformScales[track.id]}
                             waveformGain={
                               (waveformDisplays.get(track.id)?.provider ? 1 : clip.gain) *
@@ -1221,7 +1254,7 @@ export function WaveformView({
                           (a, b) => a.outputStart - b.outputStart,
                         )
                         return sorted.slice(0, -1).flatMap((clip, i) => {
-                          const clipEnd = clip.outputStart + (clip.sourceEnd - clip.sourceStart)
+                          const clipEnd = clipFinish(clip)
                           const nextStart = sorted[i + 1].outputStart
                           if (nextStart <= clipEnd + 0.001) return []
                           const left = clipEnd * pxPerSec

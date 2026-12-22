@@ -1,3 +1,4 @@
+import { clipFinish } from '@shared/ClipTime'
 import type { Clip, TrackContent } from '@shared/ProjectTypes'
 import {
   AcousticSelectionResolver,
@@ -45,11 +46,7 @@ function resolveSourceTranscriptSelection(
       last = selectedClips[selectedClips.length - 1]
     const current = tracks.find((t) => t.id === track.id)?.clips ?? []
     clips = current
-      .filter(
-        (c) =>
-          c.outputStart < last.outputStart + last.sourceEnd - last.sourceStart &&
-          c.outputStart + c.sourceEnd - c.sourceStart > first.outputStart,
-      )
+      .filter((c) => c.outputStart < clipFinish(last) && clipFinish(c) > first.outputStart)
       .sort((a, b) => a.outputStart - b.outputStart)
     scopeConflict =
       clips.length === 0 ||
@@ -61,12 +58,7 @@ function resolveSourceTranscriptSelection(
           c.audioSourceId !== clip.audioSourceId ||
           (i > 0 &&
             (Math.abs(clips[i - 1].sourceEnd - c.sourceStart) > 1e-7 ||
-              Math.abs(
-                clips[i - 1].outputStart +
-                  clips[i - 1].sourceEnd -
-                  clips[i - 1].sourceStart -
-                  c.outputStart,
-              ) > 1e-7)),
+              Math.abs(clipFinish(clips[i - 1]) - c.outputStart) > 1e-7)),
       )
   }
   const resolvedIds = new Set(resolved.resolvedUnitIds)

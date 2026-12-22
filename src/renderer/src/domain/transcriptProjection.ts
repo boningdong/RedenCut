@@ -1,3 +1,4 @@
+import { atSource } from '@shared/ClipTime'
 import { getIndependentTracks, resolveSourceSpans } from '@shared/SourceRouting'
 import { hasValidatedTiming } from './transcriptReliability'
 import {
@@ -87,14 +88,11 @@ function* projectClipTranscript(
   )) {
     const sourceStart = acoustic ? Math.max(acoustic.sourceStart, clip.sourceStart) : null
     const sourceEnd = acoustic ? Math.min(acoustic.sourceEnd, clip.sourceEnd) : null
-    const outputStart =
-      sourceStart === null ? null : clip.outputStart + sourceStart - clip.sourceStart
-    const outputEnd = sourceEnd === null ? null : clip.outputStart + sourceEnd - clip.sourceStart
+    const outputStart = sourceStart === null ? null : atSource(clip, sourceStart)
+    const outputEnd = sourceEnd === null ? null : atSource(clip, sourceEnd, true)
     const orderTime =
       outputStart ??
-      (anchor
-        ? clip.outputStart + Math.max(anchor.sourceStart, clip.sourceStart) - clip.sourceStart
-        : clip.outputStart)
+      (anchor ? atSource(clip, Math.max(anchor.sourceStart, clip.sourceStart)) : clip.outputStart)
     const speaker = acoustic ? index.attribution.get(acoustic.id) : undefined
     const context = !acoustic && anchor ? index.attribution.get(anchor.id) : undefined
     const redaction =
@@ -202,7 +200,7 @@ export function projectTranscript(analyses: RendererSpeechAnalysis[], tracks: Tr
           ...sourceClip,
           sourceStart: span.sourceStart,
           sourceEnd: span.sourceEnd,
-          outputStart: masterClip.outputStart + span.masterSourceStart - masterClip.sourceStart,
+          outputStart: atSource(masterClip, span.masterSourceStart, true),
           muted: masterClip.muted,
           redactions: masterClip.redactions?.map((redaction) => ({
             ...redaction,

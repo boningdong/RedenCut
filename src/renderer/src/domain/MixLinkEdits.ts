@@ -1,7 +1,8 @@
+import { clipFinish, atSource, sourceAt } from '@shared/ClipTime'
 import type { Clip, Track } from '@shared/ProjectTypes'
 import { bookmarksInSourceRange } from './TimelineBookmarks'
 
-const end = (clip: Clip) => clip.outputStart + (clip.sourceEnd - clip.sourceStart)
+const end = (clip: Clip) => clipFinish(clip)
 const overlapsRange = (clip: Clip, start: number, finish: number) =>
   clip.outputStart < finish && end(clip) > start
 
@@ -115,9 +116,8 @@ export function changeMixSources(
           ...track,
           clips: track.clips.map((clip) => {
             if (!affected.includes(clip)) return clip
-            const sourceStart =
-              clip.sourceStart + Math.max(start, clip.outputStart) - clip.outputStart
-            const sourceEnd = clip.sourceStart + Math.min(finish, end(clip)) - clip.outputStart
+            const sourceStart = sourceAt(clip, Math.max(start, clip.outputStart))
+            const sourceEnd = sourceAt(clip, Math.min(finish, end(clip)))
             if (
               !stemTrackIds &&
               !clip.sourceOverrides?.some(
@@ -175,10 +175,8 @@ export function sliceLinkedClip(
   outputStart = start,
   independent = false,
 ): Clip {
-  const sourceStart =
-    start === clip.outputStart ? clip.sourceStart : clip.sourceStart + (start - clip.outputStart)
-  const sourceEnd =
-    finish === end(clip) ? clip.sourceEnd : clip.sourceStart + (finish - clip.outputStart)
+  const sourceStart = start === clip.outputStart ? clip.sourceStart : sourceAt(clip, start)
+  const sourceEnd = finish === end(clip) ? clip.sourceEnd : sourceAt(clip, finish)
   return {
     ...clip,
     id: independent ? crypto.randomUUID() : clip.id,
@@ -330,7 +328,7 @@ export function synchronizeMixEdits(
             segment.clip,
             segment.clip.outputStart + start - segment.masterSourceStart,
             segment.clip.outputStart + finish - segment.masterSourceStart,
-            Math.max(0, clip.outputStart + start - clip.sourceStart),
+            Math.max(0, atSource(clip, start)),
             isSplit,
           )
           // A pre-edited master may divide a single child occurrence across several owners.
@@ -364,7 +362,7 @@ export function synchronizeMixEdits(
               piece,
               piece.outputStart + from - start,
               piece.outputStart + to - start,
-              Math.max(0, clip.outputStart + from - clip.sourceStart),
+              Math.max(0, atSource(clip, from)),
             )
           const visibleStart = Math.max(start, clip.sourceStart),
             visibleEnd = Math.min(finish, clip.sourceEnd)

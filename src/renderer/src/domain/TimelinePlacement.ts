@@ -1,3 +1,4 @@
+import { clipLength } from '@shared/ClipTime'
 import { linkedMasterForTrack } from './MixLinkEdits'
 import type { Clip, Track } from '@shared/ProjectTypes'
 import { SNAP_TARGETS, stationaryBookmarkTimes, type ClipMoveSnap } from './TimelineSnapTargets'
@@ -18,7 +19,7 @@ interface Interval {
   end: number
 }
 
-const duration = (clip: Clip) => clip.sourceEnd - clip.sourceStart
+const duration = (clip: Clip) => clipLength(clip)
 const end = (clip: Clip) => clip.outputStart + duration(clip)
 
 function nearestCandidate(

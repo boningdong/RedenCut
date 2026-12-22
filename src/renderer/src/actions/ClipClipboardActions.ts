@@ -1,3 +1,4 @@
+import { clipFinish } from '@shared/ClipTime'
 import { linkedMasterForTrack, sliceLinkedClip, synchronizeMixEdits } from '../domain/MixLinkEdits'
 import { getAudioPlayerInstance } from '@shared/PlayerTypes'
 import type { Clip, Track } from '@shared/ProjectTypes'
@@ -30,6 +31,7 @@ function cloneClipMetadata(clip: Clip): Clip {
 function cloneClipForPaste(clip: Clip, trackId: string): Clip {
   return {
     ...cloneClipMetadata(clip),
+    delays: clip.delays?.map((d) => ({ ...d, id: crypto.randomUUID(), trackIds: undefined })),
     id: crypto.randomUUID(),
     trackId,
     group: undefined,
@@ -100,10 +102,7 @@ function selectedClipboardContents(): TimelineClipboardContents | null {
                     .flatMap((track) =>
                       track.clips.flatMap((child) => {
                         const start = Math.max(child.outputStart, item.clip.outputStart)
-                        const end = Math.min(
-                          child.outputStart + child.sourceEnd - child.sourceStart,
-                          item.clip.outputStart + item.clip.sourceEnd - item.clip.sourceStart,
-                        )
+                        const end = Math.min(clipFinish(child), clipFinish(item.clip))
                         return end > start ? [sliceLinkedClip(child, start, end)] : []
                       }),
                     ),
@@ -210,8 +209,7 @@ function placeClipboardContents(
       if (
         target.clips.some(
           (existing) =>
-            existing.outputStart < clone.outputStart + clone.sourceEnd - clone.sourceStart &&
-            existing.outputStart + existing.sourceEnd - existing.sourceStart > clone.outputStart,
+            existing.outputStart < clipFinish(clone) && clipFinish(existing) > clone.outputStart,
         )
       )
         return false
@@ -270,9 +268,7 @@ export function duplicateClips(): boolean {
   const contents = selectedClipboardContents()
   if (!contents) return false
   const starts = contents.clips.map(({ clip }) => clip.outputStart)
-  const ends = contents.clips.map(
-    ({ clip }) => clip.outputStart + clip.sourceEnd - clip.sourceStart,
-  )
+  const ends = contents.clips.map(({ clip }) => clipFinish(clip))
   const selectionStart = Math.min(...starts)
   const selectionEnd = Math.max(...ends)
   const anchor = contents.clips.find(({ clip }) => clip.id === contents.anchorClipId)

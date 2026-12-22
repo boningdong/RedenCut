@@ -1,3 +1,4 @@
+import { clipFinish, atSource } from '@shared/ClipTime'
 import {
   DEFAULT_BOOKMARK_COLOR,
   type BookmarkDetails,
@@ -28,9 +29,7 @@ export function clipsAtBookmarkTime(tracks: Track[], selectedIds: string[], time
   return getIndependentTracks(tracks).flatMap((track) =>
     track.clips.filter(
       (clip) =>
-        selectedIds.includes(clip.id) &&
-        time >= clip.outputStart &&
-        time < clip.outputStart + (clip.sourceEnd - clip.sourceStart),
+        selectedIds.includes(clip.id) && time >= clip.outputStart && time < clipFinish(clip),
     ),
   )
 }
@@ -52,7 +51,7 @@ export function positionBookmarks(
           kind: 'clip' as const,
           clipId: clip.id,
           trackColor: track.color,
-          time: clip.outputStart + (bookmark.sourceTime - clip.sourceStart),
+          time: atSource(clip, bookmark.sourceTime),
         })),
       ),
     ),

@@ -62,6 +62,15 @@ The left Add Track button opens the file picker, and Mix targets and other edito
 
 ## Audio Toolbar
 
+**Insert delay (I)** previews silence at the playhead inside or at either edge of a clip on the selected track.
+The initial duration is 0.50 s; later previews reuse the last committed duration in this session.
+Choose Selected track or All tracks, type or step the duration, then use Preview to listen.
+Enter or Insert delay commits; Escape or Cancel discards.
+Mix children follow their master, ordinary grouping does not expand the edit, and locked material blocks the entire change.
+Drag the left edge to keep the end fixed, the right edge to keep the start fixed, or the middle to keep the duration fixed.
+Dragging an existing delay commits on release; select it for exact changes or Delete to close only the inserted time.
+At overview scale hover a narrow mark for its duration and zoom in to edit it.
+
 Zooming out stops when the full current timeline plus a fixed trailing margin fits in the viewport.
 The margin is one third of the longest imported source duration: one hour of audio gets 20 minutes of blank time, initially 25% of the viewport.
 Moving clips changes the timeline extent but does not enlarge this margin; reopening a project derives the same margin from its source metadata.

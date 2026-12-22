@@ -1,3 +1,4 @@
+import { clipFinish } from '@shared/ClipTime'
 import { needsProjectSave } from '@shared/ProjectSaveState'
 import type { ProjectCommand } from '@shared/ProjectCommands'
 import { useConfirmation } from './components/ui/UseConfirmation'
@@ -1039,10 +1040,7 @@ export default function App() {
   const primarySource = session?.sources[0]
   const projectDuration = tracks
     .flatMap((track) => track.clips)
-    .reduce(
-      (maximum, clip) => Math.max(maximum, clip.outputStart + clip.sourceEnd - clip.sourceStart),
-      0,
-    )
+    .reduce((maximum, clip) => Math.max(maximum, clipFinish(clip)), 0)
   const openDiagnostics = (ids: string[]) => {
     setReportIds(ids)
     setSettingsNavigationId((value) => value + 1)

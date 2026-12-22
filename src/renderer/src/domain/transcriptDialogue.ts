@@ -1,3 +1,4 @@
+import { clipFinish } from '@shared/ClipTime'
 import type { TrackContent } from '@shared/ProjectTypes'
 import {
   findTranscriptOverlaps,
@@ -58,9 +59,7 @@ export function dialogueScopes(
         previous &&
         previous.audioSourceId === clip.audioSourceId &&
         Math.abs(previous.sourceEnd - clip.sourceStart) < 1e-7 &&
-        Math.abs(
-          previous.outputStart + previous.sourceEnd - previous.sourceStart - clip.outputStart,
-        ) < 1e-7
+        Math.abs(clipFinish(previous) - clip.outputStart) < 1e-7
       if (!continuous) scope = undefined
       if (unit) {
         scope ??= unit.scopeId

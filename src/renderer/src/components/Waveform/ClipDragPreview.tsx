@@ -1,3 +1,4 @@
+import { clipLength } from '@shared/ClipTime'
 import type { Track } from '@shared/ProjectTypes'
 import type { ClipPreview } from './UseClipInteraction'
 import { trackPresentationColor } from '../../themes/trackColors'
@@ -33,7 +34,7 @@ export function ClipDragPreview({
             data-shifted={!preview.clipIds.includes(clip.id)}
             style={{
               left: clip.outputStart * pxPerSec,
-              width: (clip.sourceEnd - clip.sourceStart) * pxPerSec,
+              width: clipLength(clip) * pxPerSec,
               color,
             }}
           >

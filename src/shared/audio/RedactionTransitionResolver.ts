@@ -1,4 +1,5 @@
 import { getIndependentTracks } from '../SourceRouting'
+import { pauses } from '../ClipTime'
 import type { Track, Clip, ClipRedaction } from '../ProjectTypes'
 import type { CrossfadeResolution } from './CrossfadeTypes'
 const SAMPLE_RATE = 48000
@@ -18,6 +19,7 @@ export interface FrameClip {
   offset: number
   groups: Group[]
   retained: FrameRange[]
+  silence?: readonly FrameRange[]
 }
 export function quantizedClips(tracks: Track[]): FrameClip[] {
   tracks = getIndependentTracks(tracks)
@@ -25,7 +27,7 @@ export function quantizedClips(tracks: Track[]): FrameClip[] {
   return tracks
     .filter((t) => !t.muted && (!solo || t.solo))
     .flatMap((track) =>
-      track.clips.map((clip) => {
+      track.clips.flatMap((clip) => {
         const start = toFrame(clip.sourceStart),
           end = toFrame(clip.sourceEnd),
           offset = toFrame(clip.outputStart) - start
@@ -51,7 +53,44 @@ export function quantizedClips(tracks: Track[]): FrameClip[] {
           cursor = g.end
         }
         if (cursor < end) retained.push({ start: cursor, end })
-        return { clip, track, start, end, offset, groups, retained }
+        const gaps = pauses(clip)
+        if (!gaps.length) return [{ clip, track, start, end, offset, groups, retained }]
+        // Partition once in source order. A join never crossfades across intentional silence.
+        const pieces: FrameClip[] = []
+        let from = start,
+          shift = offset,
+          gi = 0,
+          ri = 0
+        for (let i = 0; i <= gaps.length; i++) {
+          const gap = gaps[i],
+            to = gap?.sourceFrame ?? end
+          const piece: FrameClip = {
+            clip,
+            track,
+            start: from,
+            end: to,
+            offset: shift,
+            groups: [],
+            retained: [],
+          }
+          if (!i) piece.silence = gaps
+          for (; gi < groups.length && groups[gi].start < to; gi++) {
+            const g = groups[gi]
+            if (to > from)
+              piece.groups.push({ ...g, start: Math.max(from, g.start), end: Math.min(to, g.end) })
+            if (g.end > to) break
+          }
+          for (; ri < retained.length && retained[ri].start < to; ri++) {
+            const r = retained[ri]
+            if (to > from)
+              piece.retained.push({ start: Math.max(from, r.start), end: Math.min(to, r.end) })
+            if (r.end > to) break
+          }
+          pieces.push(piece)
+          from = to
+          shift += gap?.frames ?? 0
+        }
+        return pieces
       }),
     )
 }
@@ -59,6 +98,10 @@ export function quantizedClips(tracks: Track[]): FrameClip[] {
 export function frameSkipRanges(clips: FrameClip[]): FrameRange[] {
   const events = clips
     .flatMap((c) => [
+      ...(c.silence ?? []).flatMap((r) => [
+        { at: r.start, d: 0, k: 1 },
+        { at: r.end, d: 0, k: -1 },
+      ]),
       ...c.groups.flatMap((r) => [
         { at: r.start + c.offset, d: 1, k: 0 },
         { at: r.end + c.offset, d: -1, k: 0 },
