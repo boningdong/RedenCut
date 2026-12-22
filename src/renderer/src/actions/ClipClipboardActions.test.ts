@@ -268,6 +268,30 @@ it('cuts and pastes a Mix with captured child fragments and independent metadata
   await state().undo()
   expect(state().tracks[0].clips).toHaveLength(0)
 })
+it('duplicates a delay once per Mix family and partitions the copy independently', () => {
+  useEditorStore.getState().reset()
+  const state = useTimelineStore.getState
+  state().reset()
+  const tracks = [
+    track('mix', [clip('master', 'mix', 0, 4)]),
+    track('stem', [clip('child', 'stem', 0, 4)]),
+  ]
+  tracks[0].mixLink = { stemTrackIds: ['stem'] }
+  for (const t of tracks)
+    t.clips[0].delays = [
+      { id: 'original', sourceFrame: 3 * 48000, frames: 24000, trackIds: ['mix', 'stem'] },
+    ]
+  useTimelineStore.setState({ tracks })
+  state().setSelectedClipId('master')
+  expect(duplicateClips()).toBe(true)
+  const copy = state().tracks[0].clips[1]
+  expect(copy.delays![0].id).not.toEqual('original')
+  expect(state().tracks[1].clips[1].delays).toEqual(copy.delays)
+  state().setSelectedClipId(copy.id)
+  state().splitAt(6.75)
+  for (const t of state().tracks)
+    expect(t.clips.map((c) => c.delays?.[0].frames)).toEqual([24000, 12000, 12000])
+})
 it('duplicates linked material with replacement metadata in the same group', () => {
   useEditorStore.getState().reset()
   useTimelineStore.getState().reset()

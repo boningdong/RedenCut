@@ -1,4 +1,4 @@
-import { clipFinish, atSource, sourceAt } from '@shared/ClipTime'
+import { clipFinish, atSource, sourceAt, frame, pauses } from '@shared/ClipTime'
 import type { Clip, Track } from '@shared/ProjectTypes'
 import { bookmarksInSourceRange } from './TimelineBookmarks'
 
@@ -335,6 +335,24 @@ export function synchronizeMixEdits(
             Math.max(0, atSource(clip, start, true)),
             isSplit,
           )
+          if (isSplit && piece.delays?.length) {
+            // Source bounds alone cannot distinguish adjacent pauses at the same seam.
+            const owned = new Set(
+              pauses(segment.clip)
+                .filter(
+                  (p) =>
+                    (lower === -Infinity || p.start >= frame(clip.outputStart)) &&
+                    (upper === Infinity || p.end <= frame(end(clip))),
+                )
+                .map((p) => p.id),
+            )
+            piece.delays = piece.delays.filter(
+              (d) =>
+                owned.has(d.id) ||
+                (lower === -Infinity && d.sourceFrame < frame(segment.clip.sourceStart)) ||
+                (upper === Infinity && d.sourceFrame > frame(segment.clip.sourceEnd)),
+            )
+          }
           // A pre-edited master may divide a single child occurrence across several owners.
           // Keep visible/hidden fragments of one owner together, but give each owner its own ID.
           const occurrenceKey = JSON.stringify([clip.id, piece.id])

@@ -285,6 +285,7 @@ export const ProjectFileSchema = z
   .strict()
   .superRefine((project, context) => {
     const groupNames = new Map<string, string | undefined>()
+    const projectTrackIds = new Set(project.tracks.map((track) => track.id))
     const linkedTrackIds = new Set(
       project.tracks.flatMap((track) => track.mixLink?.stemTrackIds ?? []),
     )
@@ -300,7 +301,10 @@ export const ProjectFileSchema = z
               (project.audioSources.find((s) => s.id === clip.audioSourceId)?.metadata
                 .durationSeconds ?? 0) * 48000,
             ) ||
-          (delay.trackIds && new Set(delay.trackIds).size !== delay.trackIds.length)
+          (delay.trackIds &&
+            (!delay.trackIds.includes(clip.trackId) ||
+              delay.trackIds.some((id) => !projectTrackIds.has(id)) ||
+              new Set(delay.trackIds).size !== delay.trackIds.length))
         )
           context.addIssue({
             code: 'custom',

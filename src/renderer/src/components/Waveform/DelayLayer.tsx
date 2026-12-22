@@ -83,6 +83,7 @@ export function DelayLayer({
         style={{
           ...inset,
           left: viewport.scrollLeft,
+          width: Math.ceil(viewport.width),
           height: `calc(100% - ${2 * REDACTION_CLIP_INSET}px)`,
         }}
       />

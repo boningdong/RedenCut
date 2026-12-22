@@ -180,6 +180,7 @@ export function useKeyboardShortcuts({ onSave }: Options = {}) {
         // If a drag-selection is active: add a redaction.
         case 'Delete':
         case 'Backspace': {
+          if (document.querySelector('.delay-panel')) return
           if (
             !useTimelineStore.getState().selectedClipId &&
             !useTimelineStore.getState().timelineSelection &&

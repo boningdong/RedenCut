@@ -28,10 +28,18 @@ function cloneClipMetadata(clip: Clip): Clip {
   }
 }
 
-function cloneClipForPaste(clip: Clip, trackId: string): Clip {
+function cloneClipForPaste(
+  clip: Clip,
+  trackId: string,
+  family?: { ids: Map<string, string>; tracks: string[] },
+): Clip {
   return {
     ...cloneClipMetadata(clip),
-    delays: clip.delays?.map((d) => ({ ...d, id: crypto.randomUUID(), trackIds: undefined })),
+    delays: clip.delays?.map((d) => {
+      const id = family?.ids.get(d.id) ?? crypto.randomUUID()
+      family?.ids.set(d.id, id)
+      return { ...d, id, trackIds: family?.tracks }
+    }),
     id: crypto.randomUUID(),
     trackId,
     group: undefined,
@@ -135,6 +143,7 @@ function placeClipboardContents(
 
   const clones: Clip[] = []
   const cloneBySourceId = new Map<string, Clip>()
+  const families = new Map<string, { ids: Map<string, string>; tracks: string[] }>()
   for (const item of contents.clips) {
     const track = expected[targetTrackIndex + item.trackOffset]
     if (!track || linkedMasterForTrack(expected, track.id)) return false
@@ -146,7 +155,12 @@ function placeClipboardContents(
     )
       return false
     if (!item.linkedSources && track.mixLink) return false
-    const clone = cloneClipForPaste(item.clip, track.id)
+    if (item.linkedSources)
+      families.set(item.clip.id, {
+        ids: new Map(),
+        tracks: [track.id, ...item.linkedSources.stemTrackIds],
+      })
+    const clone = cloneClipForPaste(item.clip, track.id, families.get(item.clip.id))
     clones.push(clone)
     cloneBySourceId.set(item.clip.id, clone)
   }
@@ -195,7 +209,11 @@ function placeClipboardContents(
                   ...item.linkedSources!.hiddenSegments!.map((segment) => ({
                     ...segment,
                     masterClipId: pasted.id,
-                    clip: cloneClipForPaste(segment.clip, segment.clip.trackId),
+                    clip: cloneClipForPaste(
+                      segment.clip,
+                      segment.clip.trackId,
+                      families.get(item.clip.id),
+                    ),
                   })),
                 ],
               },
@@ -203,7 +221,7 @@ function placeClipboardContents(
           : track,
       )
     for (const child of item.linkedSources?.clips ?? []) {
-      const clone = cloneClipForPaste(child, child.trackId)
+      const clone = cloneClipForPaste(child, child.trackId, families.get(item.clip.id))
       clone.outputStart += shift
       const target = next.find((track) => track.id === child.trackId)!
       if (

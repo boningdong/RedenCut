@@ -1050,7 +1050,9 @@ export function WaveformView({
                             color={trackColors.get(track.id)}
                             readOnly={childIds.has(track.id)}
                             displayProvider={
-                              delay.active ? undefined : waveformDisplays.get(track.id)?.provider
+                              tracks !== baseTracks
+                                ? undefined
+                                : waveformDisplays.get(track.id)?.provider
                             }
                             waveformScale={waveformScales[track.id]}
                             waveformGain={

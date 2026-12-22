@@ -63,12 +63,18 @@ describe('ProjectFileSchema', () => {
     expect(ProjectFileSchema.safeParse(project).success).toBe(false)
     project.version = 8
     expect(ProjectFileSchema.parse(project).tracks[0].clips[0].delays).toEqual([gap])
+    project.tracks.push({ id: 'gap', name: 'Gap', clips: [] })
+    clip.delays = [{ ...gap, trackIds: ['track-1', 'gap'] }]
+    project.tracks[0].clips[1].delays = [{ id: 'copy', frames: 10, sourceFrame: 480000 }]
+    expect(ProjectFileSchema.safeParse(project).success).toBe(true)
     for (const invalid of [
       [gap, gap],
       [{ ...gap, frames: 0 }],
       [{ ...gap, sourceFrame: 60 * 48000 + 1 }],
       [{ ...gap, sourceFrame: 0.5 }],
       [{ ...gap, trackIds: ['a', 'a'] }],
+      [{ ...gap, trackIds: ['gap'] }],
+      [{ ...gap, trackIds: ['track-1', 'missing'] }],
     ]) {
       clip.delays = invalid
       expect(ProjectFileSchema.safeParse(project).success).toBe(false)

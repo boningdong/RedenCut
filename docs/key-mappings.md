@@ -65,7 +65,8 @@ The left Add Track button opens the file picker, and Mix targets and other edito
 **Insert delay (I)** previews silence at the playhead inside or at either edge of a clip on the selected track.
 The initial duration is 0.50 s; later previews reuse the last committed duration in this session.
 Choose Selected track or All tracks, type or step the duration, then use Preview to listen.
-Enter or Insert delay commits; Escape or Cancel discards.
+Enter in the duration field or on the selected delay commits; Escape or Cancel discards.
+Enter on other controls activates the focused control, and Delete or Backspace there cannot remove the delay or a background clip while the editor is open.
 Mix children follow their master, ordinary grouping does not expand the edit, and locked material blocks the entire change.
 Drag the left edge to keep the end fixed, the right edge to keep the start fixed, or the middle to keep the duration fixed.
 Dragging an existing delay commits on release; select it for exact changes or Delete to close only the inserted time.

@@ -228,6 +228,13 @@ export function planClipPlacement(
       trackId: tracks[destinationIndex].id,
       outputStart: plannedStart + offset,
     }
+    if (moved.trackId !== item.clip.trackId && item.clip.delays) {
+      moved.delays = item.clip.delays.map((d) => ({
+        ...d,
+        id: d.trackIds && d.trackIds.length > 1 ? crypto.randomUUID() : d.id,
+        trackIds: [moved.trackId],
+      }))
+    }
     nextTracks[destinationIndex] = {
       ...nextTracks[destinationIndex],
       clips: sortClips([...nextTracks[destinationIndex].clips, moved]),

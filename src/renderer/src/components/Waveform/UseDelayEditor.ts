@@ -7,12 +7,20 @@ import { reportClipEditBlock, useTimelineStore } from '../../stores/TimelineStor
 import { usePlaybackStore } from '../../stores/PlaybackStore'
 
 type Edge = 'left' | 'right' | 'body'
+function unchanged(edit: DelayEdit) {
+  return edit.previous && edit.start === edit.previous.start && edit.frames === edit.previous.frames
+}
 export type DelayEditor = ReturnType<typeof useDelayEditor>
 export function useDelayEditor(base: Track[]) {
   const [draft, setDraft] = useState<DelayEdit>()
   const [text, setText] = useState('')
   const active = draft?.base === base ? draft : undefined
-  const plan = useMemo(() => (active ? planDelay(active) : {}), [active])
+  const plan = useMemo(() => {
+    if (!active) return {}
+    // Selecting a saved event needs handles, but no new timing indexes or waveform plan.
+    if (unchanged(active)) return { tracks: base }
+    return planDelay(active)
+  }, [active, base])
   const last = useRef(rate / 2)
   const generation = useTimelineStore((s) => s.projectGeneration)
   const drag = useRef<AbortController | null>(null)
@@ -59,6 +67,7 @@ export function useDelayEditor(base: Track[]) {
   }
   function commit(edit = active, remove = false) {
     if (!edit || edit.base !== useTimelineStore.getState().tracks) return
+    if (!remove && unchanged(edit)) return cancel()
     const { tracks, blocker } = planDelay(edit, remove)
     if (blocker) return reportClipEditBlock('lockedClip', blocker.id)
     if (!tracks) return
@@ -76,12 +85,7 @@ export function useDelayEditor(base: Track[]) {
     ) {
       if (!remove) last.current = edit.frames
       cancel()
-    } else if (
-      edit.previous &&
-      edit.frames === edit.previous.frames &&
-      edit.start === edit.previous.start
-    )
-      cancel()
+    }
   }
   function preview() {
     const player = getAudioPlayerInstance()
@@ -164,13 +168,18 @@ export function useDelayEditor(base: Track[]) {
   }
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (!active || event.isComposing) return
-      const target = event.target as HTMLElement
+      if (!active || event.isComposing || !(event.target instanceof HTMLElement)) return
+      const target = event.target
+      const onRegion = target.closest('.delay-region')?.getAttribute('data-delay-id') === active.id
       if (event.key === 'Escape') cancel()
-      else if (event.key === 'Enter' && !target.closest('select,.delay-panel button')) commit()
+      else if (
+        event.key === 'Enter' &&
+        (target.matches('.delay-field input') || onRegion || target === document.body)
+      )
+        commit()
       else if (
         (event.key === 'Delete' || event.key === 'Backspace') &&
-        !target.closest('input,textarea,[contenteditable]')
+        (onRegion || target === document.body)
       ) {
         if (active.previous) commit(active, true)
       } else return

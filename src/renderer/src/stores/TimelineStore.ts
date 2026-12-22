@@ -1,4 +1,5 @@
-import { clipFinish, atSource, sourceAt, pauses, frame } from '@shared/ClipTime'
+import { clipFinish, atSource, sourceAt } from '@shared/ClipTime'
+import { forgetDelayTrack, partitionDelay, splitClipDelays } from '../domain/DelayOwnership'
 import { NORMALIZE_DEFAULTS } from '@shared/TrackEffects'
 import { ClipFadeSchema, type ClipFade } from '@shared/ClipFades'
 import type { ClipFadeDirection } from '@shared/audio/ClipFadeCurve'
@@ -703,7 +704,10 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
         master.mixLink!.stemTrackIds.filter((id) => id !== trackId),
       )!
     if (removed.mixLink) next = changeMixLink(next, trackId, [])!
-    next = next.filter((track) => track.id !== trackId)
+    next = forgetDelayTrack(
+      next.filter((track) => track.id !== trackId),
+      trackId,
+    )
     const changed = get().commitStructuralEdit(tracks, next, 'Remove track')
     if (changed && get().selectedTrackId === trackId) set({ selectedTrackId: null })
     return changed
@@ -983,6 +987,10 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
 
     const splitSource = sourceAt(targetClip, time)
     if (splitSource <= targetClip.sourceStart || splitSource >= targetClip.sourceEnd) return
+    const partitioned = partitionDelay(tracks, targetClip, time)
+    const owner = partitioned
+      .find((t) => t.id === targetTrackId)!
+      .clips.find((c) => c.id === selectedClipId)!
     const left: Clip = {
       ...targetClip,
       id: nextId('clip'),
@@ -1015,24 +1023,7 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
     }
 
     for (const piece of [left, right]) {
-      piece.delays = targetClip.delays?.flatMap((delay) => {
-        const gap = pauses(targetClip!).find((item) => item.id === delay.id)
-        const leftFrames = gap
-          ? Math.max(0, Math.min(delay.frames, frame(time) - gap.start))
-          : delay.sourceFrame < frame(splitSource)
-            ? delay.frames
-            : 0
-        const frames = piece === left ? leftFrames : delay.frames - leftFrames
-        return frames
-          ? [
-              {
-                ...delay,
-                frames,
-                ...(piece === right && leftFrames ? { id: nextId('delay') } : {}),
-              },
-            ]
-          : []
-      })
+      piece.delays = splitClipDelays(owner, time, splitSource, piece === left)
       piece.bookmarks = bookmarksInSourceRange(
         targetClip.bookmarks,
         piece.sourceStart,
@@ -1056,12 +1047,18 @@ export const useTimelineStore = create<TimelineState>()((set, get) => ({
           stemTrackIds: [...override.stemTrackIds],
         }))
     }
-    const next = tracks.map((t) =>
+    const next = partitioned.map((t) =>
       t.id === targetTrackId
         ? { ...t, clips: t.clips.flatMap((c) => (c.id === targetClip!.id ? [left, right] : [c])) }
         : t,
     )
-    get().commitStructuralEdit(tracks, next, `split at ${time.toFixed(1)}`, [])
+    get().commitStructuralEdit(
+      tracks,
+      synchronizeMixEdits(partitioned, next),
+      `split at ${time.toFixed(1)}`,
+      [],
+      true,
+    )
   },
 
   // ── moveClip ────────────────────────────────────────────────────────────────
