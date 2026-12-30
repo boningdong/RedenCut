@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import { inspectAlignment } from './AlignmentOrdering'
+import type { AlignmentEvidence, Ordering } from './AlignmentOrdering'
 import { SpeechAnalysisCoordinator } from '../../src/main/speech/SpeechAnalysisCoordinator'
 import type { SpeechWorkerClient } from '../../src/main/speech/SpeechWorkerClient'
 import type { AudioSourceFingerprint } from '../../src/shared/source.types'
-import type { SpeechWorkerRequest } from '../../src/shared/speechWorker.types'
+import type { SpeechWorkerRequest, SpeechWorkerResult } from '../../src/shared/speechWorker.types'
 import type { TranscriptionResult } from '../../src/shared/transcriber.types'
 import { validateIntervals } from './SpeechMatrix'
 import type { FullSettings, Sample, Times, Trial } from './SpeechMatrix'
@@ -39,6 +42,7 @@ export async function measureRecognition(
 }
 
 type Stage = <T>(key: keyof Times, run: () => Promise<T>) => Promise<T>
+export type AlignmentTrace = { evidence?: AlignmentEvidence; ordering?: Ordering }
 
 export function workerPhase(request: SpeechWorkerRequest) {
   if (!request.phase || request.config.device !== 'cpu')
@@ -54,6 +58,7 @@ async function analyze(
   worker: Pick<SpeechWorkerClient, 'run'>,
   requests: SpeechWorkerRequest[],
   stage: Stage,
+  trace?: AlignmentTrace,
 ) {
   const alignmentModel = `alignment-${config.language}`
   const diarizationModel = 'diarization-default'
@@ -68,6 +73,8 @@ async function analyze(
     modelPaths: { [alignmentModel]: config.alignment, [diarizationModel]: config.diarization },
   }
   let recognition: Awaited<ReturnType<Recognize>> | undefined
+  let alignmentRequest: SpeechWorkerRequest | undefined
+  let workerAlignment: SpeechWorkerResult['alignment']
   const coordinator = new SpeechAnalysisCoordinator(
     {
       async transcribe() {
@@ -83,15 +90,20 @@ async function analyze(
         requests.push(request)
         const result = await stage(phase, () => worker.run(request, signal))
         if (result.phase !== phase) throw new Error(`Wrong worker phase: ${result.phase}`)
+        if (phase === 'alignment') {
+          alignmentRequest = request
+          workerAlignment = result.alignment
+        }
         return result
       },
     },
     randomUUID,
   )
   const signal = new AbortController().signal
-  const complete = await stage('total', async () => {
+  const { aligned, complete } = await stage('total', async () => {
     const aligned = await coordinator.transcribeAndAlign(input, signal)
-    return coordinator.identifySpeakers(input, aligned, signal)
+    const complete = await coordinator.identifySpeakers(input, aligned, signal)
+    return { aligned, complete }
   })
   if (
     !recognition ||
@@ -100,6 +112,29 @@ async function analyze(
     !complete.diarization
   )
     throw new Error('Incomplete speech analysis')
+  if (
+    !workerAlignment ||
+    !alignmentRequest?.alignmentSegments ||
+    !isDeepStrictEqual(alignmentRequest.transcriptUnits, complete.transcript.units)
+  )
+    throw new Error('Missing alignment result or divergent canonical transcript')
+  const recognized = transcript(recognition.result, duration)
+  const evidence: AlignmentEvidence = {
+    duration,
+    canonical: complete.transcript.units,
+    segments: alignmentRequest.alignmentSegments.map(({ text, sourceStart, sourceEnd }) => ({
+      text,
+      sourceStart: sourceStart ?? NaN,
+      sourceEnd: sourceEnd ?? NaN,
+    })),
+    worker: workerAlignment.units,
+    unaligned: workerAlignment.unalignedTranscriptUnitIds,
+    attributionInput: aligned.alignment.acousticEditUnits,
+    artifact: complete.alignment.acousticEditUnits,
+  }
+  if (trace) trace.evidence = evidence
+  const ordering = inspectAlignment(evidence, recognized)
+  if (trace) trace.ordering = ordering
   const words = new Map<string, string>(
     complete.transcript.units.map((unit) => [unit.id, unit.text]),
   )
@@ -116,12 +151,14 @@ async function analyze(
     sourceStart,
     sourceEnd,
   }))
-  validateIntervals('alignment', units, duration)
   validateIntervals('diarization', turns, duration)
   const attribution = complete.speakerAttribution.attributions
   if (
     complete.speakers.length < 2 ||
     attribution.length !== units.length ||
+    attribution.some(
+      (a, i) => a.acousticEditUnitId !== complete.alignment.acousticEditUnits[i].id,
+    ) ||
     !attribution.some((a) => a.speakerId)
   )
     throw new Error('Incomplete multi-speaker attribution')
@@ -139,7 +176,11 @@ async function analyze(
     granularities[unit.granularity] = (granularities[unit.granularity] ?? 0) + 1
   return {
     observed: recognition.observed,
-    output: { ...transcript(recognition.result, duration), units, turns },
+    output: { ...recognized, units, turns },
+    evidence,
+    ordering,
+    performanceValidity: 'VALID' as const,
+    alignmentOrdering: ordering.alignmentOrdering,
     analysis: {
       alignment,
       diarization,
@@ -161,6 +202,7 @@ export async function smoke(
   recognize: Recognize,
   worker: Pick<SpeechWorkerClient, 'run'>,
   requests: SpeechWorkerRequest[],
+  trace?: AlignmentTrace,
 ) {
   const result = await analyze(
     config,
@@ -170,6 +212,7 @@ export async function smoke(
     worker,
     requests,
     (_key, run) => run(),
+    trace,
   )
   return { action: 'smoke', mode: 'full', status: 'passed', ...result }
 }
@@ -183,6 +226,7 @@ export async function measureTrial(
   worker: Pick<SpeechWorkerClient, 'run'>,
   requests: SpeechWorkerRequest[],
   now = () => performance.now(),
+  trace?: AlignmentTrace,
 ) {
   const times: Times = { recognition: 0, alignment: 0, diarization: 0, total: 0 }
   const result = await analyze(
@@ -198,6 +242,7 @@ export async function measureTrial(
       times[key] = now() - start
       return value
     },
+    trace,
   )
   return { ...trial, mode: 'full', ...result, times } satisfies Sample & typeof result
 }

@@ -76,7 +76,8 @@ npm.cmd run profile:speech -- smoke C:\benchmarks\smoke.json
 ```
 
 This runs one untimed full analysis with Vulkan device 0, four host threads, CPU alignment and CPU speaker identification.
-Check exit 0, `smoke-result.json` with `status: passed`, `smoke-diagnostics.json` and `inputs.json`.
+Check exit 0, `smoke-result.json` with `performanceValidity: VALID`, `smoke-ordering.txt`, `smoke-diagnostics.json` and `inputs.json`.
+The legacy `status: passed` means that the performance gate completed. Inspect `alignmentOrdering` separately.
 Confirm correct Mandarin text, selected device, nonempty bounded aligned units and turns, multiple speakers and completed attribution.
 Smoke produces no comparison or benchmark timings and contributes no warm-up samples.
 Resolve any failure before retrying in a fresh directory.
@@ -88,6 +89,15 @@ From the repository root in Windows PowerShell:
 ```powershell
 npm.cmd run profile:speech -- run C:\benchmarks\settings.json
 ```
+
+For acceptance, link the fresh smoke output directory as the final argument to the full run:
+
+```powershell
+npm.cmd run profile:speech -- run C:\benchmarks\settings.json C:\benchmarks\smoke-output
+```
+
+Use the same settings except for the fresh `output` directory. The command checks the smoke settings, input hashes and ordering evidence before launching trials.
+Without that argument a full report covers the matrix alone and cannot establish smoke clearance.
 
 The example shows the default threads, device and repetitions.
 Keep these defaults for the standard comparison unless the Radeon has a different Vulkan index.
@@ -122,5 +132,17 @@ CPU runs require disabled GPU mode and CPU model allocation.
 Vulkan runs require the matching `ggml_vulkan` index and Radeon name, selected `VulkanN` backend, GPU mode and model allocation.
 If the runtime suppresses device diagnostics, obtain a build exposing those logs before measuring.
 Treat any nonzero exit as an invalid comparison; inspect stderr, `failure.json` and any partial diagnostics, resolve the cause and rerun into a new directory.
+
+### Interpret alignment ordering independently
+
+Each full observation retains its private `evidence` with canonical membership, request segments, worker units, attribution input, final units and unaligned IDs.
+The benchmark checks the original order and endpoints, partitions transcript units sequentially using the worker's normalization, and rejects missing or duplicate membership, invalid ranges and decreasing starts within a window.
+It checks every earlier and later pair after the analysis clock stops. A later start strictly below an earlier start in a different recognition window sets `alignmentOrdering: FAIL` even if `performanceValidity: VALID`.
+Equal starts and overlap alone do not trigger a failure. `NO_INVERSION_OBSERVED` makes no claim about acoustic accuracy.
+
+Inspect `ordering.pairs` for one-based transcript positions, unit and window indices, intervening boundaries, original and padded bounds, overlap, containment and start decrease.
+The full report's `ordering.trials` compares each observation with CPU-4 round 1 using transcript spans and window membership. Different transcript or segment text makes the comparison incomparable and leaves spans unmatched.
+`ordering.configurations` gives measured distributions and signed differences from CPU-4. Smoke and warm-ups can fail ordering even if all measured rounds are clean; they never enter measured statistics.
+Read the separate verdicts in `summary.txt` and `results.json`. Retain any failure from either role across handoffs and report incomplete checks separately.
 
 `npm run test:tooling` exercises deterministic benchmark tests without models or hardware.
