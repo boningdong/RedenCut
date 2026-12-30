@@ -60,6 +60,27 @@ npm run package:mac
 `runtime:build` creates a new bundle and does not use `REDENCUT_RUNTIME_ROOT`; use its `--bundle-dir` option to choose build output.
 Installed applications always use their bundled runtime rather than developer overrides.
 
+### Windows x64 audio component
+
+From a short local Windows checkout with the Node version in `package.json`, run these commands in PowerShell:
+
+```powershell
+npm.cmd run runtime:build -- --component audio
+node.exe scripts/runtime/VerifyWindowsAudio.mjs
+```
+
+Use Windows `tar.exe` with xz, gzip, zstd and ZIP support (`tar.exe --version` lists the linked libraries).
+The build downloads FFmpeg, LAME, MSYS2, GNU make, diffutils and LLVM-MinGW from `runtime/runtime-lock.json` and checks SHA-256 before extraction.
+To build offline, populate `.runtime/build-cache/downloads` with the exact `archive` filenames first.
+Remove an invalid cached file before retrying.
+The build uses up to four make jobs and requires no system-wide compiler, Python, GPU or models.
+
+`.runtime/build/win32-x64-audio` contains source and tool metadata, license notices, the build recipe and a relocatable `bin` directory.
+Keep the two executables and their DLLs together.
+Move the component aside before rebuilding; the build leaves existing outputs intact.
+The verification command copies `bin` into a temporary Unicode path, restricts PATH to System32 and tests WAV, MP3 and AAC/M4A encoding, probing and decoding.
+This component has no runtime manifest and cannot be installed with `setup:runtime`.
+
 ## Shared directory and path selection
 
 Path precedence is **`--models-path` > `REDENCUT_MODELS_PATH` > application default**.
