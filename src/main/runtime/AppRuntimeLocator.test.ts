@@ -1,12 +1,31 @@
-import { afterEach, expect, it } from 'vitest'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs'
+import { afterEach, expect, it, vi } from 'vitest'
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync,
+  symlinkSync,
+  statSync,
+  readFileSync,
+  realpathSync,
+} from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { AppRuntimeLocator } from './AppRuntimeLocator'
+import { RuntimeManifestSchema } from '../../shared/RuntimeManifest'
+
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>()
+  return { ...fs, statSync: vi.fn(fs.statSync), readFileSync: vi.fn(fs.readFileSync) }
+})
 
 const roots: string[] = []
-afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.resetAllMocks()
+  roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true }))
+})
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'redencut-runtime-'))
   roots.push(root)
@@ -99,16 +118,74 @@ it('reports missing optional speech without disabling valid audio tools', () => 
   expect(locator.getFfmpegPath()).toBe(join(f.root, 'bin/ffmpeg'))
   expect(() => locator.getSpeechPythonPath()).toThrow('runtime-unavailable:python:missing')
 })
-it('accepts a validated replacement manifest without restarting the application', () => {
+function warmWithFixedManifestStats() {
   const f = fixture()
+  const path = join(f.root, 'manifest.json')
+  const original = readFileSync(path, 'utf8')
+  const stat = statSync(path)
+  const realStat = vi.mocked(statSync).getMockImplementation()!
+  vi.mocked(statSync).mockImplementation((file) => {
+    const current = realStat(file)
+    return file === path ? stat : current
+  })
   const locator = f.locator()
   locator.getFfmpegPath()
+  return { ...f, locator, path, original }
+}
+
+it('accepts a repaired executable when replacement manifest metadata is identical', () => {
+  const f = warmWithFixedManifestStats()
   const replacement = '#!/bin/sh\necho repaired\n'
   writeFileSync(join(f.root, 'bin/ffmpeg'), replacement)
   f.manifest.runtimeId = 'test-runtime-2'
   f.manifest.files[0].sha256 = createHash('sha256').update(replacement).digest('hex')
   f.save()
-  expect(locator.getFfmpegPath()).toBe(join(f.root, 'bin/ffmpeg'))
+  expect(readFileSync(f.path).length).toBe(Buffer.byteLength(f.original))
+  expect(f.locator.getFfmpegPath()).toBe(join(f.root, 'bin/ffmpeg'))
+})
+
+it('rechecks a cached executable when only its manifest digest changes', () => {
+  const f = warmWithFixedManifestStats()
+  f.manifest.files[0].sha256 = '0'.repeat(64)
+  f.save()
+  expect(() => f.locator.getFfmpegPath()).toThrow('integrity-failed')
+  writeFileSync(f.path, f.original)
+  expect(f.locator.getFfmpegPath()).toBe(join(f.root, 'bin/ffmpeg'))
+})
+
+it.each([
+  ['malformed JSON', 'invalid-manifest'],
+  ['invalid schema', 'invalid-manifest'],
+  ['foreign platform', 'wrong-architecture'],
+  ['missing file', 'missing'],
+])('rejects a warm manifest with %s and recovers', (change, reason) => {
+  const f = warmWithFixedManifestStats()
+  if (change === 'missing file') rmSync(f.path)
+  else {
+    const text =
+      change === 'malformed JSON'
+        ? f.original.slice(1)
+        : change === 'invalid schema'
+          ? JSON.stringify({ ...f.manifest, schemaVersion: 2 })
+          : JSON.stringify({
+              ...f.manifest,
+              platform: process.platform === 'linux' ? 'win32' : 'linux',
+            })
+    writeFileSync(f.path, text.padEnd(f.original.length))
+  }
+  expect(() => f.locator.getFfmpegPath()).toThrow(`runtime-unavailable:ffmpeg:${reason}`)
+  writeFileSync(f.path, f.original)
+  expect(f.locator.getFfmpegPath()).toBe(join(f.root, 'bin/ffmpeg'))
+})
+
+it('reuses the parsed manifest and verified executable on unchanged lookups', () => {
+  const f = fixture()
+  const locator = f.locator()
+  const parse = vi.spyOn(RuntimeManifestSchema, 'parse')
+  const executable = realpathSync(join(f.root, 'bin/ffmpeg'))
+  for (let i = 0; i < 5; i++) locator.getFfmpegPath()
+  expect(parse).toHaveBeenCalledTimes(1)
+  expect(vi.mocked(readFileSync).mock.calls.filter(([file]) => file === executable)).toHaveLength(1)
 })
 
 it('describes the selected root without requiring an installed runtime', () => {
