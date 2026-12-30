@@ -242,7 +242,8 @@ test.each(['no-preference', 'reduce'] as const)(
       ])
       await ui.call('browser_click', { target: 'button[data-value="resources"]' })
       const recheck = ui.page.locator('.resource-actions .recheck-action')
-      await expect.poll(() => recheck.isEnabled()).toBe(true)
+      // First access checks the speech runtime, including Python imports, as in onboarding.
+      await expect.poll(() => recheck.isEnabled(), { timeout: 70_000 }).toBe(true)
       const recheckStyle = await themeButtonStyle(recheck)
       expect(themeActionStyles).toEqual([recheckStyle, recheckStyle])
       await ui.call('browser_click', { target: 'button[data-value="theme"]' })
