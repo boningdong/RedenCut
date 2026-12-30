@@ -38,17 +38,20 @@ Only recognition timings, text and segment differences are available in this mod
 ### Full analysis
 
 Use `"mode": "full"` or omit `mode` for full analysis.
-This requires the matching runtime's Python with CPU-only Torch, speech worker directory containing `models.json` and `src`, NLTK data containing `punkt_tab`, FFprobe beside FFmpeg and complete alignment and diarization model snapshots.
+This requires the matching runtime's Python with CPU-only Torch and `redencut_speech_worker` installed under `Lib/site-packages`, a worker root containing `models.json`, NLTK data containing `punkt_tab`, FFprobe beside FFmpeg and complete alignment and diarization model snapshots.
 Use the alignment snapshot for the selected language.
+Every Python child uses `PYTHONUTF8=1`, `PYANNOTE_METRICS_ENABLED=0`, offline Hugging Face and Transformers settings, and private work, home, profile, temporary and cache directories under `output/private`.
+The worker uses three Torch threads and one OpenBLAS thread throughout the matrix to match Windows worker verification.
+Preflight checks the installed package paths, CPU-only Torch, UTF-8 round trip and local sentence tables.
 
 ```json
 {
   "mode": "full",
   "revision": "replace-with-runtime-commit",
   "audio": "C:/fixtures/interview.wav",
-  "language": "en",
+  "language": "zh",
   "model": "C:/models/ggml-small.bin",
-  "alignment": "C:/models/alignment-en/snapshot",
+  "alignment": "C:/models/alignment-zh/snapshot",
   "diarization": "C:/models/diarization-default/snapshot",
   "cpu": "C:/runtime/cpu/whisper-cli.exe",
   "vulkan": "C:/runtime/vulkan/whisper-cli.exe",
@@ -56,12 +59,27 @@ Use the alignment snapshot for the selected language.
   "threads": [1, 2, 4, 8],
   "repetitions": 3,
   "python": "C:/runtime/python/python.exe",
-  "worker": "C:/runtime/speech-worker",
+  "worker": "C:/runtime",
   "nltk": "C:/runtime/nltk_data",
   "ffprobe": "C:/runtime/bin/ffprobe.exe",
   "output": "C:/benchmarks/interview-01"
 }
 ```
+
+### Validate full analysis before measuring
+
+Use an exclusive window with no competing Windows or WSL builds, tests, reviews or servicing.
+Make a separate full settings copy for smoke with a fresh output path and the same Mandarin conversation, models and executables as the intended matrix.
+
+```powershell
+npm.cmd run profile:speech -- smoke C:\benchmarks\smoke.json
+```
+
+This runs one untimed full analysis with Vulkan device 0, four host threads, CPU alignment and CPU speaker identification.
+Check exit 0, `smoke-result.json` with `status: passed`, `smoke-diagnostics.json` and `inputs.json`.
+Confirm correct Mandarin text, selected device, nonempty bounded aligned units and turns, multiple speakers and completed attribution.
+Smoke produces no comparison or benchmark timings and contributes no warm-up samples.
+Resolve any failure before retrying in a fresh directory.
 
 ### Run either mode
 
@@ -75,6 +93,8 @@ The example shows the default threads, device and repetitions.
 Keep these defaults for the standard comparison unless the Radeon has a different Vulkan index.
 Custom CPU lists must include four threads and at least one other distinct count.
 The Vulkan trial always uses four host threads.
+For the combined comparison run one full matrix per role in separate cleared windows with distinct outputs and caches.
+If a run is interrupted or overlaps competing work, exclude the entire run, retain diagnostics and repeat smoke before a new matrix.
 
 ## Read the evidence
 
@@ -92,6 +112,7 @@ Text comparison uses the exact joined transcript; segment, aligned unit and spea
 Insertions may shift later entries.
 Times within transcripts are seconds.
 Word counts cover word-granularity units; other granularities contribute to the aligned unit count.
+Full samples also include `analysis` with counts by granularity, model provenance, speaker count and attribution counts.
 Speaker labels are numbered by first appearance for comparison.
 No particular speed or text equality is assumed.
 

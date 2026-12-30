@@ -7,9 +7,9 @@ import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { Settings, compare, schedule, summarize } from './SpeechMatrix'
 import { invocation, observedDevice, parseTranscript, recognize } from './WhisperBenchmark'
-import { identities } from './WindowsSpeechRuntime'
+import { identities, workerOptions } from './WindowsSpeechRuntime'
 import { pcmWaveDuration } from './PcmWaveDuration'
-import { measureRecognition, measureTrial } from './SpeechTrial'
+import { measureRecognition, measureTrial, smoke, workerPhase } from './SpeechTrial'
 import type { SpeechWorkerRequest, SpeechWorkerResult } from '../../src/shared/speechWorker.types'
 
 const config = Settings.parse({
@@ -71,6 +71,45 @@ void test('only explicit recognition mode permits omitted worker settings', () =
   for (const mode of [undefined, 'full', 'other'])
     assert.throws(() => Settings.parse({ ...recognition, mode }))
   assert.throws(() => Settings.parse({ ...config, mode: 'recognition' }))
+})
+
+void test('isolates Python work, profile and caches before preflight without inheriting credentials', async (t) => {
+  assert.equal(config.mode, 'full')
+  const dir = mkdtempSync(join(tmpdir(), 'worker-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const parent = { ...process.env }
+  const { env, cwd } = await workerOptions({ ...config, output: dir })
+  assert.deepEqual({ ...process.env }, parent)
+  for (const path of [
+    cwd,
+    ...[
+      'TEMP',
+      'TMP',
+      'HOME',
+      'USERPROFILE',
+      'APPDATA',
+      'LOCALAPPDATA',
+      'HF_HOME',
+      'TORCH_HOME',
+      'MPLCONFIGDIR',
+      'XDG_CACHE_HOME',
+    ].map((key) => env[key]),
+  ]) {
+    assert.ok(path && path.startsWith(join(dir, 'private')) && existsSync(path))
+  }
+  for (const name of ['HF_TOKEN', 'PYTHONPATH', 'GGML_VK_DISABLE_COOPMAT'])
+    assert.equal(env[name], undefined)
+  for (const name of [
+    'PYTHONUTF8',
+    'HF_HUB_OFFLINE',
+    'TRANSFORMERS_OFFLINE',
+    'PYTHONDONTWRITEBYTECODE',
+    'PYTHONNOUSERSITE',
+  ])
+    assert.equal(env[name], '1')
+  assert.equal(env.PYANNOTE_METRICS_ENABLED, '0')
+  assert.equal(env.NLTK_DATA, config.nltk)
+  await assert.rejects(workerOptions({ ...config, output: dir }), /EEXIST/)
 })
 
 void test('recognition uses only common files, with isolated Vulkan overrides in diagnostics', async (t) => {
@@ -223,6 +262,20 @@ void test('excludes warmups, reports range and median, rejects partial matrices'
   const report = summarize(plan, samples)
   assert.deepEqual(report.summary[0].recognition, { min: 1, median: 3, max: 5 })
   assert.equal(report.summary[0].total?.median, 13)
+  assert.equal(report.summary[0].alignment?.median, 2)
+  assert.equal(report.summary[0].diarization?.median, 3)
+  assert.throws(
+    () => summarize(plan, [{ ...samples[0], mode: 'recognition' }, ...samples.slice(1)]),
+    /Incomplete/,
+  )
+  assert.throws(
+    () =>
+      summarize(plan, [
+        { ...samples[0], times: { ...samples[0].times, total: 1 } },
+        ...samples.slice(1),
+      ]),
+    /timing/,
+  )
   assert.throws(() => summarize(plan, samples.slice(1)), /Incomplete/)
 })
 
@@ -312,10 +365,12 @@ void test('times the coordinator through both CPU phases and propagates worker e
   assert.equal(config.mode, 'full')
   const requests: SpeechWorkerRequest[] = []
   const result = parseTranscript(raw, config, 1, [])
-  const provenance = result.provenance
+  const provenance = { ...result.provenance, engineId: 'whisperx', modelVersion: 'fixture' }
+  const speakerProvenance = { ...provenance, engineId: 'pyannote.audio' }
   const run = async (request: SpeechWorkerRequest): Promise<SpeechWorkerResult> =>
     request.phase === 'alignment'
       ? {
+          phase: 'alignment',
           alignment: {
             units: [
               {
@@ -329,7 +384,10 @@ void test('times the coordinator through both CPU phases and propagates worker e
             provenance,
           },
         }
-      : { diarization: { turns: output.turns, provenance } }
+      : {
+          phase: 'diarization',
+          diarization: { turns: output.turns, provenance: speakerProvenance },
+        }
   const measure = (worker: typeof run) => {
     const ticks = [0, 1, 3, 5, 9, 10, 18, 20]
     return measureTrial(
@@ -353,6 +411,13 @@ void test('times the coordinator through both CPU phases and propagates worker e
     ],
   )
   assert.deepEqual(compare(output, sample.output).turnChanges, [])
+  assert.throws(() => workerPhase({ ...requests[0], config: { device: 'cuda' } }), /CPU/)
+  assert.equal(sample.analysis.granularities.word, 1)
+  assert.equal(sample.analysis.attribution.completed, 1)
+  await assert.rejects(
+    measure(async (request) => ({ ...(await run(request)), phase: 'diarization' })),
+    /Wrong worker phase/,
+  )
   await assert.rejects(
     measure(async () => {
       throw new Error('worker failed')
@@ -361,9 +426,54 @@ void test('times the coordinator through both CPU phases and propagates worker e
   )
   await assert.rejects(
     measure(async (request) =>
-      request.phase === 'alignment' ? run(request) : { diarization: { turns: [], provenance } },
+      request.phase === 'alignment'
+        ? run(request)
+        : { phase: 'diarization', diarization: { turns: [], provenance } },
     ),
     /diarization/,
+  )
+  const zh = { ...config, language: 'zh' as const }
+  const text = '语音测试'
+  const chinese = {
+    ...result,
+    text,
+    detectedLanguage: 'zh',
+    evidence: [{ ...result.evidence[0], text }],
+  }
+  const fingerprint = { sha256: 'a'.repeat(64), byteLength: 10, modifiedTimeMs: 10 }
+  const smokeRequests: SpeechWorkerRequest[] = []
+  const check = await smoke(
+    zh,
+    fingerprint,
+    1,
+    async () => ({ observed: 'Vulkan0', result: chinese }),
+    { run },
+    smokeRequests,
+  )
+  assert.equal(check.status, 'passed')
+  assert.equal(check.analysis.speakers, 2)
+  assert.equal('times' in check, false)
+  assert.equal('summary' in check, false)
+  const line = Buffer.from(JSON.stringify(smokeRequests[0]), 'utf8').toString('utf8')
+  assert.equal(JSON.parse(line).alignmentSegments[0].text, text)
+  await assert.rejects(
+    smoke(zh, fingerprint, 1, async () => ({ observed: 'Vulkan0', result }), { run }, []),
+    /Mandarin/,
+  )
+  await assert.rejects(
+    smoke(
+      zh,
+      fingerprint,
+      1,
+      async () => ({ observed: 'Vulkan0', result: chinese }),
+      {
+        run: async () => {
+          throw new Error('missing worker model')
+        },
+      },
+      [],
+    ),
+    /missing worker model/,
   )
 })
 
@@ -384,4 +494,29 @@ void test('missing fixture exits unsuccessfully and retains failure without a co
   assert.equal(result.status, 1, result.stderr)
   assert.match(readFileSync(join(destination, 'failure.json'), 'utf8'), /ENOENT/)
   assert.equal(existsSync(join(destination, 'results.json')), false)
+  const smokeDir = join(dir, 'smoke')
+  const file = join(dir, 'input')
+  writeFileSync(file, 'placeholder')
+  writeFileSync(
+    settings,
+    JSON.stringify({
+      ...config,
+      language: 'zh',
+      audio: file,
+      cpu: file,
+      vulkan: file,
+      model: file,
+      alignment: join(dir, 'missing-model'),
+      output: smokeDir,
+    }),
+  )
+  const failed = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', 'scripts/performance/ProfileSpeech.ts', 'smoke', settings],
+    { encoding: 'utf8' },
+  )
+  assert.equal(failed.status, 1, failed.stderr)
+  assert.match(readFileSync(join(smokeDir, 'failure.json'), 'utf8'), /missing-model/)
+  for (const name of ['results.json', 'summary.txt', 'smoke-result.json'])
+    assert.equal(existsSync(join(smokeDir, name)), false)
 })
