@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { AppRuntimeLocator } from './AppRuntimeLocator'
 
 const roots: string[] = []
@@ -124,7 +124,7 @@ it('describes the selected root without requiring an installed runtime', () => {
     appPath,
     env: { REDENCUT_RUNTIME_ROOT: '/opt/custom-runtime' },
   })
-  expect(overridden.getLocation().displayPath).toBe('/opt/custom-runtime')
+  expect(overridden.getLocation().displayPath).toBe(resolve('/opt/custom-runtime'))
 })
 
 it('uses bundled NLTK data even when the user supplies a different data directory', () => {
