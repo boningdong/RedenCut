@@ -21,6 +21,7 @@
   },
   "include": [
     "*.config.ts",
+    "scripts/performance/**/*.ts",
     "vitest.config.*.ts",
     "src/main/**/*",
     "src/preload/**/*",
