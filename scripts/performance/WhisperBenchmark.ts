@@ -30,6 +30,23 @@ export function invocation(config: Settings, trial: Trial, prefix: string) {
 }
 
 // whisper.cpp v1.9.3 prints "using" before backend initialization can fail.
+function requireModelAllocation(log: string, expected: string) {
+  let found = false
+  for (const line of log.split(/\r?\n/)) {
+    const allocation = /^whisper_model_load:\s+(CPU|Vulkan\d+)\s+total size\b(.*)$/.exec(line)
+    if (!allocation) continue
+    const [, backend, diagnostic] = allocation
+    const size = Number(/^\s*=\s*(\d+(?:\.\d+)?)\s+MB\s*$/.exec(diagnostic)?.[1])
+    if (!Number.isFinite(size) || size <= 0)
+      throw new Error(`Invalid ${backend} model allocation: ${diagnostic}`)
+    // A Vulkan model can also have CPU buffers, but no other GPU may be selected.
+    if (backend !== 'CPU' && backend !== expected)
+      throw new Error(`Conflicting model allocation: expected ${expected}, got ${backend}`)
+    if (backend === expected) found = true
+  }
+  if (!found) throw new Error(`Missing ${expected} model allocation`)
+}
+
 export function observedDevice(log: string, trial: Trial) {
   function requireValue(pattern: RegExp, expected: string, label: string) {
     const values = Array.from(log.matchAll(pattern), (match) => match[1].trim())
@@ -45,11 +62,8 @@ export function observedDevice(log: string, trial: Trial) {
   if (/failed to initialize|device lost|fall(?:ing)? back to CPU|CPU fallback/i.test(log))
     throw new Error('Backend failure or CPU fallback')
   if (trial.device === null) {
-    if (
-      /whisper_backend_init_gpu: using |Vulkan\d+ total size/.test(log) ||
-      !/^whisper_model_load:\s+CPU\s+total size\s*=/m.test(log)
-    )
-      throw new Error('Expected CPU model allocation without GPU use')
+    if (/whisper_backend_init_gpu: using /.test(log)) throw new Error('Unexpected GPU use')
+    requireModelAllocation(log, 'CPU')
     return 'CPU'
   }
   if (/whisper_backend_init_gpu: no GPU found/i.test(log)) throw new Error('No GPU found')
@@ -60,11 +74,7 @@ export function observedDevice(log: string, trial: Trial) {
     backend,
     'selected Vulkan backend',
   )
-  requireValue(
-    /^whisper_model_load:\s+(Vulkan\d+)\s+total size\s*=/gm,
-    backend,
-    'Vulkan model allocation',
-  )
+  requireModelAllocation(log, backend)
   const names = Array.from(
     log.matchAll(new RegExp(`^ggml_vulkan: ${trial.device} = ([^|\\r\\n]+)`, 'gm')),
     (m) => m[1].trim(),

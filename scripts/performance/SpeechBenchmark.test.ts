@@ -128,6 +128,44 @@ void test('requires selected backend and allocation tied to the correct device',
   assert.throws(() => observedDevice(gpuLog, cpu))
 })
 
+for (const [backend, log, trial] of [
+  ['CPU', cpuLog, cpu],
+  ['Vulkan0', gpuLog, gpu],
+] as const) {
+  void test(`${backend} requires complete, positive, finite model allocations`, () => {
+    const crlf = log.replaceAll('\n', '\r\n')
+    assert.ok(observedDevice(crlf.replace('75.00 MB', '    0.01 MB'), trial).startsWith(backend))
+    for (const size of [
+      '0.00 MB',
+      '-1 MB',
+      'invalid MB',
+      'NaN MB',
+      'Infinity MB',
+      '1e999 MB',
+      `${'9'.repeat(310)}.00 MB`,
+      '12.3.4 MB',
+      '12 MB trailing',
+      '12',
+      '12 GB',
+      '',
+      '\r\n12 MB',
+    ]) {
+      const invalid = crlf.replace('75.00 MB', size)
+      assert.throws(() => observedDevice(invalid, trial), /allocation/, size)
+      assert.throws(() => observedDevice(`${crlf}\r\n${invalid}`, trial), /allocation/, size)
+    }
+  })
+}
+
+void test('a CPU allocation cannot substitute for Vulkan or conceal conflicting GPU evidence', () => {
+  const mixed = `${gpuLog}\nwhisper_model_load: CPU total size = 4.00 MB`
+  assert.match(observedDevice(mixed, gpu), /Vulkan0/)
+  assert.throws(() => observedDevice(mixed.replace('75.00', '0.00'), gpu), /allocation/)
+  const other = '\nwhisper_model_load: Vulkan1 total size = 75.00 MB'
+  assert.throws(() => observedDevice(mixed + other, gpu), /allocation/)
+  assert.throws(() => observedDevice(cpuLog + other, cpu), /allocation/)
+})
+
 void test('rejects malformed or empty outputs and invalid bounds', () => {
   for (const invalid of [
     {},
