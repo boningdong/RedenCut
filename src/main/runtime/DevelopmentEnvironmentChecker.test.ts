@@ -2,9 +2,10 @@ import type { DevelopmentEnvironment } from '../../shared/developmentEnvironment
 import { expect, test, vi } from 'vitest'
 import { DevelopmentEnvironmentChecker } from './DevelopmentEnvironmentChecker'
 import { AppRuntimeLocator } from './AppRuntimeLocator'
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import * as commands from '../processes/LoggedCommand'
 function locator() {
   const runtime = new AppRuntimeLocator({ packaged: false, resourcesPath: '', appPath: '' })
   for (const [method, path] of Object.entries({
@@ -100,12 +101,7 @@ test('a late resource read after shutdown never starts new runtime probes', asyn
 
 test('shutdown terminates real child processes owned by the default probe', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'redencut-runtime-probes-'))
-  const executable = join(directory, 'probe')
-  await writeFile(
-    executable,
-    `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(directory)} + '/' + process.pid, ''); setInterval(() => {}, 1000)\n`,
-    { mode: 0o755 },
-  )
+  const executable = join(__dirname, '__fixtures__', 'LongRunningProbe.mjs')
   const runtime = locator()
   for (const method of [
     'getFfmpegPath',
@@ -115,6 +111,12 @@ test('shutdown terminates real child processes owned by the default probe', asyn
     'getSpeechPythonPath',
   ] as const)
     vi.mocked(runtime[method]).mockReturnValue(executable)
+  const execute = commands.executeLogged
+  const probe = vi
+    .spyOn(commands, 'executeLogged')
+    .mockImplementation((file, args, options) =>
+      execute(process.execPath, [file, directory, ...args], options),
+    )
   const checker = new DevelopmentEnvironmentChecker(runtime)
   const checking = checker.check()
   const childPids = async () =>
@@ -127,6 +129,8 @@ test('shutdown terminates real child processes owned by the default probe', asyn
       for (const pid of await childPids()) expect(() => process.kill(pid, 0)).toThrow()
     })
   } finally {
+    probe.mockRestore()
+    await checker.shutdown()
     for (const pid of await childPids()) {
       try {
         process.kill(pid, 'SIGKILL')
