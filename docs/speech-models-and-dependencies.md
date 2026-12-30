@@ -36,8 +36,8 @@ The application resolves verified paths and passes them to the Python worker; th
 | English alignment         | `facebook/wav2vec2-base-960h`                            | UI or CLI; public                            | No; user download              |
 | Speaker separation        | `pyannote/speaker-diarization-community-1`               | Authorized developer/release CLI acquisition | Yes; pinned model in Resources |
 
-Model weights are separate from runtime tools.
-`setup:runtime` prepares FFmpeg, FFprobe, whisper-cli, pinned Python and its locked libraries; it does not install model weights or request Hugging Face access.
+The application models listed in `speech-worker/models.json` are provisioned separately from runtime tools.
+`setup:runtime` prepares FFmpeg, FFprobe, whisper-cli, pinned Python and its locked libraries; it does not install those application models or request Hugging Face access.
 Model-free worker unit tests use a separate Python 3.11 environment containing only the locked `unit` dependency group; see [Python unit environment](continuous-integration.md#python-unit-environment).
 Whisper is invoked as a native executable; alignment and diarization run in the managed Python worker with WhisperX, PyTorch and pyannote.audio.
 Prepared inference is offline and does not receive Hugging Face credentials.
@@ -129,7 +129,14 @@ $env:PYANNOTE_METRICS_ENABLED = "0"
 
 For offline inference set `REDENCUT_SPEECH_MANIFEST` to `$root\models.json`, `REDENCUT_MODELS_PATH` to the separately provisioned models directory and both `HF_HUB_OFFLINE` and `TRANSFORMERS_OFFLINE` to `1`.
 Run the same interpreter with `-B -I -X utf8 -m redencut_speech_worker` and supply a worker request on stdin.
-This development component has no installation manifest or model weights.
+This development component has no runtime installation manifest and excludes the separately provisioned transcription, alignment and diarization weights.
+
+Two Python wheels bundle voice activity detection (VAD) models under `python\Lib\site-packages`.
+Include both files in the license inventory before redistribution:
+
+- faster-whisper: `faster_whisper/assets/silero_vad_v6.onnx`
+- WhisperX: `whisperx/assets/pytorch_model.bin`
+
 Windows uses the PyAV 15.1.0 wheel because 14.4.0 has no Windows CPython 3.11 wheel.
 Its private `av.libs` includes separate FFmpeg, x264 and x265 binaries; review their licensing and corresponding source obligations before redistribution.
 
