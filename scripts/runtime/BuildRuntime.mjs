@@ -23,6 +23,7 @@ import { promisify } from 'node:util'
 import { createDarwinArm64BuildPlan, requireSupportedBuildTarget } from './RuntimeBuildPlan.mjs'
 import { buildWindowsAudio } from './BuildWindowsAudio.mjs'
 import { buildWindowsWhisper } from './BuildWindowsWhisper.mjs'
+import { buildWindowsWorker } from './BuildWindowsWorker.mjs'
 import { stageNltkData } from './NltkData.mjs'
 import { readRuntimeLock, verifyPythonDependencyInputs } from './RuntimeLock.mjs'
 import { downloadRuntimeSource } from './DownloadRuntimeSource.mjs'
@@ -707,6 +708,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const components = new Map([
     ['audio', buildWindowsAudio],
     ['whisper', buildWindowsWhisper],
+    ['worker', (root) => buildWindowsWorker(root, bootstrapUv)],
   ])
   const component = args.length === 2 && args[0] === '--component' && components.get(args[1])
   const bundleRoot = component

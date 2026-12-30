@@ -14,8 +14,8 @@
     }
   },
   "pythonDependencies": {
-    "pyprojectSha256": "941ac0d7687493c4eab42165ad7230d2b59e5eec33dee28aab7089ad5edd4eb9",
-    "uvLockSha256": "adb64492bb3fb5bdd6774c8a84af28987b202d4a5eb24a26e9cac99a93ffeaf0"
+    "pyprojectSha256": "88e9ea48ed853dad89885ad0cdc4636affd411fc392e58c18a1107a561075eaf",
+    "uvLockSha256": "e3dd19fcc6dfd13c46df12e1904904a1ee25966f0b0712adeac21dd50e3035bc"
   },
   "sources": {
     "ffmpeg": {
@@ -77,7 +77,25 @@
   },
   "platformOverrides": {
     "win32": {
+      "sources": {
+        "pythonDistribution": {
+          "version": "3.11.16+20260901",
+          "license": "PSF-2.0 AND MPL-2.0",
+          "archive": "cpython-3.11.16+20260901-x86_64-pc-windows-msvc-install_only.tar.gz",
+          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.11.16%2B20260901-x86_64-pc-windows-msvc-install_only.tar.gz",
+          "sha256": "6be524fa6752af802146a4adc7d098565425b0b1c166e19a5a7a4c8cccb86bf6"
+        }
+      },
       "buildTools": {
+        "uv": {
+          "version": "0.12.12",
+          "license": "Apache-2.0 OR MIT",
+          "archive": "uv-0.12.12-x86_64-pc-windows-msvc.zip",
+          "url": "https://github.com/astral-sh/uv/releases/download/0.12.12/uv-x86_64-pc-windows-msvc.zip",
+          "sha256": "3d54912924c36e862c14f427d04f2ed70a99e8001d1c30caa101f6d5711626d5",
+          "executable": "uv.exe",
+          "executableSha256": "efb9599543b26b3ea5adc1649bef69788633d9cc25c6cfd97b799e4dfa0c2cfb"
+        },
         "cmake": {
           "version": "4.5.2",
           "archive": "cmake-4.5.2-windows-x86_64.zip",

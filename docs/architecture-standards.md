@@ -137,6 +137,8 @@
 - On Windows, the managed `whisper-cli` is the required CPU executable; optional `whisper-vulkan` uses device 0 when the system loader is present.
   The CLI can use CPU when no GPU is available; the adapter retries explicit Vulkan failures once on the independent CPU binary and preserves cancellation and input errors.
 - SpeechAnalysisCoordinator runs transcription and Chinese/English alignment, with optional diarization based on snapshotted preferences.
+  Windows alignment and diarization always use CPU, independent of the recognition backend.
+  The portable interpreter registers its sibling `bin` directory for native DLL loading within the Python child process.
 - New speech artifacts explicitly distinguish skipped-disabled diarization from completed results; existing v1 artifacts remain readable.
 - Skipped analysis uses source-track presentation without fabricated speaker results; settings changes preserve existing analysis and user overrides.
 - Analysis consumes provisioned resources and never implicitly downloads or authenticates.

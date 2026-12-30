@@ -15,6 +15,10 @@ export function createManagedPythonEnvironment(runtimeRoot, sourceEnvironment = 
   const environment = createSanitizedRuntimeEnvironment(sourceEnvironment)
   environment.PYTHONNOUSERSITE = '1'
   environment.PYTHONDONTWRITEBYTECODE = '1'
+  if (process.platform === 'win32') {
+    environment.PYTHONUTF8 = '1'
+    environment.PYANNOTE_METRICS_ENABLED = '0'
+  }
   environment.PATH = join(runtimeRoot, 'bin')
   environment.NLTK_DATA = join(runtimeRoot, 'nltk_data')
   return environment
