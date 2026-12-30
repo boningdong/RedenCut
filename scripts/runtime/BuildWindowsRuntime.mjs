@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { cp, lstat, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { buildWindowsAudio } from './BuildWindowsAudio.mjs'
 import { buildWindowsWhisper } from './BuildWindowsWhisper.mjs'
@@ -7,7 +7,7 @@ import { buildWindowsWorker } from './BuildWindowsWorker.mjs'
 import { readRuntimeLock, verifyPythonDependencyInputs } from './RuntimeLock.mjs'
 import { validateRuntimeManifest } from './RuntimeManifest.mjs'
 
-export function windowsManifest(lock, files) {
+export function windowsManifest(lock, files, pyav) {
   const inventory = new Set(files.map(({ path }) => path))
   if (files.some(({ path }) => /^sdk\//i.test(path)))
     throw new Error('Build-only audio SDK in runtime')
@@ -21,6 +21,9 @@ export function windowsManifest(lock, files) {
   for (const path of [
     ...Object.values(executables),
     'inputs.json',
+    'inventory.json',
+    'build.sh',
+    'build_pyav.py',
     'worker-inputs.json',
     'whisper/inputs.json',
     'whisper/LICENSE',
@@ -33,7 +36,17 @@ export function windowsManifest(lock, files) {
     if (!inventory.has(path)) throw new Error(`Missing Windows component file: ${path}`)
   }
   const { ffmpeg, lame, whisperCpp, pythonDistribution } = lock.sources
-  const sources = { ffmpeg, lame, whisperCpp, pythonDistribution, punktTab: lock.data.punktTab }
+  // The worker resolves the Windows sdist from uv.lock; the shared PyAV pin targets Darwin.
+  if (files.find(({ path }) => path === 'build_pyav.py').sha256 !== pyav?.recipeSha256)
+    throw new Error('Windows PyAV recipe hash mismatch')
+  const sources = {
+    ffmpeg,
+    lame,
+    whisperCpp,
+    pythonDistribution,
+    pyav,
+    punktTab: lock.data.punktTab,
+  }
   const digest = createHash('sha256').update(JSON.stringify(files)).digest('hex')
   return validateRuntimeManifest({
     schemaVersion: 1,
@@ -92,7 +105,8 @@ export async function buildWindowsRuntime({
     const output = await buildWindowsWorker(work, bootstrapUv)
     await rename(whisper, join(output, 'whisper'))
     onProgress({ label: 'Inventorying Windows runtime' })
-    const manifest = windowsManifest(lock, await listFiles(output))
+    const { pyav } = JSON.parse(await readFile(join(output, 'worker-inputs.json'), 'utf8'))
+    const manifest = windowsManifest(lock, await listFiles(output), pyav)
     await writeFile(join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
     await rename(output, bundle)
     return bundle

@@ -10,6 +10,13 @@ import { validateRuntimeDirectory } from './RuntimeVerifier.mjs'
 import { probeRuntimeLoads } from './ProbeRuntimeLoads.mjs'
 
 const lock = await readRuntimeLock({ platform: 'win32' })
+const pyav = {
+  version: '15.1.0',
+  license: 'BSD-3-Clause',
+  url: 'https://example.org/av.tar.gz',
+  sha256: 'b'.repeat(64),
+  recipeSha256: 'a'.repeat(64),
+}
 const paths = [
   'bin/ffmpeg.exe',
   'bin/ffprobe.exe',
@@ -19,6 +26,8 @@ const paths = [
   'whisper/cpu/whisper-cli.exe',
   'whisper/vulkan/whisper-cli.exe',
   'inputs.json',
+  'inventory.json',
+  'build.sh',
   'whisper/inputs.json',
   'worker-inputs.json',
   'models.json',
@@ -32,7 +41,12 @@ const paths = [
 
 test('Windows composition preserves worker provenance, excludes the audio SDK and binds generation to inventory', () => {
   const files = paths.map((path) => ({ path, sha256: 'a'.repeat(64) }))
-  const manifest = windowsManifest(lock, files)
+  const manifest = windowsManifest(lock, files, pyav)
+  assert.equal(manifest.components.find((c) => c.name === 'pyav').sourceSha256, pyav.sha256)
+  assert.throws(
+    () => windowsManifest(lock, files, { ...pyav, recipeSha256: 'c'.repeat(64) }),
+    /recipe hash mismatch/,
+  )
   assert.equal(manifest.executables.python, 'python/python.exe')
   assert.equal(manifest.executables['whisper-cli'], 'whisper/cpu/whisper-cli.exe')
   assert.equal(manifest.executables['whisper-vulkan'], 'whisper/vulkan/whisper-cli.exe')
@@ -54,7 +68,7 @@ test('Windows composition preserves worker provenance, excludes the audio SDK an
       windowsManifest(lock, [...files, { path: 'sdk/include/header.h', sha256: 'b'.repeat(64) }]),
     /audio SDK/,
   )
-  assert.notEqual(manifest.runtimeId, windowsManifest(lock, files.slice(0, -1)).runtimeId)
+  assert.notEqual(manifest.runtimeId, windowsManifest(lock, files.slice(0, -1), pyav).runtimeId)
 })
 
 test('Windows verification rejects unrecorded DLLs and modified worker provenance', async (t) => {
@@ -67,7 +81,10 @@ test('Windows verification rejects unrecorded DLLs and modified worker provenanc
     await writeFile(file, path)
     files.push({ path, sha256: await sha256File(file) })
   }
-  const manifest = windowsManifest(lock, files)
+  const manifest = windowsManifest(lock, files, {
+    ...pyav,
+    recipeSha256: await sha256File(join(root, 'build_pyav.py')),
+  })
   await writeFile(join(root, 'manifest.json'), JSON.stringify(manifest))
   assert.deepEqual(await validateRuntimeDirectory(root), manifest)
   const extra = join(root, 'bin', 'unknown.dll')
