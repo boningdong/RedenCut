@@ -81,6 +81,24 @@ Move the component aside before rebuilding; the build leaves existing outputs in
 The verification command copies `bin` into a temporary Unicode path, restricts PATH to System32 and tests WAV, MP3 and AAC/M4A encoding, probing and decoding.
 This component has no runtime manifest and cannot be installed with `setup:runtime`.
 
+#### Windows functional checks
+
+The Windows job in [PR and main checks](../.github/workflows/pr.yml) builds and verifies this component after the renderer and Electron Settings checks.
+To reproduce the audio checks in a disposable checkout, run `npm.cmd ci` and `npm.cmd run build`, build and verify the component as above, then run:
+
+```powershell
+node.exe --import tsx scripts/ci/StageWindowsAudio.mjs
+$env:REDENCUT_RUNTIME_ROOT = "$PWD\.runtime\ci-audio"
+npm.cmd run test:integration
+node.exe --import tsx scripts/ci/WindowsAudio.mjs
+```
+
+Staging copies the binaries and creates an audio-only manifest in `.runtime/ci-audio`, refusing an existing destination.
+Use a fresh PowerShell process for the override and discard the staged copy after testing.
+The Electron check imports a WAV, splits and mutes a segment, saves and reopens the project in another process, then measures silence and retained audio in the decoded export.
+Real playback capture still requires the Linux Docker harness.
+These checks do not cover recognition, crash recovery or installer behavior.
+
 ## Shared directory and path selection
 
 Path precedence is **`--models-path` > `REDENCUT_MODELS_PATH` > application default**.
