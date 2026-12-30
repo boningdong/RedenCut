@@ -18,6 +18,24 @@ jobs:
     uses: ./.github/workflows/_code-quality.yml
   build:
     uses: ./.github/workflows/_build.yml
+  windows:
+    name: Windows x64 build and editor tests
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Exercise editor components, interactions, state and timeline logic
+        run: npm run test:unit -- src/renderer
+      - name: Verify onboarding and language persistence across Electron restarts
+        run: node scripts/ci/WindowsSettings.mjs
   unit:
     uses: ./.github/workflows/_unit-tests.yml
   integration:
