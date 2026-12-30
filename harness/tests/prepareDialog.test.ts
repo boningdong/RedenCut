@@ -76,13 +76,15 @@ test('rejects fixture symlink escapes and non-files', () => {
   writeFileSync(join(root, 'outside.wav'), 'outside')
   symlinkSync(join(root, 'outside.wav'), join(fixtures, 'escape.wav'))
   mkdirSync(join(fixtures, 'directory.wav'))
-  for (const filename of ['escape.wav', 'directory.wav'])
+  for (const filename of ['escape.wav', 'directory.wav']) {
     expect(() =>
       prepareDialog(root, run, 1, {
         purpose: 'import-audio',
         selection: { type: 'file', filename },
       }),
     ).toThrow()
+    expect(existsSync(join(run, 'generation-1/dialogs/pending.json'))).toBe(false)
+  }
 })
 test('save cannot overwrite and open requires an existing project directory within the run', () => {
   const { root, run, mailbox } = setup()
