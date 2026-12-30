@@ -10,6 +10,7 @@ import { invocation, observedDevice, parseTranscript, recognize } from './Whispe
 import { identities, workerOptions } from './WindowsSpeechRuntime'
 import { pcmWaveDuration } from './PcmWaveDuration'
 import { measureRecognition, measureTrial, smoke, workerPhase } from './SpeechTrial'
+import { inspectAlignment } from './AlignmentOrdering'
 import type { SpeechWorkerRequest, SpeechWorkerResult } from '../../src/shared/speechWorker.types'
 
 const config = Settings.parse({
@@ -249,11 +250,26 @@ void test('rotates identical inputs with isolated CPU and Vulkan arguments', () 
 })
 
 void test('excludes warmups, reports range and median, rejects partial matrices', () => {
+  const projection = [{ ...output.units[0], transcriptUnitIds: ['one'] }]
+  const evidence = {
+    duration: 1,
+    canonical: [{ id: 'one', text: 'Hello', kind: 'speech' as const }],
+    segments: output.segments,
+    worker: projection,
+    artifact: projection,
+    attributionInput: projection,
+    unaligned: [],
+  }
+  const ordering = inspectAlignment(evidence, output)
   const samples = plan.map((trial) => {
     const ms = [100, 5, 1, 3][trial.round]
     return {
       ...trial,
       mode: 'full' as const,
+      evidence,
+      ordering,
+      alignmentOrdering: ordering.alignmentOrdering,
+      performanceValidity: 'VALID' as const,
       observed: 'test',
       times: { recognition: ms, alignment: 2, diarization: 3, total: ms + 10 },
       output,
@@ -380,7 +396,7 @@ void test('times the coordinator through both CPU phases and propagates worker e
                 transcriptUnitIds: [request.transcriptUnits![0].id],
               },
             ],
-            unalignedTranscriptUnitIds: [],
+            unalignedTranscriptUnitIds: request.transcriptUnits!.slice(1).map((u) => u.id),
             provenance,
           },
         }

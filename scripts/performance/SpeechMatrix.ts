@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { isAbsolute } from 'node:path'
+import { orderingReport } from './OrderingReport'
+import type { Assessment } from './OrderingReport'
 
 const path = z.string().refine(isAbsolute, 'Expected absolute path')
 const commonSettings = z
@@ -64,23 +66,25 @@ export type Output = Transcript & {
 export type Times = Record<'recognition' | 'alignment' | 'diarization' | 'total', number>
 export type Sample = Trial & { observed: string } & (
     | { mode: 'recognition'; times: Pick<Times, 'recognition'>; output: Transcript }
-    | { mode: 'full'; times: Times; output: Output }
+    | ({ mode: 'full'; times: Times; output: Output } & Assessment)
   )
 
 export function validateIntervals(name: string, intervals: Interval[], duration: number) {
-  if (
-    !intervals.length ||
-    intervals.some(
-      ({ sourceStart, sourceEnd }, i) =>
-        !(
-          sourceStart >= 0 &&
-          sourceStart < sourceEnd &&
-          sourceEnd <= duration &&
-          (i === 0 || sourceStart >= intervals[i - 1].sourceStart)
-        ),
-    )
-  )
-    throw new Error(`Empty, unordered or out-of-bounds ${name}`)
+  if (!intervals.length) throw new Error(`Empty ${name}`)
+  intervals.forEach(({ sourceStart, sourceEnd }, i) => {
+    if (!(
+      Number.isFinite(duration) &&
+      Number.isFinite(sourceStart) &&
+      Number.isFinite(sourceEnd) &&
+      sourceStart >= 0 &&
+      sourceStart < sourceEnd &&
+      sourceEnd <= duration &&
+      (!i || sourceStart >= intervals[i - 1].sourceStart)
+    ))
+      throw new Error(
+        `Unordered or out-of-bounds ${name} interval ${i + 1}: ${sourceStart}..${sourceEnd} / ${duration}`,
+      )
+  })
 }
 
 function canonicalTurns(turns: Output['turns']) {
@@ -129,7 +133,11 @@ function stats(values: number[]) {
   }
 }
 
-export function summarize(plan: Trial[], samples: Sample[]) {
+export function summarize(
+  plan: Trial[],
+  samples: Sample[],
+  smoke?: Assessment & { output: Output },
+) {
   if (
     !plan.length ||
     samples.length !== plan.length ||
@@ -216,5 +224,13 @@ export function summarize(plan: Trial[], samples: Sample[]) {
       ].join(' | '),
     ),
   ].join('\n')
+  if (control.mode === 'full') {
+    const { text, ...quality } = orderingReport(
+      samples.filter((s) => s.mode === 'full'),
+      control,
+      smoke,
+    )
+    return { mode, comparisons, summary, table: `${table}\n${text}`, ...quality }
+  }
   return { mode, comparisons, summary, table }
 }
