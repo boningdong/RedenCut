@@ -21,6 +21,7 @@ export const RuntimeManifestSchema = z
       ffmpeg: runtimePath,
       ffprobe: runtimePath,
       'whisper-cli': runtimePath.optional(),
+      'whisper-vulkan': runtimePath.optional(),
       python: runtimePath.optional(),
       uv: runtimePath.optional(),
     }),

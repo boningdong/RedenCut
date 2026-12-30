@@ -40,8 +40,8 @@ export class AppRuntimeLocator {
   getFfprobePath(): string {
     return this.validator.resolve('ffprobe')
   }
-  getWhisperExecutablePath(): string {
-    return this.validator.resolve('whisper-cli')
+  getWhisperExecutablePath(variant: 'whisper-cli' | 'whisper-vulkan' = 'whisper-cli'): string {
+    return this.validator.resolve(variant)
   }
   getUvPath(): string {
     return this.validator.resolve('uv')
@@ -77,9 +77,11 @@ export function getFfmpegPath(): string {
 export function getFfprobePath(): string {
   return runtime().getFfprobePath()
 }
-export function getWhisperPath(): string | null {
+export function getWhisperPath(
+  variant: 'whisper-cli' | 'whisper-vulkan' = 'whisper-cli',
+): string | null {
   try {
-    return runtime().getWhisperExecutablePath()
+    return runtime().getWhisperExecutablePath(variant)
   } catch {
     return null
   }

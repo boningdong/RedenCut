@@ -22,6 +22,7 @@ import { promisify } from 'node:util'
 
 import { createDarwinArm64BuildPlan, requireSupportedBuildTarget } from './RuntimeBuildPlan.mjs'
 import { buildWindowsAudio } from './BuildWindowsAudio.mjs'
+import { buildWindowsWhisper } from './BuildWindowsWhisper.mjs'
 import { stageNltkData } from './NltkData.mjs'
 import { readRuntimeLock, verifyPythonDependencyInputs } from './RuntimeLock.mjs'
 import { downloadRuntimeSource } from './DownloadRuntimeSource.mjs'
@@ -703,9 +704,13 @@ export async function buildRuntime({ workDirectory, bundleDirectory, onProgress 
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2)
-  const bundleRoot =
-    args.length === 2 && args[0] === '--component' && args[1] === 'audio'
-      ? await buildWindowsAudio(projectRoot)
-      : await buildRuntime(parseArguments(args))
+  const components = new Map([
+    ['audio', buildWindowsAudio],
+    ['whisper', buildWindowsWhisper],
+  ])
+  const component = args.length === 2 && args[0] === '--component' && components.get(args[1])
+  const bundleRoot = component
+    ? await component(projectRoot)
+    : await buildRuntime(parseArguments(args))
   process.stdout.write(`${resolve(bundleRoot)}\n`)
 }

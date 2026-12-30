@@ -81,6 +81,29 @@ Move the component aside before rebuilding; the build leaves existing outputs in
 The verification command copies `bin` into a temporary Unicode path, restricts PATH to System32 and tests WAV, MP3 and AAC/M4A encoding, probing and decoding.
 This component has no runtime manifest and cannot be installed with `setup:runtime`.
 
+### Windows x64 recognition component
+
+From a short Windows checkout path without spaces, run `npm.cmd run runtime:build -- --component whisper` with the same Node and `tar.exe` prerequisites.
+Move any previous `.runtime/build/win32-x64-whisper` output aside first.
+The build verifies the pinned whisper.cpp source, LLVM-MinGW, CMake, Ninja, SPIR-V headers, Vulkan headers and import library, and `glslc` using the same download cache as audio.
+It limits Ninja to two jobs and each shader generator to two concurrent compilers.
+The build does not install a Vulkan SDK, loader or driver.
+
+The output contains `cpu/whisper-cli.exe`, `vulkan/whisper-cli.exe`, license and build metadata.
+Both binaries target a generic x64 CPU without host-specific instruction selection.
+CPU inference requires no Vulkan libraries.
+Vulkan inference requires an existing system loader and compatible driver.
+With an already provisioned model and 16 kHz mono PCM WAV, run these commands from the output directory:
+
+```powershell
+.\cpu\whisper-cli.exe --no-gpu -m $model -f $audio -l zh -t 4 --output-json-full -of cpu-result
+.\vulkan\whisper-cli.exe --device 0 -m $model -f $audio -l zh -t 4 --output-json-full -of vulkan-result
+```
+
+Check stderr for the device name and actual `using Vulkan0 backend` selection before reporting GPU results.
+Compare the two JSON files and record the driver, CLI timings and elapsed times on identical inputs.
+This standalone build does not install models or certify full Windows runtime readiness.
+
 ## Shared directory and path selection
 
 Path precedence is **`--models-path` > `REDENCUT_MODELS_PATH` > application default**.
