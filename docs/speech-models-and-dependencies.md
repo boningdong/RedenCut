@@ -134,6 +134,32 @@ Check stderr for the device name and actual `using Vulkan0 backend` selection be
 Compare the two JSON files and record the driver, CLI timings and elapsed times on identical inputs.
 This standalone build does not install models or certify full Windows runtime readiness.
 
+### Windows x64 CPU speech worker
+
+Build the audio component first in the same short checkout, then run `npm.cmd run runtime:build -- --component worker`.
+Keep the audio output intact: its `bin` directory supplies FFmpeg for WhisperX and shared libraries for TorchCodec.
+The build checks both dependency files against the runtime lock, verifies standalone CPython and uv, then exports a frozen `pylock.toml` with CPU wheel URLs and hashes.
+Each build uses a fresh package cache and the standalone interpreter's setuptools for the pure Python ANTLR source distribution.
+Python, uv and system media tools need no global installation.
+
+Move `.runtime\build\win32-x64-worker` as a unit before rebuilding.
+It includes `python\python.exe`, the worker under `python\Lib\site-packages`, `models.json`, `nltk_data`, audio tools and build records.
+For a standalone check in a disposable PowerShell session:
+
+```powershell
+$root = (Resolve-Path .runtime\build\win32-x64-worker).Path
+$env:Path = "$root\bin"
+$env:NLTK_DATA = "$root\nltk_data"
+$env:PYANNOTE_METRICS_ENABLED = "0"
+& "$root\python\python.exe" -B -I -X utf8 -m redencut_speech_worker.nltk_resources
+```
+
+For offline inference set `REDENCUT_SPEECH_MANIFEST` to `$root\models.json`, `REDENCUT_MODELS_PATH` to the separately provisioned models directory and both `HF_HUB_OFFLINE` and `TRANSFORMERS_OFFLINE` to `1`.
+Run the same interpreter with `-B -I -X utf8 -m redencut_speech_worker` and supply a worker request on stdin.
+This development component has no installation manifest or model weights.
+Windows uses the PyAV 15.1.0 wheel because 14.4.0 has no Windows CPython 3.11 wheel.
+Its private `av.libs` includes separate FFmpeg, x264 and x265 binaries; review their licensing and corresponding source obligations before redistribution.
+
 ## Shared directory and path selection
 
 Path precedence is **`--models-path` > `REDENCUT_MODELS_PATH` > application default**.

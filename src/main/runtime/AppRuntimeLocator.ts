@@ -53,6 +53,7 @@ export class AppRuntimeLocator {
       NLTK_DATA: join(this.location.root, 'nltk_data'),
       PYTHONNOUSERSITE: '1',
       PYTHONDONTWRITEBYTECODE: '1',
+      ...(process.platform === 'win32' ? { PYTHONUTF8: '1', PYANNOTE_METRICS_ENABLED: '0' } : {}),
     }
   }
   getSpeechPythonPath(): string {
