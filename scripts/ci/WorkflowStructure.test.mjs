@@ -5,6 +5,17 @@ import test from 'node:test'
 import { parse } from 'yaml'
 
 const directory = resolve(import.meta.dirname, '../../.github/workflows')
+const windowsCommands = [
+  'npm ci',
+  'npm run build',
+  'npm run test:unit -- src/renderer',
+  'node scripts/ci/WindowsSettings.mjs',
+  'npm run runtime:build -- --component audio',
+  'node scripts/runtime/VerifyWindowsAudio.mjs',
+  'node --import tsx scripts/ci/StageWindowsAudio.mjs',
+  'npm run test:integration',
+  'node --import tsx scripts/ci/WindowsAudio.mjs',
+]
 const signingSecrets = {
   CSC_LINK: '${{ secrets.CSC_LINK }}',
   CSC_KEY_PASSWORD: '${{ secrets.CSC_KEY_PASSWORD }}',
@@ -89,15 +100,16 @@ function validate(files) {
   assert.equal(files['pr.yml'].concurrency['cancel-in-progress'], true)
   const windows = files['pr.yml'].jobs.windows
   assert.match(windows['runs-on'], /^windows-/)
+  assert.equal(windows.if, undefined)
+  const commands = windows.steps.filter((step) => step.run)
   assert.deepEqual(
-    windows.steps.filter((step) => step.run).map((step) => step.run),
-    [
-      'npm ci',
-      'npm run build',
-      'npm run test:unit -- src/renderer',
-      'node scripts/ci/WindowsSettings.mjs',
-    ],
+    commands.map((step) => step.run),
+    windowsCommands,
   )
+  for (const step of commands) assert.equal(step.if, undefined)
+  for (const step of commands.slice(-2)) {
+    assert.equal(step.env?.REDENCUT_RUNTIME_ROOT, '${{ github.workspace }}/.runtime/ci-audio')
+  }
   assert.deepEqual(files['release.yml'].on.push.tags, ['v*'])
   assert.equal(files['release.yml'].concurrency['cancel-in-progress'], false)
   assert.equal(files['release.yml'].name, 'Release')
@@ -315,10 +327,7 @@ test('packaging rejects missing or inherited signing mappings and optional decla
   }
 })
 
-for (const command of [
-  'npm run test:unit -- src/renderer',
-  'node scripts/ci/WindowsSettings.mjs',
-]) {
+for (const command of windowsCommands) {
   test(`Windows job requires ${command}`, async () => {
     const files = await workflows()
     const windows = files['pr.yml'].jobs.windows

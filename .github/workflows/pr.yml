@@ -21,7 +21,7 @@ jobs:
   windows:
     name: Windows x64 build and editor tests
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -36,6 +36,20 @@ jobs:
         run: npm run test:unit -- src/renderer
       - name: Verify onboarding and language persistence across Electron restarts
         run: node scripts/ci/WindowsSettings.mjs
+      - name: Build pinned FFmpeg and LAME from source
+        run: npm run runtime:build -- --component audio
+      - name: Verify portable codecs
+        run: node scripts/runtime/VerifyWindowsAudio.mjs
+      - name: Stage managed audio runtime
+        run: node --import tsx scripts/ci/StageWindowsAudio.mjs
+      - name: Run all managed audio integrations
+        env:
+          REDENCUT_RUNTIME_ROOT: ${{ github.workspace }}/.runtime/ci-audio
+        run: npm run test:integration
+      - name: Import, split, mute, save, reopen and verify exported audio
+        env:
+          REDENCUT_RUNTIME_ROOT: ${{ github.workspace }}/.runtime/ci-audio
+        run: node --import tsx scripts/ci/WindowsAudio.mjs
   unit:
     uses: ./.github/workflows/_unit-tests.yml
   integration:
