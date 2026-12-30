@@ -167,15 +167,7 @@ export class ProjectWorkspace {
         ),
       )
       if (this.dependencies.saveAsPolicy === 'create') {
-        // Atomic reservation: never back up or replace a destination created by another actor.
-        await mkdir(destination)
-        try {
-          await rename(stage, destination)
-        } catch (error) {
-          // Only remove our empty reservation; preserve any concurrently added contents.
-          await rmdir(destination).catch(() => {})
-          throw error
-        }
+        await publishNewWorkspace(stage, destination)
         candidate.root = destination
         return candidate
       }
@@ -221,6 +213,34 @@ export class ProjectWorkspace {
         cause,
       })
     }
+  }
+}
+
+async function publishNewWorkspace(stage: string, destination: string): Promise<void> {
+  // Windows directory rename refuses even an empty destination, so rename itself reserves the name.
+  if (process.platform === 'win32') {
+    try {
+      await rename(stage, destination)
+    } catch (error) {
+      if (await exists(destination)) {
+        throw Object.assign(new Error(`Project already exists: ${destination}`, { cause: error }), {
+          code: 'EEXIST',
+          path: destination,
+        })
+      }
+      throw error
+    }
+    return
+  }
+
+  // POSIX rename can replace an empty directory. Reserve it exclusively first.
+  await mkdir(destination)
+  try {
+    await rename(stage, destination)
+  } catch (error) {
+    // Only remove our empty reservation; preserve any concurrently added contents.
+    await rmdir(destination).catch(() => {})
+    throw error
   }
 }
 
