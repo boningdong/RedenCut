@@ -1,4 +1,4 @@
-import { cp, mkdir, rename, rm } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
@@ -17,9 +17,10 @@ export async function installRuntimeGeneration({ bundleRoot, destinationRoot }) 
   await validateRuntimeDirectory(bundleRoot)
 
   const parent = dirname(destinationRoot)
-  const stagingRoot = join(parent, `.${basename(destinationRoot)}.staging-${randomUUID()}`)
   const previousRoot = join(parent, `.${basename(destinationRoot)}.previous-${randomUUID()}`)
   await mkdir(parent, { recursive: true })
+  // Nested release staging must leave room for deep Python imports on Windows.
+  const stagingRoot = await mkdtemp(join(parent, '.staging-'))
 
   let movedPrevious = false
   let selectedNew = false
@@ -27,7 +28,6 @@ export async function installRuntimeGeneration({ bundleRoot, destinationRoot }) 
   try {
     await cp(bundleRoot, stagingRoot, {
       recursive: true,
-      errorOnExist: true,
       force: false,
       verbatimSymlinks: true,
     })
