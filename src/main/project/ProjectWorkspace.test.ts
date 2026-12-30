@@ -1,16 +1,38 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'fs/promises'
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  readlink,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ProjectFileSchema } from '../../shared/ProjectTypes'
 import { ProjectWorkspace } from './ProjectWorkspace'
+
+async function createOnlyFixture() {
+  const parent = await mkdtemp(join(tmpdir(), 'redencut-create-only-'))
+  onTestFinished(() => rm(parent, { recursive: true, force: true }))
+  const workspace = await ProjectWorkspace.initialize(parent, { saveAsPolicy: 'create' })
+  return { parent, workspace, destination: join(parent, 'new.redencut') }
+}
+
+async function expectNoPublicationResidue(parent: string) {
+  expect((await readdir(parent)).filter((name) => /\.(staging|backup)$/.test(name))).toEqual([])
+}
 
 describe('ProjectWorkspace', () => {
   it('publishes a new create-only workspace that can be reopened', async () => {
     const parent = await mkdtemp(join(tmpdir(), 'redencut-create-only-'))
     try {
       const workspace = await ProjectWorkspace.initialize(parent, { saveAsPolicy: 'create' })
-      const destination = join(parent, 'new.redencut')
+      const destination = join(parent, "space 中文 $env [1] ; ' &.redencut")
       const saved = await workspace.saveAs(destination, workspace.project)
       expect(saved.root).toBe(destination)
       expect((await ProjectWorkspace.open(destination)).project).toEqual(workspace.project)
@@ -18,6 +40,50 @@ describe('ProjectWorkspace', () => {
     } finally {
       await rm(parent, { recursive: true, force: true })
     }
+  })
+
+  it.each(['before', 'during'])('preserves a competing file created %s staging', async (when) => {
+    const { parent, workspace, destination } = await createOnlyFixture()
+    const occupy = () => writeFile(destination, 'foreign', { flag: 'wx' })
+    if (when === 'before') await occupy()
+    await expect(
+      workspace.saveAs(destination, workspace.project, when === 'during' ? occupy : undefined),
+    ).rejects.toMatchObject({ code: 'EEXIST' })
+    expect((await lstat(destination)).isFile()).toBe(true)
+    expect(await readFile(destination, 'utf8')).toBe('foreign')
+    await expectNoPublicationResidue(parent)
+  })
+
+  it('preserves a dangling junction without creating its target', async () => {
+    const { parent, workspace, destination } = await createOnlyFixture()
+    const target = join(parent, 'missing')
+    await symlink(target, destination, 'junction')
+    const original = await readlink(destination)
+    await expect(workspace.saveAs(destination, workspace.project)).rejects.toMatchObject({
+      code: 'EEXIST',
+    })
+    expect((await lstat(destination)).isSymbolicLink()).toBe(true)
+    expect(await readlink(destination)).toBe(original)
+    await expect(lstat(target)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expectNoPublicationResidue(parent)
+  })
+
+  it('publishes exactly one of two concurrent create-only drafts', async () => {
+    const { parent, workspace, destination } = await createOnlyFixture()
+    const drafts = ['first', 'second'].map((writer) => ({
+      ...workspace.project,
+      pluginData: { writer },
+    }))
+    const results = await Promise.allSettled(
+      drafts.map((draft) => workspace.saveAs(destination, draft)),
+    )
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.find((result) => result.status === 'rejected')).toMatchObject({
+      reason: { code: 'EEXIST' },
+    })
+    const winner = results.findIndex((result) => result.status === 'fulfilled')
+    expect((await ProjectWorkspace.open(destination)).project).toEqual(drafts[winner])
+    await expectNoPublicationResidue(parent)
   })
 
   it('preserves the rename failure when the staged directory disappears', async () => {

@@ -1,9 +1,12 @@
 import { reconcileSpeakerIdentities } from '../../shared/SpeakerIdentityReconciler'
 import { toRendererSpeechAnalysis } from './sessionProjection'
 import { randomUUID } from 'crypto'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { manifestDigest, type RecoverySnapshot } from './CrashRecoveryStore'
 import {
   cp,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
@@ -14,7 +17,7 @@ import {
   stat,
   writeFile,
 } from 'fs/promises'
-import { basename, dirname, join } from 'path'
+import { basename, dirname, isAbsolute, join, resolve } from 'path'
 import type { WorkspaceDescriptor } from '../../shared/import.types'
 import { createEmptyProject, ProjectFileSchema, type ProjectFile } from '../../shared/ProjectTypes'
 import type { SpeechArtifact } from '../../shared/speechArtifact.schema'
@@ -217,21 +220,7 @@ export class ProjectWorkspace {
 }
 
 async function publishNewWorkspace(stage: string, destination: string): Promise<void> {
-  // Windows directory rename refuses even an empty destination, so rename itself reserves the name.
-  if (process.platform === 'win32') {
-    try {
-      await rename(stage, destination)
-    } catch (error) {
-      if (await exists(destination)) {
-        throw Object.assign(new Error(`Project already exists: ${destination}`, { cause: error }), {
-          code: 'EEXIST',
-          path: destination,
-        })
-      }
-      throw error
-    }
-    return
-  }
+  if (process.platform === 'win32') return moveNewWindowsWorkspace(stage, destination)
 
   // POSIX rename can replace an empty directory. Reserve it exclusively first.
   await mkdir(destination)
@@ -241,6 +230,50 @@ async function publishNewWorkspace(stage: string, destination: string): Promise<
     // Only remove our empty reservation; preserve any concurrently added contents.
     await rmdir(destination).catch(() => {})
     throw error
+  }
+}
+
+async function moveNewWindowsWorkspace(stage: string, destination: string): Promise<void> {
+  const systemRoot = process.env['SystemRoot']
+  if (!systemRoot || !isAbsolute(systemRoot)) throw new Error('Windows SystemRoot unavailable')
+  const powershell = join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  // Node rename can replace a competing file. Directory.Move excludes it at publication time.
+  try {
+    await promisify(execFile)(
+      powershell,
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "$ErrorActionPreference='Stop'; [System.IO.Directory]::Move($env:REDENCUT_STAGE,$env:REDENCUT_DESTINATION)",
+      ],
+      {
+        windowsHide: true,
+        env: {
+          ...process.env,
+          REDENCUT_STAGE: resolve(stage),
+          REDENCUT_DESTINATION: resolve(destination),
+        },
+      },
+    )
+  } catch (cause) {
+    // Only classify a failed move. Preserve launch errors such as a missing executable.
+    if (!(cause instanceof Error && 'code' in cause && cause.code === 1)) throw cause
+    if (await exists(destination, lstat)) {
+      throw Object.assign(new Error(`Project already exists: ${destination}`, { cause }), {
+        code: 'EEXIST',
+        path: destination,
+      })
+    }
+    if (!(await exists(stage, lstat))) {
+      throw Object.assign(new Error(`Missing project stage: ${stage}`, { cause }), {
+        code: 'ENOENT',
+        syscall: 'rename',
+        path: stage,
+        dest: destination,
+      })
+    }
+    throw cause
   }
 }
 
@@ -270,9 +303,9 @@ async function pruneManagedDirectory(
   )
 }
 
-async function exists(path: string): Promise<boolean> {
+async function exists(path: string, inspect = stat): Promise<boolean> {
   try {
-    await stat(path)
+    await inspect(path)
     return true
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
