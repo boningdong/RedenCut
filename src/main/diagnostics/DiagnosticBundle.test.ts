@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { unzip } from './DiagnosticZipTestSupport'
@@ -133,14 +133,21 @@ it('preserves an existing destination when a snapshot payload becomes unreadable
 })
 
 it('handles snapshot-directory startup failure without an unhandled rejection before collection', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'diag-startup-'))
+  roots.push(root)
+  const file = join(root, 'file')
+  await writeFile(file, '')
   const reports = new DiagnosticReport(
     { snapshot: async () => [] },
     { appVersion: 'test', platform: 'test', architecture: 'test' },
-    { root: '/dev/null/diagnostic-snapshots' },
+    { root: join(file, 'diagnostic-snapshots') },
   )
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  await expect(reports.previewReport({ kind: 'recent' }, 1)).rejects.toThrow()
-  await reports.dispose()
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await expect(reports.previewReport({ kind: 'recent' }, 1)).rejects.toThrow()
+  } finally {
+    await reports.dispose()
+  }
 })
 
 it('reserves capacity during concurrent preparation and expires previews after ten minutes', async () => {
