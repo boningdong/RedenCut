@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { Settings, compare, schedule, summarize } from './SpeechMatrix'
-import { invocation, observedDevice, parseTranscript } from './WhisperBenchmark'
-import { measureTrial } from './SpeechTrial'
+import { invocation, observedDevice, parseTranscript, recognize } from './WhisperBenchmark'
+import { identities } from './WindowsSpeechRuntime'
+import { pcmWaveDuration } from './PcmWaveDuration'
+import { measureRecognition, measureTrial } from './SpeechTrial'
 import type { SpeechWorkerRequest, SpeechWorkerResult } from '../../src/shared/speechWorker.types'
 
 const config = Settings.parse({
@@ -26,6 +28,7 @@ const config = Settings.parse({
   output: resolve('out'),
 })
 const plan = schedule(config)
+assert.equal(config.mode, 'full')
 const cpu = plan[2]
 const gpu = plan[4]
 const cpuLog = `whisper_init_with_params_no_state: use gpu    = 0
@@ -51,6 +54,133 @@ const output = {
   ],
 }
 
+const recognition = Settings.parse({
+  mode: 'recognition',
+  audio: config.audio,
+  language: config.language,
+  model: config.model,
+  cpu: config.cpu,
+  vulkan: config.vulkan,
+  revision: config.revision,
+  output: config.output,
+})
+
+void test('only explicit recognition mode permits omitted worker settings', () => {
+  assert.deepEqual(Settings.parse({ ...config, mode: 'full' }), config)
+  assert.deepEqual(schedule(recognition), plan)
+  for (const mode of [undefined, 'full', 'other'])
+    assert.throws(() => Settings.parse({ ...recognition, mode }))
+  assert.throws(() => Settings.parse({ ...config, mode: 'recognition' }))
+})
+
+void test('recognition uses only common files, with isolated Vulkan overrides in diagnostics', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'recognition-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'input')
+  writeFileSync(path, 'test')
+  const hashes = await identities({
+    ...recognition,
+    audio: path,
+    cpu: path,
+    vulkan: path,
+    model: path,
+  })
+  assert.deepEqual(Object.keys(hashes).sort(), ['cpu', 'fingerprint', 'model', 'vulkan'])
+  const env = { TEMP: dir }
+  const missing = join(dir, 'missing.exe')
+  for (const trial of [gpu, cpu]) {
+    const record: Record<string, unknown> = {}
+    await assert.rejects(
+      recognize(
+        { ...recognition, cpu: missing, vulkan: missing },
+        trial,
+        join(dir, 'output'),
+        1,
+        env,
+        record,
+      ),
+      /ENOENT/,
+    )
+    assert.deepEqual(
+      record.overrides,
+      trial.device === null ? {} : { GGML_VK_DISABLE_COOPMAT: '1' },
+    )
+    assert.deepEqual(env, { TEMP: dir })
+  }
+})
+
+void test('recognition matrix excludes unmeasured phases and compares against measured cpu-4', async () => {
+  const result = parseTranscript(raw, recognition, 1, [])
+  const samples = await Promise.all(
+    plan.map(async (trial) => {
+      const ticks = [0, [999, 3, 2, 4][trial.round]]
+      const text = trial.name === 'cpu-4' && trial.round === 1 ? 'control' : 'other'
+      return (
+        await measureRecognition(
+          trial,
+          1,
+          async () => ({ result: { ...result, text }, observed: trial.name }),
+          () => ticks.shift()!,
+        )
+      ).sample
+    }),
+  )
+  const report = summarize(plan, samples)
+  assert.equal(report.mode, 'recognition')
+  assert.deepEqual(report.summary[0].recognition, { min: 2, median: 3, max: 4 })
+  assert.deepEqual(report.comparisons[0].changedText, { before: 'control', after: 'other' })
+  assert.doesNotMatch(
+    JSON.stringify({ report, samples }),
+    /alignment|diarization|total|alignedWords|turns|units/i,
+  )
+  assert.throws(() => summarize(plan, samples.slice(1)), /Incomplete/)
+})
+
+void test('WAV duration skips odd metadata and rejects truncated, inconsistent or unsupported data', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pcm-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'fixture.wav')
+  const wav = Buffer.alloc(58)
+  wav.write('RIFF')
+  wav.writeUInt32LE(wav.length - 8, 4)
+  wav.write('WAVEJUNK', 8)
+  wav.writeUInt32LE(1, 16)
+  wav.write('fmt ', 22)
+  wav.writeUInt32LE(16, 26)
+  wav.writeUInt16LE(1, 30)
+  wav.writeUInt16LE(1, 32)
+  wav.writeUInt32LE(16000, 34)
+  wav.writeUInt32LE(32000, 38)
+  wav.writeUInt16LE(2, 42)
+  wav.writeUInt16LE(16, 44)
+  wav.write('data', 46)
+  wav.writeUInt32LE(4, 50)
+  writeFileSync(path, wav)
+  assert.equal(pcmWaveDuration(path), 2 / 16000)
+  for (const [offset, value] of [
+    [0, 0],
+    [4, 49],
+    [16, 255],
+    [26, 15],
+    [30, 3],
+    [32, 2],
+    [34, 1],
+    [38, 1],
+    [42, 1],
+    [44, 8],
+    [46, 0],
+    [50, 3],
+    [50, 6],
+  ]) {
+    const invalid = Buffer.from(wav)
+    invalid[offset] = value
+    writeFileSync(path, invalid)
+    assert.throws(() => pcmWaveDuration(path), /WAV|RIFF/)
+  }
+  writeFileSync(path, wav.subarray(0, 9))
+  assert.throws(() => pcmWaveDuration(path), /Truncated/)
+})
+
 void test('rotates identical inputs with isolated CPU and Vulkan arguments', () => {
   assert.equal(plan.length, 20)
   assert.deepEqual(
@@ -58,7 +188,8 @@ void test('rotates identical inputs with isolated CPU and Vulkan arguments', () 
     ['cpu-1', 'cpu-2', 'cpu-4', 'cpu-8'],
   )
   for (const trial of plan) {
-    const { binary, args } = invocation(config, trial, 'file')
+    const { binary, args, overrides } = invocation(config, trial, 'file')
+    assert.deepEqual(overrides, trial.device === null ? {} : { GGML_VK_DISABLE_COOPMAT: '1' })
     assert.equal(binary, trial.device === null ? config.cpu : config.vulkan)
     assert.deepEqual(args, [
       '-m',
@@ -83,6 +214,7 @@ void test('excludes warmups, reports range and median, rejects partial matrices'
     const ms = [100, 5, 1, 3][trial.round]
     return {
       ...trial,
+      mode: 'full' as const,
       observed: 'test',
       times: { recognition: ms, alignment: 2, diarization: 3, total: ms + 10 },
       output,
@@ -90,7 +222,7 @@ void test('excludes warmups, reports range and median, rejects partial matrices'
   })
   const report = summarize(plan, samples)
   assert.deepEqual(report.summary[0].recognition, { min: 1, median: 3, max: 5 })
-  assert.equal(report.summary[0].total.median, 13)
+  assert.equal(report.summary[0].total?.median, 13)
   assert.throws(() => summarize(plan, samples.slice(1)), /Incomplete/)
 })
 
@@ -177,6 +309,7 @@ void test('rejects malformed or empty outputs and invalid bounds', () => {
 })
 
 void test('times the coordinator through both CPU phases and propagates worker errors', async () => {
+  assert.equal(config.mode, 'full')
   const requests: SpeechWorkerRequest[] = []
   const result = parseTranscript(raw, config, 1, [])
   const provenance = result.provenance

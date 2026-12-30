@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Settings, schedule, summarize } from './SpeechMatrix'
 import type { Sample } from './SpeechMatrix'
-import { measureTrial } from './SpeechTrial'
+import { measureRecognition, measureTrial } from './SpeechTrial'
 import { recognize } from './WhisperBenchmark'
 import { identities, prepare } from './WindowsSpeechRuntime'
 import type { SpeechWorkerRequest } from '../../src/shared/speechWorker.types'
@@ -25,19 +25,32 @@ async function run([action, path, ...extra]: string[]) {
       const record = {}
       const requests: SpeechWorkerRequest[] = []
       try {
-        const sample = await measureTrial(
-          config,
-          trial,
-          hashes.fingerprint,
-          metadata.duration,
-          () => recognize(config, trial, join(config.output, id), metadata.duration, env, record),
-          worker,
-          requests,
-        )
+        const runRecognition = () =>
+          recognize(config, trial, join(config.output, id), metadata.duration, env, record)
+        let sample: Sample
+        if (config.mode === 'recognition') {
+          sample = (await measureRecognition(trial, metadata.duration, runRecognition)).sample
+        } else {
+          if (!worker) throw new Error('Full analysis requires a speech worker')
+          sample = await measureTrial(
+            config,
+            trial,
+            hashes.fingerprint,
+            metadata.duration,
+            runRecognition,
+            worker,
+            requests,
+          )
+        }
         samples.push(sample)
         await save(`${id}-sample`, sample)
       } finally {
-        await save(`${id}-diagnostics`, { trial, record, requests })
+        await save(`${id}-diagnostics`, {
+          mode: config.mode,
+          trial,
+          record,
+          ...(config.mode === 'full' ? { requests } : {}),
+        })
       }
     }
     if (JSON.stringify(hashes) !== JSON.stringify(await identities(config)))

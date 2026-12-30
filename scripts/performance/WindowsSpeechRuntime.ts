@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { offlineEnvironment } from '../../src/main/speech/inferenceEnvironment'
 import { SpeechWorkerClient } from '../../src/main/speech/SpeechWorkerClient'
 import type { Settings } from './SpeechMatrix'
+import { pcmWaveDuration } from './PcmWaveDuration'
 
 async function digest(path: string) {
   const hash = createHash('sha256')
@@ -27,13 +28,17 @@ async function snapshot(root: string) {
 
 export async function identities(config: Settings) {
   const { size, mtimeMs } = await stat(config.audio)
-  return {
+  const common = {
     fingerprint: { byteLength: size, modifiedTimeMs: mtimeMs, sha256: await digest(config.audio) },
     model: await digest(config.model),
-    alignment: await snapshot(config.alignment),
-    diarization: await snapshot(config.diarization),
     cpu: await digest(config.cpu),
     vulkan: await digest(config.vulkan),
+  }
+  if (config.mode === 'recognition') return common
+  return {
+    ...common,
+    alignment: await snapshot(config.alignment),
+    diarization: await snapshot(config.diarization),
     python: await digest(config.python),
     ffprobe: await digest(config.ffprobe),
     manifest: await digest(join(config.worker, 'models.json')),
@@ -43,17 +48,11 @@ export async function identities(config: Settings) {
 export async function prepare(config: Settings) {
   if (process.platform !== 'win32' || process.arch !== 'x64')
     throw new Error('Requires native Windows x64')
-  const env = offlineEnvironment({
+  const base = {
     SystemRoot: process.env.SystemRoot,
     TEMP: config.output,
     TMP: config.output,
-    PATH: dirname(config.ffprobe),
-    HF_HOME: join(config.output, 'hf'),
-    TORCH_HOME: join(config.output, 'torch'),
-    PYTHONPATH: join(config.worker, 'src'),
-    NLTK_DATA: config.nltk,
-    REDENCUT_SPEECH_MANIFEST: join(config.worker, 'models.json'),
-  })
+  }
   const hardware = JSON.parse(
     execFileSync(
       'powershell.exe',
@@ -72,6 +71,21 @@ export async function prepare(config: Settings) {
     )
   )
     throw new Error('Missing Radeon 780M driver inventory')
+  const host = { hardware, windows: release(), node: process.version }
+  if (config.mode === 'recognition')
+    return {
+      env: offlineEnvironment({ ...base, PATH: join(process.env.SystemRoot!, 'System32') }),
+      metadata: { ...host, duration: pcmWaveDuration(config.audio) },
+    }
+  const env = offlineEnvironment({
+    ...base,
+    PATH: dirname(config.ffprobe),
+    HF_HOME: join(config.output, 'hf'),
+    TORCH_HOME: join(config.output, 'torch'),
+    PYTHONPATH: join(config.worker, 'src'),
+    NLTK_DATA: config.nltk,
+    REDENCUT_SPEECH_MANIFEST: join(config.worker, 'models.json'),
+  })
   const options = { env, cwd: config.worker, encoding: 'utf8' as const }
   const duration = Number(
     execFileSync(
@@ -102,6 +116,6 @@ export async function prepare(config: Settings) {
   return {
     env,
     worker,
-    metadata: { duration, hardware, torch, windows: release(), node: process.version },
+    metadata: { ...host, duration, torch },
   }
 }

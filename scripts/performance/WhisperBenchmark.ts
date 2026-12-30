@@ -12,6 +12,7 @@ export function invocation(config: Settings, trial: Trial, prefix: string) {
   const cpu = trial.device === null
   return {
     binary: cpu ? config.cpu : config.vulkan,
+    overrides: cpu ? {} : { GGML_VK_DISABLE_COOPMAT: '1' },
     args: [
       '-m',
       config.model,
@@ -140,10 +141,13 @@ export async function recognize(
   env: NodeJS.ProcessEnv,
   record: Record<string, unknown>,
 ) {
-  const { binary, args } = invocation(config, trial, prefix)
-  Object.assign(record, { binary, args })
+  const { binary, args, overrides } = invocation(config, trial, prefix)
+  Object.assign(record, { binary, args, overrides })
   try {
-    const { stderr } = await promisify(execFile)(binary, args, { env, maxBuffer: 32 * 1024 * 1024 })
+    const { stderr } = await promisify(execFile)(binary, args, {
+      env: { ...env, ...overrides },
+      maxBuffer: 32 * 1024 * 1024,
+    })
     record.stderr = stderr
     const observed = observedDevice(stderr, trial)
     const result = parseTranscript(
