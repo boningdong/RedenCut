@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { ModelRegistry } from './ModelRegistry'
 import { ResourceManager } from './ResourceManager'
@@ -56,7 +56,7 @@ it('ignores development overrides in packaged builds and exposes relative dev pa
       appPath: '/project',
       env: { REDENCUT_MODELS_PATH: '/override' },
     }),
-  ).toMatchObject({ root: '/app/resources/models', source: 'bundled' })
+  ).toMatchObject({ root: resolve('/app/resources/models'), source: 'bundled' })
   expect(
     managedModelLocation({
       packaged: false,
@@ -65,7 +65,7 @@ it('ignores development overrides in packaged builds and exposes relative dev pa
       userData: '/app/data',
       env: {},
     }),
-  ).toMatchObject({ root: '/app/data/models', displayRoot: '/app/data/models' })
+  ).toMatchObject({ root: resolve('/app/data/models'), displayRoot: resolve('/app/data/models') })
   expect(
     managedModelLocation({
       packaged: false,
@@ -73,7 +73,7 @@ it('ignores development overrides in packaged builds and exposes relative dev pa
       appPath: '/project',
       env: { REDENCUT_MODELS_PATH: '/opt/models' },
     }).root,
-  ).toBe('/opt/models')
+  ).toBe(resolve('/opt/models'))
 })
 it('resolves only the managed pinned installation and rejects corrupted bytes', async () => {
   const { registry, installed, install } = await fixture()

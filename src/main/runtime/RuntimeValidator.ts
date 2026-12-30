@@ -23,8 +23,7 @@ export class RuntimeValidationError extends Error {
 
 /** Resolves only inventoried files contained in one selected runtime generation. */
 export class RuntimeValidator {
-  private manifest?: RuntimeManifest
-  private manifestIdentity?: string
+  private cached?: { identity: string; raw: string; manifest: RuntimeManifest }
   private readonly verified = new Map<string, string>()
   constructor(private readonly root: string) {}
 
@@ -35,11 +34,16 @@ export class RuntimeValidator {
       const path = join(this.root, 'manifest.json')
       const stat = statSync(path)
       identity = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`
-      if (this.manifest && this.manifestIdentity === identity) return this.manifest
       raw = readFileSync(path, 'utf8')
     } catch {
+      this.cached = undefined
+      this.verified.clear()
       throw new RuntimeValidationError(component, 'missing')
     }
+    // Rapid same-size rewrites can leave both filesystem timestamps unchanged.
+    if (this.cached?.identity === identity && this.cached.raw === raw) return this.cached.manifest
+    this.cached = undefined
+    this.verified.clear()
     let manifest: RuntimeManifest
     try {
       manifest = RuntimeManifestSchema.parse(JSON.parse(raw))
@@ -49,9 +53,7 @@ export class RuntimeValidator {
     if (manifest.platform !== process.platform || manifest.arch !== process.arch) {
       throw new RuntimeValidationError(component, 'wrong-architecture')
     }
-    this.manifest = manifest
-    this.manifestIdentity = identity
-    this.verified.clear()
+    this.cached = { identity, raw, manifest }
     return manifest
   }
 

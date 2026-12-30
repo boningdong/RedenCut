@@ -1,4 +1,5 @@
 import type * as Os from 'os'
+import { join } from 'node:path'
 import { EventEmitter } from 'events'
 import type { IpcResult } from '../../shared/ipc.types'
 import type { AppLogEvent } from '../../shared/diagnostics.types'
@@ -424,7 +425,7 @@ it('uses the selected Whisper file for new jobs and does not fall back to an ins
   const { start } = setup(preferences.services)
   expect(await start()).toMatchObject({ ok: true })
   expect(mocks.run).toHaveBeenCalledWith(
-    expect.objectContaining({ transcriptionModel: '/models/medium/ggml-medium.bin' }),
+    expect.objectContaining({ transcriptionModel: join('/models/medium', 'ggml-medium.bin') }),
     expect.any(AbortSignal),
     expect.any(Function),
   )

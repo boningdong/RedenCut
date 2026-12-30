@@ -674,6 +674,8 @@ describe('ExportCoordinator', () => {
     const root = await temporaryRoot()
     const destination = join(root, 'episode.mp3')
     await writeFile(destination, 'original', { mode: 0o640 })
+    const originalMode = (await stat(destination)).mode & 0o777
+    if (process.platform !== 'win32') expect(originalMode).toBe(0o640)
     const child = new FakeChild()
     const renameDependency = vi.fn(async (source: string, target: string) => {
       if (source.includes('redencut-export')) throw new Error('publish rename failed')
@@ -698,7 +700,7 @@ describe('ExportCoordinator', () => {
 
     await expect(execution.settled).rejects.toThrow('publish rename failed')
     expect(await readFile(destination, 'utf8')).toBe('original')
-    expect((await stat(destination)).mode & 0o777).toBe(0o640)
+    expect((await stat(destination)).mode & 0o777).toBe(originalMode)
     expect(await readdir(root)).toEqual(['episode.mp3'])
   })
 

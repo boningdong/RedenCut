@@ -1,4 +1,6 @@
 import { spawn } from 'child_process'
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import { manageProcess } from './ManagedProcess'
 
@@ -87,6 +89,14 @@ describe('managed subprocess lifecycle', () => {
     await expect(operation.completed).rejects.toThrow('invalid protocol')
   })
 
+  it('destroys output pipes that stay open past the drain deadline', async () => {
+    const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), kill: vi.fn() })
+    const operation = manageProcess(() => child, new AbortController().signal, { drainGraceMs: 30 })
+    child.emit('exit', 0, null)
+    await expect(operation.completed).rejects.toThrow('output streams did not close')
+    expect(child.stdout.destroyed).toBe(true)
+  })
+
   it('does not wait forever for output pipes inherited by a descendant', async () => {
     const operation = manageProcess(
       launch(
@@ -95,6 +105,9 @@ describe('managed subprocess lifecycle', () => {
       new AbortController().signal,
       { drainGraceMs: 30 },
     )
-    await expect(operation.completed).rejects.toThrow('output streams did not close')
+    // Windows can close the parent pipes immediately despite the descendant.
+    if (process.platform === 'win32')
+      await expect(operation.completed).resolves.toMatchObject({ code: 0, signal: null })
+    else await expect(operation.completed).rejects.toThrow('output streams did not close')
   })
 })

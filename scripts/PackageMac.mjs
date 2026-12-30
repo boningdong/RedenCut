@@ -10,6 +10,7 @@ import { verifyMacDocumentType } from './release/VerifyMacDocumentType.mjs'
 import { stageSignedMacResources } from './release/StageSignedMacResources.mjs'
 import { checkRuntime } from './runtime/CheckRuntime.mjs'
 import { verifyBuildRecord } from './ci/BuildArtifact.mjs'
+import { prepareApplicationBuild } from './release/PrepareApplicationBuild.mjs'
 import { buildMacAudioDrop } from './BuildMacAudioDrop.mjs'
 import { nativePair } from './release/NativePair.mjs'
 import { signingIdentity, sealApp, sealImage, zipApp } from './release/MacSigning.mjs'
@@ -33,21 +34,6 @@ export function parseArguments(arguments_) {
       )
   }
   return options
-}
-
-export async function prepareApplicationBuild({
-  root = repository,
-  buildRecord,
-  run = execFileSync,
-  verify = verifyBuildRecord,
-} = {}) {
-  if (buildRecord) await verify({ root, recordPath: buildRecord })
-  else
-    run(
-      process.execPath,
-      [join(root, 'node_modules/electron-vite/bin/electron-vite.js'), 'build'],
-      { cwd: root, stdio: 'inherit' },
-    )
 }
 
 export function createBundleConfig({ pair, previous = false, identity, audioDrop }) {
