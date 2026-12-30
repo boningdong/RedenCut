@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import type * as Fs from 'node:fs'
 import {
   mkdtempSync,
   mkdirSync,
@@ -16,7 +17,7 @@ import { AppRuntimeLocator } from './AppRuntimeLocator'
 import { RuntimeManifestSchema } from '../../shared/RuntimeManifest'
 
 vi.mock('node:fs', async (importOriginal) => {
-  const fs = await importOriginal<typeof import('node:fs')>()
+  const fs = await importOriginal<typeof Fs>()
   return { ...fs, statSync: vi.fn(fs.statSync), readFileSync: vi.fn(fs.readFileSync) }
 })
 
