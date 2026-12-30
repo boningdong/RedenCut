@@ -6,23 +6,57 @@ import { ProjectFileSchema } from '../../shared/ProjectTypes'
 import { ProjectWorkspace } from './ProjectWorkspace'
 
 describe('ProjectWorkspace', () => {
-  it('create-only publication preserves a destination that appears during staging', async () => {
+  it('publishes a new create-only workspace that can be reopened', async () => {
     const parent = await mkdtemp(join(tmpdir(), 'redencut-create-only-'))
     try {
       const workspace = await ProjectWorkspace.initialize(parent, { saveAsPolicy: 'create' })
       const destination = join(parent, 'new.redencut')
-      await expect(
-        workspace.saveAs(destination, workspace.project, async () => {
-          await mkdir(destination)
-          await writeFile(join(destination, 'owner.txt'), 'not ours')
-        }),
-      ).rejects.toMatchObject({ code: 'EEXIST' })
-      expect(await readFile(join(destination, 'owner.txt'), 'utf8')).toBe('not ours')
+      const saved = await workspace.saveAs(destination, workspace.project)
+      expect(saved.root).toBe(destination)
+      expect((await ProjectWorkspace.open(destination)).project).toEqual(workspace.project)
       expect((await readdir(parent)).some((name) => name.endsWith('.staging'))).toBe(false)
     } finally {
       await rm(parent, { recursive: true, force: true })
     }
   })
+
+  it('preserves the rename failure when the staged directory disappears', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'redencut-create-only-'))
+    try {
+      const workspace = await ProjectWorkspace.initialize(parent, { saveAsPolicy: 'create' })
+      const destination = join(parent, 'new.redencut')
+      await expect(
+        workspace.saveAs(destination, workspace.project, (stage) =>
+          rm(stage.root, { recursive: true }),
+        ),
+      ).rejects.toMatchObject({ code: 'ENOENT', syscall: 'rename' })
+      await expect(stat(destination)).rejects.toMatchObject({ code: 'ENOENT' })
+    } finally {
+      await rm(parent, { recursive: true, force: true })
+    }
+  })
+
+  it.each(['empty', 'populated'])(
+    'create-only publication preserves a %s destination that appears during staging',
+    async (kind) => {
+      const parent = await mkdtemp(join(tmpdir(), 'redencut-create-only-'))
+      try {
+        const workspace = await ProjectWorkspace.initialize(parent, { saveAsPolicy: 'create' })
+        const destination = join(parent, 'new.redencut')
+        await expect(
+          workspace.saveAs(destination, workspace.project, async () => {
+            await mkdir(destination)
+            if (kind === 'populated') await writeFile(join(destination, 'owner.txt'), 'not ours')
+          }),
+        ).rejects.toMatchObject({ code: 'EEXIST' })
+        if (kind === 'empty') expect(await readdir(destination)).toEqual([])
+        else expect(await readFile(join(destination, 'owner.txt'), 'utf8')).toBe('not ours')
+        expect((await readdir(parent)).some((name) => name.endsWith('.staging'))).toBe(false)
+      } finally {
+        await rm(parent, { recursive: true, force: true })
+      }
+    },
+  )
   it('initializes a temporary managed bundle with a valid empty project', async () => {
     const parent = await mkdtemp(join(tmpdir(), 'redencut-workspaces-'))
     const workspace = await ProjectWorkspace.initialize(parent)
