@@ -78,6 +78,7 @@ Scripts are ordered by the following responsibilities:
 | Formatting and analysis | `format`, `format:check`, `lint`, `deadcode`, `typecheck`     | Individual source-quality checks                                                           |
 | Maintenance             | `clear:onboarding`, `clear:models`                            | Explicit local-data cleanup; exit the app first                                            |
 | Distribution            | `package:mac`, `release:prepare`, `release:draft`             | Maintainer packaging and release entrypoints                                               |
+| Windows distribution    | `package:win`                                                 | [Unsigned x64 packaging](windows-packaging.md)                                             |
 | Runtime helpers         | `runtime:build`, `runtime:stage`                              | Lower-level building and staging; normal setup and packaging entrypoints are preferred     |
 | MCP server              | `harness:mcp`                                                 | Direct server entry; use the Docker MCP launcher for container acceptance                  |
 | Performance             | `profile:timeline`, `profile:waveform`                        | Developer benchmarks                                                                       |

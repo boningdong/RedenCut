@@ -20,6 +20,7 @@
     "clear:onboarding": "node scripts/clear-app-data.mjs onboarding",
     "clear:models": "node scripts/clear-app-data.mjs models",
     "package:mac": "node scripts/PackageMac.mjs",
+    "package:win": "node scripts/PackageWin.mjs",
     "release:prepare": "node scripts/release/PrepareRelease.mjs",
     "release:draft": "node scripts/release/DraftRelease.mjs",
     "runtime:build": "node scripts/runtime/BuildRuntime.mjs",
