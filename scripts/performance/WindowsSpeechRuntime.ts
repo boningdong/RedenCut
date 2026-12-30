@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { readdir, stat } from 'node:fs/promises'
+import { mkdir, readdir, stat } from 'node:fs/promises'
 import { release } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { offlineEnvironment } from '../../src/main/speech/inferenceEnvironment'
 import { SpeechWorkerClient } from '../../src/main/speech/SpeechWorkerClient'
-import type { Settings } from './SpeechMatrix'
+import type { FullSettings, Settings } from './SpeechMatrix'
 import { pcmWaveDuration } from './PcmWaveDuration'
 
 async function digest(path: string) {
@@ -40,16 +40,50 @@ export async function identities(config: Settings) {
     alignment: await snapshot(config.alignment),
     diarization: await snapshot(config.diarization),
     python: await digest(config.python),
+    ffmpeg: await digest(join(dirname(config.ffprobe), 'ffmpeg.exe')),
     ffprobe: await digest(config.ffprobe),
     manifest: await digest(join(config.worker, 'models.json')),
   }
 }
 
+export async function workerOptions(config: FullSettings) {
+  const root = join(config.output, 'private')
+  await mkdir(root)
+  const cwd = join(root, 'work')
+  const directories = {
+    TEMP: join(root, 'temp'),
+    TMP: join(root, 'temp'),
+    HOME: join(root, 'home'),
+    USERPROFILE: join(root, 'home'),
+    APPDATA: join(root, 'roaming'),
+    LOCALAPPDATA: join(root, 'local'),
+    HF_HOME: join(root, 'hf'),
+    TORCH_HOME: join(root, 'torch'),
+    MPLCONFIGDIR: join(root, 'mpl'),
+    XDG_CACHE_HOME: join(root, 'cache'),
+  }
+  for (const path of new Set([cwd, ...Object.values(directories)])) await mkdir(path)
+  const env = offlineEnvironment({
+    ...directories,
+    SystemRoot: process.env.SystemRoot,
+    PATH: dirname(config.ffprobe),
+    NLTK_DATA: config.nltk,
+    REDENCUT_SPEECH_MANIFEST: join(config.worker, 'models.json'),
+    PYTHONUTF8: '1',
+    PYANNOTE_METRICS_ENABLED: '0',
+    // Match the verified Windows worker probe across all recognition thread counts.
+    OMP_NUM_THREADS: '3',
+    OPENBLAS_NUM_THREADS: '1',
+  })
+  return { cwd, env }
+}
+
 export async function prepare(config: Settings) {
   if (process.platform !== 'win32' || process.arch !== 'x64')
     throw new Error('Requires native Windows x64')
-  const base = {
+  const env = {
     SystemRoot: process.env.SystemRoot,
+    PATH: join(process.env.SystemRoot!, 'System32'),
     TEMP: config.output,
     TMP: config.output,
   }
@@ -74,48 +108,47 @@ export async function prepare(config: Settings) {
   const host = { hardware, windows: release(), node: process.version }
   if (config.mode === 'recognition')
     return {
-      env: offlineEnvironment({ ...base, PATH: join(process.env.SystemRoot!, 'System32') }),
+      env,
       metadata: { ...host, duration: pcmWaveDuration(config.audio) },
     }
-  const env = offlineEnvironment({
-    ...base,
-    PATH: dirname(config.ffprobe),
-    HF_HOME: join(config.output, 'hf'),
-    TORCH_HOME: join(config.output, 'torch'),
-    PYTHONPATH: join(config.worker, 'src'),
-    NLTK_DATA: config.nltk,
-    REDENCUT_SPEECH_MANIFEST: join(config.worker, 'models.json'),
-  })
-  const options = { env, cwd: config.worker, encoding: 'utf8' as const }
+  const options = await workerOptions(config)
   const duration = Number(
     execFileSync(
       config.ffprobe,
       ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', config.audio],
-      options,
+      { env, encoding: 'utf8' },
     ),
   )
   if (!Number.isFinite(duration) || duration <= 0)
     throw new Error('Expected positive fixture duration')
-  const torch = JSON.parse(
+  const python = JSON.parse(
     execFileSync(
       config.python,
       [
         '-c',
-        'import torch,json; print(json.dumps([torch.__version__,torch.__file__,torch.version.cuda,torch.version.hip]))',
+        'import json,sys,torch,redencut_speech_worker as worker; print(json.dumps(dict(torch=torch.__version__,torchPath=torch.__file__,cuda=torch.version.cuda,hip=torch.version.hip,threads=torch.get_num_threads(),worker=worker.__file__,utf8=sys.flags.utf8_mode,echo=sys.stdin.read())))',
       ],
-      options,
+      { ...options, encoding: 'utf8', input: '语音测试' },
     ),
   )
-  if (!torch[0].endsWith('+cpu') || torch[2] || torch[3])
-    throw new Error(`Expected CPU-only Torch, got ${torch[0]}`)
-  const worker = new SpeechWorkerClient(config.python, ['-m', 'redencut_speech_worker'], {
-    env,
-    cwd: config.worker,
-  })
+  if (!python.torch.endsWith('+cpu') || python.cuda || python.hip || python.threads !== 3)
+    throw new Error(
+      `Expected CPU-only Torch with three threads, got ${python.torch} (${python.threads})`,
+    )
+  if (!python.utf8 || python.echo !== '语音测试') throw new Error('Worker UTF-8 round-trip failed')
+  const packages = join(dirname(config.python), 'Lib', 'site-packages')
+  for (const [name, path] of [
+    ['redencut_speech_worker', python.worker],
+    ['torch', python.torchPath],
+  ]) {
+    if (resolve(path).toLowerCase() !== join(packages, name, '__init__.py').toLowerCase())
+      throw new Error(`Unexpected ${name} import: ${path}`)
+  }
+  const worker = new SpeechWorkerClient(config.python, ['-m', 'redencut_speech_worker'], options)
   await worker.preflight(new AbortController().signal)
   return {
     env,
     worker,
-    metadata: { ...host, duration, torch },
+    metadata: { ...host, duration, python, workerOptions: options },
   }
 }

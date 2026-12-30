@@ -137,6 +137,8 @@ export function summarize(plan: Trial[], samples: Sample[]) {
       ({ name, round }, i) =>
         samples[i].name !== name ||
         samples[i].round !== round ||
+        samples[i].device !== plan[i].device ||
+        samples[i].threads !== plan[i].threads ||
         samples[i].mode !== samples[0].mode,
     )
   )
@@ -144,6 +146,19 @@ export function summarize(plan: Trial[], samples: Sample[]) {
   const control = samples.find((s) => s.round === 1 && s.name === 'cpu-4')
   if (!control) throw new Error('Missing CPU control')
   const mode = control.mode
+  for (const sample of samples) {
+    const t = sample.times
+    if (!Number.isFinite(t.recognition) || t.recognition <= 0)
+      throw new Error('Invalid recognition timing')
+    if (sample.mode === 'full') {
+      const { recognition, alignment, diarization, total } = sample.times
+      if (
+        ![alignment, diarization, total].every((v) => Number.isFinite(v) && v > 0) ||
+        total + 0.001 < recognition + alignment + diarization
+      )
+        throw new Error('Invalid full analysis timing')
+    }
+  }
   const comparisons = samples.map((sample) => ({
     round: sample.round,
     name: sample.name,
