@@ -3,7 +3,12 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { audioInputs, buildWindowsAudio } from './BuildWindowsAudio.mjs'
+import {
+  audioInputs,
+  buildWindowsAudio,
+  verifyAudioInputs,
+  audioInventory,
+} from './BuildWindowsAudio.mjs'
 import { readRuntimeLock } from './RuntimeLock.mjs'
 import { requireSupportedBuildTarget } from './RuntimeBuildPlan.mjs'
 
@@ -29,6 +34,34 @@ test('Windows audio uses shared source pins and only its own build tools', async
 
 test('a component cannot certify full setup', () => {
   assert.throws(() => requireSupportedBuildTarget('win32', 'x64'), /has not been certified/)
+})
+
+test('worker rejects stale audio pins, changed binaries and incomplete SDKs', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'audio-sdk-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const lock = await readRuntimeLock({ platform: 'win32' })
+  await writeFile(join(root, 'inputs.json'), JSON.stringify(audioInputs(lock)))
+  const recipe = await readFile(new URL('./BuildWindowsAudio.sh', import.meta.url), 'utf8')
+  await writeFile(join(root, 'build.sh'), recipe.replaceAll('\r\n', '\n'))
+  const dll = join(root, 'bin', 'avcodec-61.dll')
+  const header = join(root, 'sdk/include/libavcodec/avcodec.h')
+  for (const path of ['bin', 'sdk/include/libavcodec', 'sdk/lib'])
+    await mkdir(join(root, path), { recursive: true })
+  for (const file of [dll, header, join(root, 'sdk/lib/libavcodec.dll.a')])
+    await writeFile(file, 'original')
+  const record = async () =>
+    writeFile(join(root, 'inventory.json'), JSON.stringify(await audioInventory(root)))
+  await record()
+  await verifyAudioInputs(root, lock)
+  await writeFile(dll, 'tampered')
+  await assert.rejects(verifyAudioInputs(root, lock), /files changed/)
+  await writeFile(dll, 'original')
+  await rm(header)
+  await assert.rejects(verifyAudioInputs(root, lock), /files changed/)
+  await record()
+  await assert.rejects(verifyAudioInputs(root, lock), /Missing Windows audio development file/)
+  lock.sources.ffmpeg.version = 'stale'
+  await assert.rejects(verifyAudioInputs(root, lock), /stale/)
 })
 
 test('unsupported hosts reject the audio component before downloading', async (t) => {
