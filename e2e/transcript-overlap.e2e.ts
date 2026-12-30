@@ -1,9 +1,12 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { McpTestSession } from './support/McpTestSession'
 
 // Budget 300 seconds per sequential analysis, including UI checks and cleanup.
 test('real track occurrences align locally and follow clip movement and undo', async () => {
-  const ui = new McpTestSession()
+  // The two real analyses can produce a trace of several hundred megabytes.
+  const ui = new McpTestSession({ traceFlushTimeoutMs: 60_000 })
   try {
     await ui.start({ speechModels: true })
     const importAudio = async (expectedTracks: number, filename = 'mandarin-short-female.wav') => {
@@ -153,6 +156,33 @@ test('real track occurrences align locally and follow clip movement and undo', a
       .toBeCloseTo(oldStart, 2)
     await expect.poll(movedStart).toBeCloseTo(movedOccurrence.start, 2)
     await ui.screenshot('overlap-after-undo')
+
+    // Save the disposable project before quit so no unsaved-project prompt is needed.
+    const name = 'transcript-overlap.redencut'
+    await ui.call('redencut_prepare_dialog', {
+      request: { purpose: 'save-project', selection: { type: 'project', name } },
+    })
+    await ui.call('browser_click', { target: '.project-name' })
+    await ui.call('browser_click', { target: 'role=menuitem[name="Save As"]' })
+    const editor = ui.page.locator('[data-redencut-session-ready]')
+    await expect
+      .poll(
+        async () => ({
+          title: await ui.page.locator('header .project-name').innerText(),
+          saved: existsSync(join(ui.directory, 'projects', name, 'project.json')),
+          dirty: await editor.getAttribute('data-redencut-dirty'),
+          busy: await editor.getAttribute('data-redencut-busy'),
+        }),
+        { timeout: 30_000, interval: 250 },
+      )
+      .toEqual({
+        title: expect.stringContaining('transcript-overlap'),
+        saved: true,
+        dirty: 'false',
+        busy: 'false',
+      })
+    expect(await ui.page.getByRole('alert').allInnerTexts()).toEqual([])
+    await ui.screenshot('overlap-saved')
   } finally {
     await ui.close()
   }

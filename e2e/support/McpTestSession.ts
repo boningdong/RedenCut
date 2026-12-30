@@ -15,11 +15,8 @@ import type { RuntimeStatus } from '../../harness/runtime/runtime.types'
 
 /** Real MCP actions; the same Page is observed only for visible UI assertions. */
 export class McpTestSession {
-  private readonly runtime = new HarnessRuntime({
-    repositoryRoot: resolve('.'),
-    outputRoot: resolve('.harness-runs'),
-  })
-  private readonly server = createMcpFacade(new RuntimeToolBackend(this.runtime))
+  private readonly runtime: HarnessRuntime
+  private readonly server: ReturnType<typeof createMcpFacade>
   private readonly client = new Client({ name: 'redencut-visible-e2e', version: '1.0.0' })
   private observer: ReturnType<typeof vi.spyOn> | undefined
   private launchPreparation: ReturnType<typeof vi.spyOn> | undefined
@@ -27,6 +24,15 @@ export class McpTestSession {
   private identity: { runId: string; generation: number } | undefined
   private workerRestore: { path: string; contents: string } | undefined
   directory = ''
+
+  constructor(options: { traceFlushTimeoutMs?: number } = {}) {
+    this.runtime = new HarnessRuntime({
+      repositoryRoot: resolve('.'),
+      outputRoot: resolve('.harness-runs'),
+      traceFlushTimeoutMs: options.traceFlushTimeoutMs,
+    })
+    this.server = createMcpFacade(new RuntimeToolBackend(this.runtime))
+  }
 
   get page(): Page {
     if (!this.currentPage) throw new Error('UI_NOT_ATTACHED')

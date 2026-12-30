@@ -3,6 +3,13 @@ import type { BrowserContext } from 'playwright'
 import { deadline } from '../runtime/deadline'
 import type { RunArtifacts } from './RunArtifacts'
 
+export function traceFlushTimeout(shutdownMs: number | undefined, flushMs: number | undefined) {
+  if (flushMs === undefined) return shutdownMs
+  if (!Number.isSafeInteger(flushMs) || flushMs < 1 || flushMs > 60_000)
+    throw new RangeError('traceFlushTimeoutMs must be an integer from 1 to 60000')
+  return Math.min(flushMs, shutdownMs ?? flushMs)
+}
+
 export class TraceRecorder {
   private context: BrowserContext | undefined
 
