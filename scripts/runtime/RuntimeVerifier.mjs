@@ -37,6 +37,15 @@ async function verifyWindowsInventory(root, filesByPath) {
 
 export async function validateRuntimeDirectory(root) {
   const manifest = await readManifest(root)
+  // CI stages an audio-only manifest for component lookup. Managed installation
+  // and readiness both pass here and must also have CPU recognition and Python.
+  if (manifest.platform === 'win32') {
+    const missing = ['python', 'whisper-cli'].filter((name) => !manifest.executables[name])
+    if (missing.length)
+      throw new Error(
+        `Incomplete Windows runtime; missing required executables: ${missing.join(', ')}`,
+      )
+  }
   const filesByPath = new Map(manifest.files.map((file) => [file.path, file]))
 
   for (const [name, runtimeRelativePath] of Object.entries(manifest.executables)) {
