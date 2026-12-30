@@ -5,7 +5,8 @@ import type { PublicMessage, TranscriptionProgress } from '../../../shared/publi
 import { spawn } from 'child_process'
 import { manageProcess, ProcessExecutionError } from '../../processes/ManagedProcess'
 import { mkdtemp, readFile, rm } from 'fs/promises'
-import { join } from 'path'
+import { basename, join } from 'path'
+import { runWhisperBackend } from './WhisperBackend'
 import { tmpdir } from 'os'
 import { StringDecoder } from 'string_decoder'
 import { existsSync } from 'fs'
@@ -245,11 +246,11 @@ export class WhisperTranscriber implements ITranscriber {
       // execFileAsync collects output only at the end; spawn lets us read
       // stderr line-by-line so we can forward percentage updates to the UI.
       let lastPct = -1
-      let progressTail = ''
-      const operation = manageProcess(
-        () => spawn(binary, args, { env: offlineEnvironment(process.env) }),
-        signal,
-        {
+      const exit = await runWhisperBackend(binary, signal, options.operationId, (path, flags) => {
+        let progressTail = ''
+        const env = offlineEnvironment(process.env)
+        if (process.platform === 'win32') delete env.WHISPER_ARG_DEVICE
+        return manageProcess(() => spawn(path, [...args, ...flags], { env }), signal, {
           helper: {
             source: 'whisper',
             component: 'transcription',
@@ -268,9 +269,8 @@ export class WhisperTranscriber implements ITranscriber {
             }
             progressTail = text.slice(consumed).slice(-4096)
           },
-        },
-      )
-      const exit = await operation.completed
+        }).completed
+      })
       if (exit.code !== 0)
         throw new ProcessExecutionError(
           'process-exit',
@@ -304,7 +304,7 @@ export class WhisperTranscriber implements ITranscriber {
         provenance: {
           engineId: 'whisper.cpp',
           engineVersion: 'system',
-          modelId: model.split('/').pop() ?? model,
+          modelId: basename(model),
           configHash: createHash('sha256')
             .update(JSON.stringify({ language: options.language ?? 'auto' }))
             .digest('hex'),

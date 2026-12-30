@@ -134,6 +134,8 @@
 - Route speech-to-text through [`ITranscriber`](../src/shared/transcriber.types.ts); callers must not invoke a transcription engine directly.
 - The current implementation is local whisper.cpp in [`src/main/speech/transcriber/whisper.ts`](../src/main/speech/transcriber/whisper.ts), reached through the main-process transcript IPC handler.
 - Keep availability failures actionable and preserve progress delivery through the typed IPC contract.
+- On Windows, the managed `whisper-cli` is the required CPU executable; optional `whisper-vulkan` uses device 0 when the system loader is present.
+  The CLI can use CPU when no GPU is available; the adapter retries explicit Vulkan failures once on the independent CPU binary and preserves cancellation and input errors.
 - SpeechAnalysisCoordinator runs transcription and Chinese/English alignment, with optional diarization based on snapshotted preferences.
 - New speech artifacts explicitly distinguish skipped-disabled diarization from completed results; existing v1 artifacts remain readable.
 - Skipped analysis uses source-track presentation without fabricated speaker results; settings changes preserve existing analysis and user overrides.

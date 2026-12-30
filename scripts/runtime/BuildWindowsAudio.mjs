@@ -1,25 +1,15 @@
 import { execFileSync } from 'node:child_process'
 import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { availableParallelism } from 'node:os'
-import { join, resolve } from 'node:path'
-import { downloadRuntimeSource } from './DownloadRuntimeSource.mjs'
+import { join } from 'node:path'
+import { validateWindowsInputs, downloadWindowsInputs } from './WindowsBuildInputs.mjs'
 import { readRuntimeLock } from './RuntimeLock.mjs'
 
 export function audioInputs({ sources, buildTools }) {
   const { ffmpeg, lame } = sources
   const { msys, make, diffutils, llvmMingw } = buildTools
   const inputs = { ffmpeg, lame, msys, make, diffutils, llvmMingw }
-  for (const [name, pin] of Object.entries(inputs)) {
-    if (
-      !pin?.version ||
-      !pin.archive ||
-      !pin.url?.startsWith('https://') ||
-      !/^[a-f0-9]{64}$/.test(pin.sha256)
-    ) {
-      throw new Error(`Missing Windows audio pin: ${name}`)
-    }
-  }
-  return inputs
+  return validateWindowsInputs('audio', inputs)
 }
 
 function compile(root, archives, inputs) {
@@ -55,12 +45,7 @@ export async function buildWindowsAudio(projectRoot) {
   if (process.platform !== 'win32' || process.arch !== 'x64')
     throw new Error('Audio component requires win32-x64')
   const inputs = audioInputs(await readRuntimeLock())
-  const downloads = resolve(projectRoot, '.runtime', 'build-cache', 'downloads')
-  const archives = {}
-  for (const [name, pin] of Object.entries(inputs)) {
-    archives[name] = await downloadRuntimeSource(pin, downloads)
-    console.log(pin.archive, pin.sha256)
-  }
+  const archives = await downloadWindowsInputs(projectRoot, inputs)
   const build = join(projectRoot, '.runtime', 'build')
   await mkdir(build, { recursive: true })
   const root = await mkdtemp(join(build, 'audio-'))

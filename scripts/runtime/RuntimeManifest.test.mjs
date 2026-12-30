@@ -29,6 +29,7 @@ test('accepts the frozen schema and optional speech executables', () => {
       executables: {
         ...validManifest.executables,
         'whisper-cli': 'bin/whisper-cli',
+        'whisper-vulkan': 'vulkan/whisper-cli.exe',
         python: 'python/bin/python3',
       },
     }).executables,
@@ -36,6 +37,7 @@ test('accepts the frozen schema and optional speech executables', () => {
       ffmpeg: 'bin/ffmpeg',
       ffprobe: 'bin/ffprobe',
       'whisper-cli': 'bin/whisper-cli',
+      'whisper-vulkan': 'vulkan/whisper-cli.exe',
       python: 'python/bin/python3',
     },
   )
