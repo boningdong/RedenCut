@@ -24,6 +24,7 @@ export interface RuntimeOptions {
   crashRecovery?: boolean
   uiTimeoutMs?: number
   shutdownTimeoutMs?: number
+  traceFlushTimeoutMs?: number
 }
 
 export interface ApplicationDiagnostics {

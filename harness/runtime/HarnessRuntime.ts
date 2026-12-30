@@ -10,7 +10,7 @@ import { promisify } from 'node:util'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import { RunArtifacts } from '../artifacts/RunArtifacts'
 import type { ArtifactEntry } from '../artifacts/RunArtifacts'
-import { TraceRecorder } from '../artifacts/TraceRecorder'
+import { TraceRecorder, traceFlushTimeout } from '../artifacts/TraceRecorder'
 import { PlaywrightMcpAdapter } from '../ui/PlaywrightMcpAdapter'
 import { deadline } from './deadline'
 import { assertCloseAllowed } from './closePreconditions'
@@ -43,11 +43,15 @@ export class HarnessRuntime {
   private readonly startupTimeout: number
   private readonly uiTimeout: number
   private readonly shutdownTimeout: number
+  private readonly traceFlushTimeout: number
 
   constructor(private readonly options: RuntimeOptions) {
     this.startupTimeout = options.startupTimeoutMs ?? 20_000
     this.uiTimeout = options.uiTimeoutMs ?? 15_000
     this.shutdownTimeout = options.shutdownTimeoutMs ?? 5000
+    this.traceFlushTimeout =
+      traceFlushTimeout(options.shutdownTimeoutMs, options.traceFlushTimeoutMs) ??
+      this.shutdownTimeout
   }
 
   status(): RuntimeStatus {
@@ -495,7 +499,7 @@ export class HarnessRuntime {
             this.shutdownTimeout,
             'THEME_DRAG_CLOSE_TIMEOUT',
           ),
-        () => trace?.stop(this.shutdownTimeout),
+        () => trace?.stop(this.traceFlushTimeout),
         () =>
           deadline(
             adapter?.close() ?? Promise.resolve(),
