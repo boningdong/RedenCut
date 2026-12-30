@@ -93,10 +93,13 @@ The output contains `cpu/whisper-cli.exe`, `vulkan/whisper-cli.exe`, license and
 Both binaries target a generic x64 CPU without host-specific instruction selection.
 CPU inference requires no Vulkan libraries.
 Vulkan inference requires an existing system loader and compatible driver.
+The Windows adapter disables cooperative matrix kernels for the Vulkan child because Radeon 780M driver 32.0.12033.1030 reports support but crashes during inference with those kernels.
+For direct CLI comparisons, use the same setting in a disposable PowerShell process.
 With an already provisioned model and 16 kHz mono PCM WAV, run these commands from the output directory:
 
 ```powershell
 .\cpu\whisper-cli.exe --no-gpu -m $model -f $audio -l zh -t 4 --output-json-full -of cpu-result
+$env:GGML_VK_DISABLE_COOPMAT = '1'
 .\vulkan\whisper-cli.exe --device 0 -m $model -f $audio -l zh -t 4 --output-json-full -of vulkan-result
 ```
 

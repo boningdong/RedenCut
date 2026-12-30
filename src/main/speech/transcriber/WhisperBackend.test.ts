@@ -49,7 +49,7 @@ it.each([
   run.mockResolvedValueOnce(exit)
   await recognize()
   expect(run.mock.calls).toEqual([
-    ['vulkan.exe', ['--device', '0']],
+    ['vulkan.exe', ['--device', '0'], { GGML_VK_DISABLE_COOPMAT: '1' }],
     ['cpu.exe', ['--no-gpu']],
   ])
 })
@@ -62,7 +62,9 @@ it.each([
 ])('preserves success and unrelated failures', async (exit) => {
   run.mockResolvedValueOnce(exit)
   expect(await recognize()).toBe(exit)
-  expect(run).toHaveBeenCalledExactlyOnceWith('vulkan.exe', ['--device', '0'])
+  expect(run).toHaveBeenCalledExactlyOnceWith('vulkan.exe', ['--device', '0'], {
+    GGML_VK_DISABLE_COOPMAT: '1',
+  })
 })
 it('never retries after cancellation', async () => {
   const controller = new AbortController()
