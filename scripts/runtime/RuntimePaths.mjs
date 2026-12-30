@@ -5,7 +5,7 @@ export function assertSafeRuntimeRelativePath(value) {
   if (typeof value !== 'string' || value.length === 0 || value.includes('\0')) {
     throw new Error(`Unsafe runtime-relative path: ${String(value)}`)
   }
-  if (isAbsolute(value) || win32.isAbsolute(value) || value.includes('\\')) {
+  if (isAbsolute(value) || win32.isAbsolute(value) || value.includes('\\') || value.includes(':')) {
     throw new Error(`Unsafe runtime-relative path: ${value}`)
   }
   const segments = value.split('/')

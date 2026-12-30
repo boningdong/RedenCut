@@ -24,6 +24,7 @@ import { createDarwinArm64BuildPlan, requireSupportedBuildTarget } from './Runti
 import { buildWindowsAudio } from './BuildWindowsAudio.mjs'
 import { buildWindowsWhisper } from './BuildWindowsWhisper.mjs'
 import { buildWindowsWorker } from './BuildWindowsWorker.mjs'
+import { buildWindowsRuntime } from './BuildWindowsRuntime.mjs'
 import { stageNltkData } from './NltkData.mjs'
 import { readRuntimeLock, verifyPythonDependencyInputs } from './RuntimeLock.mjs'
 import { downloadRuntimeSource } from './DownloadRuntimeSource.mjs'
@@ -650,6 +651,15 @@ function parseArguments(arguments_) {
 export async function buildRuntime({ workDirectory, bundleDirectory, onProgress = () => {} } = {}) {
   onProgress({ label: 'Checking runtime requirements' })
   requireSupportedBuildTarget(process.platform, process.arch)
+  if (process.platform === 'win32')
+    return buildWindowsRuntime({
+      projectRoot,
+      workDirectory,
+      bundleDirectory,
+      onProgress,
+      bootstrapUv,
+      listFiles,
+    })
   const workRoot = resolve(workDirectory ?? join(projectRoot, '.runtime', 'build-cache'))
   const bundleRoot = resolve(
     bundleDirectory ?? join(projectRoot, '.runtime', 'build', 'darwin-arm64-bundle'),

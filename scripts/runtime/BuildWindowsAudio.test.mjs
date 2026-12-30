@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { audioInputs, buildWindowsAudio } from './BuildWindowsAudio.mjs'
 import { readRuntimeLock } from './RuntimeLock.mjs'
-import { requireSupportedBuildTarget } from './RuntimeBuildPlan.mjs'
 
 test('Windows audio uses shared source pins and only its own build tools', async () => {
   const windows = await readRuntimeLock({ platform: 'win32' })
@@ -25,10 +24,6 @@ test('Windows audio uses shared source pins and only its own build tools', async
   assert.throws(() => audioInputs(darwin), /Missing Windows audio pin: msys/)
   windows.buildTools.make.sha256 = 'invalid'
   assert.throws(() => audioInputs(windows), /Missing Windows audio pin: make/)
-})
-
-test('a component cannot certify full setup', () => {
-  assert.throws(() => requireSupportedBuildTarget('win32', 'x64'), /has not been certified/)
 })
 
 test('unsupported hosts reject the audio component before downloading', async (t) => {

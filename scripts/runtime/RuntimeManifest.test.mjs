@@ -61,3 +61,13 @@ test('rejects unknown executable keys and malformed component provenance', () =>
     /sourceUrl/i,
   )
 })
+
+test('drive-relative and alternate stream paths cannot enter a runtime inventory', () => {
+  for (const path of ['C:outside.exe', 'bin/ffmpeg.exe:stream']) {
+    assert.throws(
+      () =>
+        validateRuntimeManifest({ ...validManifest, files: [{ path, sha256: 'a'.repeat(64) }] }),
+      /Unsafe runtime-relative path/,
+    )
+  }
+})

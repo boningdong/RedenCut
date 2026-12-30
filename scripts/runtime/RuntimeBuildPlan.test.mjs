@@ -21,6 +21,8 @@ test('build plan disables GPL, nonfree, autodetected and version-3 FFmpeg featur
 
 test('full runtime build rejects platforms that have not been certified', () => {
   assert.doesNotThrow(() => requireSupportedBuildTarget('darwin', 'arm64'))
+  assert.doesNotThrow(() => requireSupportedBuildTarget('win32', 'x64'))
+  assert.throws(() => requireSupportedBuildTarget('win32', 'arm64'), /unsupported target/i)
   assert.throws(() => requireSupportedBuildTarget('linux', 'arm64'), /supports only darwin-arm64/i)
   assert.throws(() => requireSupportedBuildTarget('darwin', 'x64'), /supports only darwin-arm64/i)
 })

@@ -1,9 +1,10 @@
 import { join } from 'node:path'
 
 export function requireSupportedBuildTarget(platform, arch) {
+  if (platform === 'win32' && arch === 'x64') return
   if (platform !== 'darwin' || arch !== 'arm64') {
     throw new Error(
-      `Full managed runtime build supports only darwin-arm64; ${platform}-${arch} has not been certified`,
+      `Full managed runtime build supports only darwin-arm64 and win32-x64; unsupported target: ${platform}-${arch}`,
     )
   }
 }
