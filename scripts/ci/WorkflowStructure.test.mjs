@@ -87,6 +87,17 @@ function validate(files) {
   assert.deepEqual(files['pr.yml'].on.pull_request.branches, ['main'])
   assert.deepEqual(files['pr.yml'].on.push.branches, ['main'])
   assert.equal(files['pr.yml'].concurrency['cancel-in-progress'], true)
+  const windows = files['pr.yml'].jobs.windows
+  assert.match(windows['runs-on'], /^windows-/)
+  assert.deepEqual(
+    windows.steps.filter((step) => step.run).map((step) => step.run),
+    [
+      'npm ci',
+      'npm run build',
+      'npm run test:unit -- src/renderer',
+      'node scripts/ci/WindowsSettings.mjs',
+    ],
+  )
   assert.deepEqual(files['release.yml'].on.push.tags, ['v*'])
   assert.equal(files['release.yml'].concurrency['cancel-in-progress'], false)
   assert.equal(files['release.yml'].name, 'Release')
@@ -303,6 +314,18 @@ test('packaging rejects missing or inherited signing mappings and optional decla
     assert.throws(() => validate(files), assert.AssertionError)
   }
 })
+
+for (const command of [
+  'npm run test:unit -- src/renderer',
+  'node scripts/ci/WindowsSettings.mjs',
+]) {
+  test(`Windows job requires ${command}`, async () => {
+    const files = await workflows()
+    const windows = files['pr.yml'].jobs.windows
+    windows.steps = windows.steps.filter((step) => step.run !== command)
+    assert.throws(() => validate(files), assert.AssertionError)
+  })
+}
 
 test('workflow guard rejects broken sharing, omitted checks, deferred suites and credential inheritance', async () => {
   const original = await workflows()
