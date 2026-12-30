@@ -16,3 +16,6 @@ bash configure --target-os=mingw32 --arch=x86_64 --cc=clang --disable-x86asm \
   --enable-libmp3lame --extra-cflags=-I../include --extra-ldflags=-L..
 make -j"$3" ffmpeg.exe ffprobe.exe
 cp ffmpeg.exe ffprobe.exe lib*/*-[0-9]*.dll ../output/bin/
+make install-headers prefix="$PWD/../output/sdk"
+mkdir -p ../output/sdk/lib
+cp lib*/lib*.dll.a ../output/sdk/lib/

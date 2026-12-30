@@ -118,6 +118,9 @@ Remove an invalid cached file before retrying.
 The build uses up to four make jobs and requires no system-wide compiler, Python, GPU or models.
 
 `.runtime/build/win32-x64-audio` contains source and tool metadata, license notices, the build recipe and a relocatable `bin` directory.
+Keep its build-only `sdk` headers and import libraries beside `bin` until the worker is complete.
+The worker checks `inventory.json`, the current audio recipe and the resolved Windows pins before compiling and excludes `sdk` from the portable output.
+Build both components from trusted sources in a fresh directory; the local inventory detects accidental changes and does not authenticate a third-party build.
 Keep the two executables and their DLLs together.
 Move the component aside before rebuilding; the build leaves existing outputs intact.
 The verification command copies `bin` into a temporary Unicode path, restricts PATH to System32 and tests WAV, MP3 and AAC/M4A encoding, probing and decoding.
@@ -206,8 +209,27 @@ Include both files in the license inventory before redistribution:
 - faster-whisper: `faster_whisper/assets/silero_vad_v6.onnx`
 - WhisperX: `whisperx/assets/pytorch_model.bin`
 
-Windows uses the PyAV 15.1.0 wheel because 14.4.0 has no Windows CPython 3.11 wheel.
-Its private `av.libs` includes separate FFmpeg, x264 and x265 binaries; review their licensing and corresponding source obligations before redistribution.
+#### PyAV and shared FFmpeg
+
+The Windows worker resolves the PyAV 15.1.0 source archive from the verified `speech-worker/uv.lock` and checks its SHA-256 before extraction.
+It compiles the release's generated C with the pinned portable LLVM-MinGW compiler, CPython headers and the audio component's development files.
+The local wheel uses the sibling `bin` DLLs shared with TorchCodec.
+The worker excludes `av` from the frozen dependency export because the upstream Windows wheel bundles another FFmpeg with x264 and x265.
+Only the local wheel is installed for `av`, offline with its build hash, and `uv pip check` verifies the resulting dependency set.
+The build needs no Visual Studio installation.
+
+Before staging completes, fresh processes import PyAV and TorchCodec in both orders, decode a test WAV, inspect loaded DLL paths and check the FFmpeg configuration and license.
+Repeat after relocation from the repository root with `$root` pointing at the relocated worker:
+
+```powershell
+& "$root\python\python.exe" -B -I -X utf8 scripts\runtime\windows\verify_worker.py
+```
+
+For a local rebuild or replacement, move both build directories aside, use the source URLs and digests from `inputs.json` and `worker-inputs.json`, and rerun the audio and worker commands above.
+For a compatible FFmpeg source change, review the source pin and recipe first, then rebuild both components together and verify the relocated result.
+Keep `build.sh`, `build_pyav.py`, the repository revision, verified source archives and notices with the release evidence.
+PyAV's BSD license is under `python\Lib\site-packages\av-*.dist-info\licenses`; FFmpeg and LAME notices are in the worker root.
+Final redistribution still requires the complete dependency and data rights review, corresponding sources and replacement instructions, and clean installer verification.
 
 ## Shared directory and path selection
 

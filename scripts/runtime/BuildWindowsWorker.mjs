@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path'
 import { readRuntimeLock, verifyPythonDependencyInputs } from './RuntimeLock.mjs'
 import { validateWindowsInputs, downloadWindowsInputs } from './WindowsBuildInputs.mjs'
 import { stageNltkData } from './NltkData.mjs'
+import { verifyAudioInputs } from './BuildWindowsAudio.mjs'
+import { buildPyav } from './BuildWindowsPyav.mjs'
 
 export function workerInputs(lock) {
   return validateWindowsInputs('worker', {
@@ -36,10 +38,9 @@ export function workerBuildEnvironment(root, python, SystemRoot = process.env.Sy
   }
 }
 
-async function installWorker(root, worker, uv) {
-  const python = join(root, 'python', 'python.exe')
+async function installWorker(root, worker, uv, env) {
+  const python = env.UV_PYTHON
   const packages = join(root, 'python', 'Lib', 'site-packages')
-  const env = workerBuildEnvironment(dirname(root), python)
   // pylock retains exact CPU wheel URLs even when uv ignores external index configuration.
   const requirements = join(dirname(root), 'pylock.toml')
   execFileSync(
@@ -49,6 +50,8 @@ async function installWorker(root, worker, uv) {
       '--frozen',
       '--no-dev',
       '--no-emit-project',
+      '--no-emit-package',
+      'av',
       '--format',
       'pylock.toml',
       '--output-file',
@@ -71,10 +74,16 @@ async function installWorker(root, worker, uv) {
       '--requirements',
       requirements,
       '--require-hashes',
+      '--no-deps',
       '--no-build-isolation',
     ],
     { env, cwd: worker, stdio: 'inherit' },
   )
+  execFileSync(uv, ['pip', 'check', '--python', python, '--offline'], {
+    env,
+    cwd: worker,
+    stdio: 'inherit',
+  })
   // Console launchers embed the temporary interpreter path; inference runs modules directly.
   await rm(join(root, 'python', 'Scripts'), { recursive: true, force: true })
   await cp(
@@ -104,6 +113,7 @@ export async function buildWindowsWorker(projectRoot, bootstrapUv) {
   const worker = join(projectRoot, 'speech-worker')
   const lock = await readRuntimeLock()
   await verifyPythonDependencyInputs(lock, worker)
+  await verifyAudioInputs(audio, lock)
   const inputs = workerInputs(lock)
   const uv = await bootstrapUv(lock, cache)
   const archives = await downloadWindowsInputs(projectRoot, {
@@ -121,12 +131,27 @@ export async function buildWindowsWorker(projectRoot, bootstrapUv) {
       '-C',
       output,
     ])
-    await installWorker(output, worker, uv)
+    const env = workerBuildEnvironment(root, join(output, 'python', 'python.exe'))
+    const pyav = await buildPyav({
+      projectRoot,
+      root,
+      worker,
+      audio,
+      env,
+      uv,
+      llvmMingw: lock.buildTools.llvmMingw,
+    })
+    await installWorker(output, worker, uv, env)
     await stageNltkData(archives.punktTab, output, inputs.punktTab)
-    await cp(audio, output, { recursive: true })
+    await cp(audio, output, { recursive: true, filter: (path) => path !== join(audio, 'sdk') })
     await writeFile(
       join(output, 'worker-inputs.json'),
-      JSON.stringify({ ...inputs, pythonDependencies: lock.pythonDependencies }, null, 2),
+      JSON.stringify({ ...inputs, pyav, pythonDependencies: lock.pythonDependencies }, null, 2),
+    )
+    execFileSync(
+      env.UV_PYTHON,
+      ['-B', '-I', join(import.meta.dirname, 'windows', 'verify_worker.py')],
+      { env, cwd: root, stdio: 'inherit' },
     )
     await rename(output, destination)
     return destination

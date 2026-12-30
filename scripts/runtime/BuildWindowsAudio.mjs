@@ -1,5 +1,16 @@
 import { execFileSync } from 'node:child_process'
-import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { sha256File } from './RuntimeIntegrity.mjs'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { validateWindowsInputs, downloadWindowsInputs } from './WindowsBuildInputs.mjs'
@@ -41,6 +52,35 @@ function compile(root, archives, inputs) {
   ])
 }
 
+export async function audioInventory(root) {
+  const files = {}
+  for (const path of await readdir(root, { recursive: true, withFileTypes: true })) {
+    const file = join(path.parentPath, path.name)
+    if (path.isDirectory() || file === join(root, 'inventory.json')) continue
+    assert(path.isFile(), file)
+    files[file.slice(root.length + 1).replaceAll('\\', '/')] = await sha256File(file)
+  }
+  return files
+}
+
+export async function verifyAudioInputs(root, lock) {
+  const json = async (name) => JSON.parse(await readFile(join(root, name), 'utf8'))
+  assert.deepEqual(await json('inputs.json'), audioInputs(lock))
+  assert.equal(await readFile(join(root, 'build.sh'), 'utf8'), await audioRecipe())
+  const expected = await json('inventory.json')
+  assert.deepEqual(await audioInventory(root), expected, 'Rebuild Windows audio: files changed')
+  for (const name of ['sdk/include/libavcodec/avcodec.h', 'sdk/lib/libavcodec.dll.a']) {
+    assert(expected[name], `Missing Windows audio development file: ${name}`)
+  }
+}
+
+async function audioRecipe() {
+  return (await readFile(new URL('./BuildWindowsAudio.sh', import.meta.url), 'utf8')).replaceAll(
+    '\r\n',
+    '\n',
+  )
+}
+
 export async function buildWindowsAudio(projectRoot) {
   if (process.platform !== 'win32' || process.arch !== 'x64')
     throw new Error('Audio component requires win32-x64')
@@ -51,8 +91,7 @@ export async function buildWindowsAudio(projectRoot) {
   const root = await mkdtemp(join(build, 'audio-'))
   const destination = join(build, 'win32-x64-audio')
   try {
-    const recipe = await readFile(new URL('./BuildWindowsAudio.sh', import.meta.url), 'utf8')
-    await writeFile(join(root, 'build.sh'), recipe.replaceAll('\r\n', '\n'))
+    await writeFile(join(root, 'build.sh'), await audioRecipe())
     compile(root, archives, inputs)
     const output = join(root, 'output')
     await writeFile(join(output, 'inputs.json'), JSON.stringify(inputs, null, 2))
@@ -72,6 +111,10 @@ export async function buildWindowsAudio(projectRoot) {
     await copyFile(
       join(root, inputs.ffmpeg.sourceDirectory, 'LICENSE.md'),
       join(output, 'FFmpeg-LICENSE.md'),
+    )
+    await writeFile(
+      join(output, 'inventory.json'),
+      JSON.stringify(await audioInventory(output), null, 2),
     )
     await rename(output, destination)
     return destination
