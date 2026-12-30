@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { McpTestSession } from './support/McpTestSession'
 
+// Budget 300 seconds per sequential analysis, including UI checks and cleanup.
 test('real track occurrences align locally and follow clip movement and undo', async () => {
   const ui = new McpTestSession()
   try {
@@ -155,4 +156,4 @@ test('real track occurrences align locally and follow clip movement and undo', a
   } finally {
     await ui.close()
   }
-}, 300_000)
+}, 600_000)
