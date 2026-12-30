@@ -3,7 +3,8 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 
 import configuration from '../../electron-builder.config.cjs'
-import { createBundleConfig, parseArguments, prepareApplicationBuild } from '../PackageMac.mjs'
+import { createBundleConfig, parseArguments } from '../PackageMac.mjs'
+import { prepareApplicationBuild } from './PrepareApplicationBuild.mjs'
 import { nativePair } from './NativePair.mjs'
 
 test('electron-builder normalizes both upgrade bundles without contaminating the next build', () => {
