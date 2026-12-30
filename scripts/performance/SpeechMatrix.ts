@@ -2,19 +2,13 @@ import { z } from 'zod'
 import { isAbsolute } from 'node:path'
 
 const path = z.string().refine(isAbsolute, 'Expected absolute path')
-export const Settings = z
+const commonSettings = z
   .object({
     audio: path,
     language: z.enum(['en', 'zh']),
     model: path,
-    alignment: path,
-    diarization: path,
     cpu: path,
     vulkan: path,
-    python: path,
-    worker: path,
-    nltk: path,
-    ffprobe: path,
     revision: z.string().trim().min(1),
     output: path,
     threads: z
@@ -29,7 +23,20 @@ export const Settings = z
     repetitions: z.number().int().positive().default(3),
   })
   .strict()
+export const Settings = z.union([
+  commonSettings.extend({ mode: z.literal('recognition') }),
+  commonSettings.extend({
+    mode: z.literal('full').default('full'),
+    alignment: path,
+    diarization: path,
+    python: path,
+    worker: path,
+    nltk: path,
+    ffprobe: path,
+  }),
+])
 export type Settings = z.infer<typeof Settings>
+export type FullSettings = Extract<Settings, { mode: 'full' }>
 
 export function schedule({ threads, device, repetitions }: Settings) {
   const variants = [
@@ -46,14 +53,19 @@ export function schedule({ threads, device, repetitions }: Settings) {
 }
 export type Trial = ReturnType<typeof schedule>[number]
 export type Interval = { sourceStart: number; sourceEnd: number }
-export type Output = {
+export type Transcript = {
   text: string
   segments: (Interval & { text: string })[]
+}
+export type Output = Transcript & {
   units: (Interval & { granularity: string; text: string })[]
   turns: (Interval & { speakerLabel: string })[]
 }
 export type Times = Record<'recognition' | 'alignment' | 'diarization' | 'total', number>
-export type Sample = Trial & { times: Times; output: Output; observed: string }
+export type Sample = Trial & { observed: string } & (
+    | { mode: 'recognition'; times: Pick<Times, 'recognition'>; output: Transcript }
+    | { mode: 'full'; times: Times; output: Output }
+  )
 
 export function validateIntervals(name: string, intervals: Interval[], duration: number) {
   if (
@@ -87,12 +99,18 @@ function differences(before: Interval[], after: Interval[]) {
   })).filter((pair) => JSON.stringify(pair.before) !== JSON.stringify(pair.after))
 }
 
-export function compare(control: Output, actual: Output) {
+function compareTranscript(control: Transcript, actual: Transcript) {
   return {
     sameText: control.text === actual.text,
     changedText: control.text === actual.text ? null : { before: control.text, after: actual.text },
     segments: actual.segments.length,
     segmentChanges: differences(control.segments, actual.segments),
+  }
+}
+
+export function compare(control: Output, actual: Output) {
+  return {
+    ...compareTranscript(control, actual),
     alignedWords: actual.units.filter((unit) => unit.granularity === 'word').length,
     alignedUnits: actual.units.length,
     unitChanges: differences(control.units, actual.units),
@@ -115,28 +133,47 @@ export function summarize(plan: Trial[], samples: Sample[]) {
   if (
     !plan.length ||
     samples.length !== plan.length ||
-    plan.some(({ name, round }, i) => samples[i].name !== name || samples[i].round !== round)
+    plan.some(
+      ({ name, round }, i) =>
+        samples[i].name !== name ||
+        samples[i].round !== round ||
+        samples[i].mode !== samples[0].mode,
+    )
   )
     throw new Error('Incomplete matrix')
   const control = samples.find((s) => s.round === 1 && s.name === 'cpu-4')
   if (!control) throw new Error('Missing CPU control')
-  const comparisons = samples.map(({ round, name, output }) => ({
-    round,
-    name,
-    ...compare(control.output, output),
+  const mode = control.mode
+  const comparisons = samples.map((sample) => ({
+    round: sample.round,
+    name: sample.name,
+    ...(control.mode === 'full' && sample.mode === 'full'
+      ? compare(control.output, sample.output)
+      : compareTranscript(control.output, sample.output)),
   }))
   const summary = plan
     .filter((t) => t.round === 0)
     .map(({ name }) => {
       const measured = samples.filter((s) => s.name === name && s.round > 0)
-      const timing = (key: keyof Times) => stats(measured.map((s) => s.times[key]))
+      const timing = (key: keyof Times) =>
+        stats(
+          measured.map((s) => {
+            if (key === 'recognition') return s.times.recognition
+            if (s.mode === 'full') return s.times[key]
+            throw new Error(`Missing ${key} timing`)
+          }),
+        )
       return {
         name,
         observed: measured[0].observed,
         recognition: timing('recognition'),
-        alignment: timing('alignment'),
-        diarization: timing('diarization'),
-        total: timing('total'),
+        ...(mode === 'full'
+          ? {
+              alignment: timing('alignment'),
+              diarization: timing('diarization'),
+              total: timing('total'),
+            }
+          : {}),
         textChanges: comparisons.filter((c) => c.name === name && c.round > 0 && !c.sameText)
           .length,
       }
@@ -144,19 +181,25 @@ export function summarize(plan: Trial[], samples: Sample[]) {
   const format = ({ min, median, max }: ReturnType<typeof stats>) =>
     `${median.toFixed(1)} [${min.toFixed(1)}, ${max.toFixed(1)}]`
   const table = [
-    'Milliseconds: median [min, max], excluding round 0. Text compared to cpu-4 round 1.',
-    'Configuration | Device | Recognition | Alignment | Diarization | Total | Changed texts',
+    `Mode: ${mode}. Milliseconds: median [min, max], excluding round 0. Text compared to cpu-4 round 1.`,
+    [
+      'Configuration',
+      'Device',
+      'Recognition',
+      ...(mode === 'full' ? ['Alignment', 'Diarization', 'Total'] : []),
+      'Changed texts',
+    ].join(' | '),
     ...summary.map((row) =>
       [
         row.name,
         row.observed,
         format(row.recognition),
-        format(row.alignment),
-        format(row.diarization),
-        format(row.total),
+        ...(row.alignment && row.diarization && row.total
+          ? [format(row.alignment), format(row.diarization), format(row.total)]
+          : []),
         row.textChanges,
       ].join(' | '),
     ),
   ].join('\n')
-  return { comparisons, summary, table }
+  return { mode, comparisons, summary, table }
 }

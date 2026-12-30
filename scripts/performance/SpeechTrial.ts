@@ -5,18 +5,45 @@ import type { AudioSourceFingerprint } from '../../src/shared/source.types'
 import type { SpeechWorkerRequest } from '../../src/shared/speechWorker.types'
 import type { TranscriptionResult } from '../../src/shared/transcriber.types'
 import { validateIntervals } from './SpeechMatrix'
-import type { Settings, Sample, Trial } from './SpeechMatrix'
+import type { FullSettings, Sample, Trial } from './SpeechMatrix'
+
+type Recognize = () => Promise<{ observed: string; result: TranscriptionResult }>
+
+export async function measureRecognition(
+  trial: Trial,
+  duration: number,
+  recognize: Recognize,
+  now = () => performance.now(),
+) {
+  const start = now()
+  const { observed, result } = await recognize()
+  const recognition = now() - start
+  const segments = result.evidence.map(({ text, sourceStart, sourceEnd }) => ({
+    text,
+    sourceStart: sourceStart ?? NaN,
+    sourceEnd: sourceEnd ?? NaN,
+  }))
+  validateIntervals('recognition', segments, duration)
+  const sample = {
+    ...trial,
+    mode: 'recognition',
+    observed,
+    times: { recognition },
+    output: { text: result.text, segments },
+  } satisfies Sample
+  return { sample, result }
+}
 
 export async function measureTrial(
-  config: Settings,
+  config: FullSettings,
   trial: Trial,
   fingerprint: AudioSourceFingerprint,
   duration: number,
-  recognize: () => Promise<{ observed: string; result: TranscriptionResult }>,
+  recognize: Recognize,
   worker: Pick<SpeechWorkerClient, 'run'>,
   requests: SpeechWorkerRequest[],
   now = () => performance.now(),
-): Promise<Sample> {
+): Promise<Extract<Sample, { mode: 'full' }>> {
   const times = { recognition: 0, alignment: 0, diarization: 0, total: 0 }
   const alignmentModel = `alignment-${config.language}`
   const diarizationModel = 'diarization-default'
@@ -30,13 +57,12 @@ export async function measureTrial(
     diarizationModel,
     modelPaths: { [alignmentModel]: config.alignment, [diarizationModel]: config.diarization },
   }
-  let recognition: Awaited<ReturnType<typeof recognize>> | undefined
+  let recognition: Awaited<ReturnType<typeof measureRecognition>> | undefined
   const coordinator = new SpeechAnalysisCoordinator(
     {
       async transcribe() {
-        const start = now()
-        recognition = await recognize()
-        times.recognition = now() - start
+        recognition = await measureRecognition(trial, duration, recognize, now)
+        times.recognition = recognition.sample.times.recognition
         return recognition.result
       },
     },
@@ -86,16 +112,10 @@ export async function measureTrial(
   }))
   validateIntervals('alignment', units, duration)
   validateIntervals('diarization', turns, duration)
-  const segments = recognition.result.evidence.map(({ text, sourceStart, sourceEnd }) => ({
-    text,
-    sourceStart: sourceStart ?? NaN,
-    sourceEnd: sourceEnd ?? NaN,
-  }))
-  validateIntervals('recognition', segments, duration)
   return {
-    ...trial,
+    ...recognition.sample,
+    mode: 'full',
     times,
-    observed: recognition.observed,
-    output: { text: recognition.result.text, segments, units, turns },
+    output: { ...recognition.sample.output, units, turns },
   }
 }
