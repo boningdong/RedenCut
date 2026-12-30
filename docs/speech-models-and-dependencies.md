@@ -45,9 +45,9 @@ Linux Docker regression and native macOS release verification remain distinct la
 
 ### Runtime directory
 
-`REDENCUT_RUNTIME_ROOT` selects the installed runtime used by development, `check:runtime`, `runtime:stage`, `package:mac`, and `release:prepare`.
+`REDENCUT_RUNTIME_ROOT` selects the installed runtime used by development, `check:runtime`, `runtime:stage`, `package:mac`, `package:win`, and `release:prepare`.
 Without an override, these commands use the checkout's `.runtime/<platform>-<arch>` installation when run from the checkout root.
-An explicit `check:runtime -- --runtime-root PATH` or `runtime:stage -- --bundle PATH` takes precedence over the environment variable.
+An explicit `check:runtime -- --runtime-root PATH`, `runtime:stage -- --bundle PATH` or `package:win -- --bundle PATH` takes precedence over the environment variable.
 Packaging and release preparation inherit the environment variable; no additional runtime argument is required.
 This is separate from `REDENCUT_MODELS_PATH`, which selects model weights.
 
@@ -172,12 +172,12 @@ flowchart LR
     Tools[Prepared runtime tools] --> R[Staged Resources/runtime]
     Models[Shared diarization weights] --> Verify[Integrity and notices validation]
     Verify --> M[Staged Resources/models]
-    R --> Package[Signed application package]
+    R --> Package[Application package]
     M --> Package
 ```
 
 Run `setup:runtime` and `setup:models` before `runtime:stage` or `package:mac`.
-Both release commands accept `--models-path`; the environment/default resolution is the same as model preparation.
+These commands and [Windows packaging](windows-packaging.md) accept `--models-path`; the environment/default resolution is the same as model preparation.
 `StageReleaseResources.mjs` validates the pinned diarization installation and required notices, then copies only its required weights and installation record into `models/diarization/diarization-default/<revision>/` outside `app.asar`.
 Missing or invalid required assets fail staging; staging never silently downloads weights.
 Whisper/alignment remain user-downloadable and are not copied into the package.

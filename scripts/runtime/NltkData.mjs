@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises'
 import yauzl from 'yauzl'
 import { sha256File } from './RuntimeIntegrity.mjs'
 
-const entries = [
+export const punktEntries = [
   'punkt_tab/README',
   ...['abbrev_types.txt', 'collocations.tab', 'ortho_context.tab', 'sent_starters.txt'].map(
     (name) => `punkt_tab/english/${name}`,
@@ -18,7 +18,7 @@ export async function stageNltkData(archive, runtimeRoot, source) {
     throw new Error('punkt_tab archive checksum mismatch')
   const destination = join(runtimeRoot, 'nltk_data', 'tokenizers')
   await mkdir(join(destination, 'punkt_tab', 'english'), { recursive: true })
-  const pending = new Set(entries)
+  const pending = new Set(punktEntries)
   await new Promise((resolve, reject) => {
     yauzl.open(archive, { lazyEntries: true }, (error, zip) => {
       if (error) return reject(error)
@@ -33,7 +33,7 @@ export async function stageNltkData(archive, runtimeRoot, source) {
           : resolve(),
       )
       zip.on('entry', (entry) => {
-        if (!entries.includes(entry.fileName)) {
+        if (!punktEntries.includes(entry.fileName)) {
           zip.readEntry()
           return
         }
