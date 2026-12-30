@@ -60,6 +60,48 @@ npm run package:mac
 `runtime:build` creates a new bundle and does not use `REDENCUT_RUNTIME_ROOT`; use its `--bundle-dir` option to choose build output.
 Installed applications always use their bundled runtime rather than developer overrides.
 
+### Windows x64 managed runtime
+
+Use native Windows x64 Node at the version in `package.json`, installed project dependencies, and Windows `tar.exe` with the formats listed below.
+Use a short checkout path without spaces for the native builds.
+From PowerShell in the checkout root:
+
+```powershell
+npm.cmd run setup:runtime
+npm.cmd run check:runtime
+node.exe scripts/runtime/VerifyRuntimeOperations.mjs
+```
+
+The first command builds `.runtime\build\win32-x64-bundle` in a private workspace and installs a verified copy under `.runtime\win32-x64` by default.
+`npm.cmd run runtime:build` builds just the bundle.
+These builds need network access to the pinned sources and Python packages.
+They leave existing component outputs alone and refuse to overwrite a bundle.
+For a new build use a fresh `--bundle-dir` on the same volume as the build workspace (`--work-dir` selects its parent).
+To reinstall an existing trusted bundle, including after moving it, use:
+
+```powershell
+npm.cmd run setup:runtime -- --bundle .runtime\build\win32-x64-bundle --runtime-root C:\rc\current
+npm.cmd run check:runtime -- --runtime-root C:\rc\current
+```
+
+Keep the source bundle and installation in separate, non-overlapping directories.
+Setup validates file hashes, stages a copy and probes it before and after replacement.
+`check:runtime` checks the exact Windows file inventory, loads CPU executables and exercises both Python codec import orders without installing anything.
+The manifest covers the optional Vulkan executable when present; readiness does not start it or require a Vulkan loader.
+Integrity checks assume a trusted manifest and do not authenticate a third-party bundle.
+
+`manifest.json` locates `bin/ffmpeg.exe`, `bin/ffprobe.exe`, `whisper/cpu/whisper-cli.exe`, `whisper/vulkan/whisper-cli.exe` and `python/python.exe`.
+The bundle includes the worker output with its notices, `worker-inputs.json`, audio recipe and `inputs.json`, plus `whisper/inputs.json` and `whisper/LICENSE`.
+Keep the build-only audio SDK outside the bundle.
+The runtime ID is derived from the sorted file inventory and hashes.
+The standalone component commands below remain useful for development.
+
+For local packaging tests, first [prepare the application models](#developer-commands) separately.
+Use `npm.cmd run check:models -- --models-path C:\rc\models` to verify the default set and `npm.cmd run check:runtime -- --models-root C:\rc\models` for offline English and Chinese alignment with the selected runtime.
+Resource staging requires a validated diarization installation with `installation.json` and the corresponding notices.
+Keep the runtime outside `app.asar` at `resources\runtime` and the managed diarization installation under `resources\models`.
+This is a development workflow; binary redistribution still requires review of native libraries, model rights and notices.
+
 ### Windows x64 audio component
 
 From a short local Windows checkout with the Node version in `package.json`, run these commands in PowerShell:

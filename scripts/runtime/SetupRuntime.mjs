@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { parse, resolve } from 'node:path'
+import { isAbsolute, parse, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { createRuntimeProgress } from './RuntimeProgress.mjs'
@@ -8,10 +8,15 @@ import { createRuntimeProgress } from './RuntimeProgress.mjs'
 import { buildRuntime } from './BuildRuntime.mjs'
 import { installRuntimeGeneration } from './RuntimeInstaller.mjs'
 
+function contains(parent, child) {
+  const path = relative(parent, child)
+  return !isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`)
+}
+
 export function assertSafeInstallDestination(destination) {
   const resolved = resolve(destination)
   if (resolved === parse(resolved).root) throw new Error(`Unsafe runtime destination: ${resolved}`)
-  if (resolved === resolve(process.cwd()))
+  if (contains(resolved, process.cwd()))
     throw new Error(`Runtime destination cannot be the project root: ${resolved}`)
   return resolved
 }
@@ -43,8 +48,10 @@ export async function setupRuntime({
     runtimeRoot ?? resolve('.runtime', `${process.platform}-${process.arch}`),
   )
   const sourceRoot = bundleRoot ? resolve(bundleRoot) : await buildRuntime({ onProgress })
-  if (resolve(sourceRoot) === destinationRoot) {
-    throw new Error('Runtime bundle and installation destination must be different directories')
+  if (contains(sourceRoot, destinationRoot) || contains(destinationRoot, sourceRoot)) {
+    throw new Error(
+      'Runtime bundle and installation destination must be different, non-overlapping directories',
+    )
   }
   onProgress({ label: 'Installing and verifying managed runtime' })
   const runtimeManifest = await installRuntimeGeneration({

@@ -1,5 +1,5 @@
-import { access, constants, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { access, constants, readFile, readdir } from 'node:fs/promises'
+import { join, relative, sep } from 'node:path'
 
 import { sha256File } from './RuntimeIntegrity.mjs'
 import { validateRuntimeManifest } from './RuntimeManifest.mjs'
@@ -23,6 +23,18 @@ async function readManifest(root) {
   }
 }
 
+// An unrecorded DLL or Python startup file can change what a verified executable loads.
+async function verifyWindowsInventory(root, filesByPath) {
+  const pending = new Set(['manifest.json', ...filesByPath.keys()])
+  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+    if (entry.isDirectory()) continue
+    const path = relative(root, join(entry.parentPath, entry.name)).split(sep).join('/')
+    if (!entry.isFile() || !pending.delete(path))
+      throw new Error(`Unexpected runtime file: ${path}`)
+  }
+  if (pending.size) throw new Error(`Missing runtime file: ${pending.values().next().value}`)
+}
+
 export async function validateRuntimeDirectory(root) {
   const manifest = await readManifest(root)
   const filesByPath = new Map(manifest.files.map((file) => [file.path, file]))
@@ -41,6 +53,8 @@ export async function validateRuntimeDirectory(root) {
       throw error
     }
   }
+
+  if (manifest.platform === 'win32') await verifyWindowsInventory(root, filesByPath)
 
   for (const file of manifest.files) {
     let absolutePath
