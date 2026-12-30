@@ -88,6 +88,9 @@ Keep the source bundle and installation in separate, non-overlapping directories
 Setup validates file hashes, stages a copy and probes it before and after replacement.
 `check:runtime` checks the exact Windows file inventory, loads CPU executables and exercises both Python codec import orders without installing anything.
 The manifest covers the optional Vulkan executable when present; readiness does not start it or require a Vulkan loader.
+Windows setup and readiness require `ffmpeg`, `ffprobe`, `python` and the CPU `whisper-cli` in the manifest, with verified files for each.
+An audio-only CI manifest can supply FFmpeg and FFprobe directly to audio tests through `REDENCUT_RUNTIME_ROOT`.
+`setup:runtime` rejects that component before replacing an installation, and `check:runtime` reports it as incomplete even when its audio files are intact.
 Integrity checks assume a trusted manifest and do not authenticate a third-party bundle.
 
 `manifest.json` locates `bin/ffmpeg.exe`, `bin/ffprobe.exe`, `whisper/cpu/whisper-cli.exe`, `whisper/vulkan/whisper-cli.exe` and `python/python.exe`.
