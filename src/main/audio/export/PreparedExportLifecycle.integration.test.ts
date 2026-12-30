@@ -24,11 +24,13 @@ import { ExportCoordinator } from './ExportCoordinator'
 
 it('cancels during real Auto Level preparation, retries, preserves another lease, and settles on workspace replacement', async () => {
   const parent = await mkdtemp(join(tmpdir(), 'redencut-a3-'))
-  vi.stubEnv('TMPDIR', parent)
+  // Isolate the directory count from other workers preparing tracks in parallel.
+  vi.stubEnv(process.platform === 'win32' ? 'TEMP' : 'TMPDIR', parent)
   const pool = new PreparedAudioPool()
   const gate = new AbortController()
   const settled: Promise<unknown>[] = []
   try {
+    expect(tmpdir()).toBe(parent)
     const sourceId = '00000000-0000-4000-8000-000000000001' as AudioSourceId
     const home = join(parent, 'old.redencut')
     const relativePath = `media/${sourceId}/level.wav` as ProjectRelativePath
