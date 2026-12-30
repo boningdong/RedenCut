@@ -25,7 +25,7 @@ export async function runWhisperBackend(
   binary: string,
   signal: AbortSignal,
   operationId: string | undefined,
-  run: (path: string, flags: string[]) => Promise<WhisperExit>,
+  run: (path: string, flags: string[], environment?: NodeJS.ProcessEnv) => Promise<WhisperExit>,
 ): Promise<WhisperExit> {
   if (process.platform !== 'win32') return run(binary, [])
   const logger = appLogger.withContext({
@@ -37,7 +37,9 @@ export async function runWhisperBackend(
   const vulkan = loader && existsSync(loader) && getWhisperPath('whisper-vulkan')
   if (vulkan) {
     logger.info('Requesting Vulkan device 0 for recognition')
-    const exit = await run(vulkan, ['--device', '0'])
+    // Radeon 780M driver 32.0.12033.1030 advertises KHR_cooperative_matrix but
+    // terminates the process during inference when ggml uses those kernels.
+    const exit = await run(vulkan, ['--device', '0'], { GGML_VK_DISABLE_COOPMAT: '1' })
     // With no compatible device whisper.cpp can successfully run on CPU itself.
     if (exit.code === 0 || !unavailableDevice(exit)) return exit
     signal.throwIfAborted()
