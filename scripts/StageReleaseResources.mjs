@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { cp, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { require as tsRequire } from 'tsx/cjs/api'
@@ -185,7 +185,7 @@ export async function stageReleaseResources(args = process.argv.slice(2)) {
     )
     await cp(join(defaultRepository, 'speech-worker/src'), join(staging, 'speech-worker/src'), {
       recursive: true,
-      filter: (path) => !path.split('/').includes('__pycache__') && !path.endsWith('.pyc'),
+      filter: (path) => !path.split(sep).includes('__pycache__') && !path.endsWith('.pyc'),
     })
     await cp(
       join(defaultRepository, 'speech-worker/models.json'),
