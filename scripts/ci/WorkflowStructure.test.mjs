@@ -8,7 +8,7 @@ const directory = resolve(import.meta.dirname, '../../.github/workflows')
 const windowsCommands = [
   'npm ci',
   'npm run build',
-  'npm run test:unit -- src/renderer',
+  'npm run test:unit -- --maxWorkers=3',
   'node scripts/ci/WindowsSettings.mjs',
   'npm run runtime:build -- --component audio',
   'node scripts/runtime/VerifyWindowsAudio.mjs',
@@ -335,6 +335,15 @@ for (const command of windowsCommands) {
     assert.throws(() => validate(files), assert.AssertionError)
   })
 }
+
+test('Windows unit coverage cannot be narrowed to the renderer', async () => {
+  const files = await workflows()
+  const unit = files['pr.yml'].jobs.windows.steps.find((step) =>
+    step.run?.startsWith('npm run test:unit'),
+  )
+  unit.run = 'npm run test:unit -- src/renderer'
+  assert.throws(() => validate(files), assert.AssertionError)
+})
 
 test('workflow guard rejects broken sharing, omitted checks, deferred suites and credential inheritance', async () => {
   const original = await workflows()

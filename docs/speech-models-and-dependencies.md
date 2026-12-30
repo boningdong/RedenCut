@@ -83,8 +83,17 @@ This component has no runtime manifest and cannot be installed with `setup:runti
 
 #### Windows functional checks
 
-The Windows job in [PR and main checks](../.github/workflows/pr.yml) builds and verifies this component after the renderer and Electron Settings checks.
-To reproduce the audio checks in a disposable checkout, run `npm.cmd ci` and `npm.cmd run build`, build and verify the component as above, then run:
+The Windows job in [PR and main checks](../.github/workflows/pr.yml) runs the complete application and harness-helper unit suite with up to three workers to limit resource contention.
+To reproduce it in a disposable checkout, run these checks before building the audio component:
+
+```powershell
+npm.cmd ci
+npm.cmd run build
+npm.cmd run test:unit -- --maxWorkers=3
+node.exe scripts/ci/WindowsSettings.mjs
+```
+
+Build and verify the audio component as above, then run the managed integrations and Electron audio check:
 
 ```powershell
 node.exe --import tsx scripts/ci/StageWindowsAudio.mjs
@@ -97,7 +106,7 @@ Staging copies the binaries and creates an audio-only manifest in `.runtime/ci-a
 Use a fresh PowerShell process for the override and discard the staged copy after testing.
 The Electron check imports a WAV, splits and mutes a segment, saves and reopens the project in another process, then measures silence and retained audio in the decoded export.
 Real playback capture still requires the Linux Docker harness.
-These checks do not cover recognition, crash recovery or installer behavior.
+The Windows job does not run the separate Python and tooling suites or end-to-end recognition, crash recovery or installer checks.
 
 ## Shared directory and path selection
 

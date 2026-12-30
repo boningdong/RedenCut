@@ -32,8 +32,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Exercise editor components, interactions, state and timeline logic
-        run: npm run test:unit -- src/renderer
+      - name: Run all application and harness-helper unit tests
+        run: npm run test:unit -- --maxWorkers=3
       - name: Verify onboarding and language persistence across Electron restarts
         run: node scripts/ci/WindowsSettings.mjs
       - name: Build pinned FFmpeg and LAME from source
