@@ -1,5 +1,5 @@
-import { access, constants, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { access, constants, readFile, readdir } from 'node:fs/promises'
+import { join, relative, sep } from 'node:path'
 
 import { sha256File } from './RuntimeIntegrity.mjs'
 import { validateRuntimeManifest } from './RuntimeManifest.mjs'
@@ -23,8 +23,29 @@ async function readManifest(root) {
   }
 }
 
+// An unrecorded DLL or Python startup file can change what a verified executable loads.
+async function verifyWindowsInventory(root, filesByPath) {
+  const pending = new Set(['manifest.json', ...filesByPath.keys()])
+  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+    if (entry.isDirectory()) continue
+    const path = relative(root, join(entry.parentPath, entry.name)).split(sep).join('/')
+    if (!entry.isFile() || !pending.delete(path))
+      throw new Error(`Unexpected runtime file: ${path}`)
+  }
+  if (pending.size) throw new Error(`Missing runtime file: ${pending.values().next().value}`)
+}
+
 export async function validateRuntimeDirectory(root) {
   const manifest = await readManifest(root)
+  // CI stages an audio-only manifest for component lookup. Managed installation
+  // and readiness both pass here and must also have CPU recognition and Python.
+  if (manifest.platform === 'win32') {
+    const missing = ['python', 'whisper-cli'].filter((name) => !manifest.executables[name])
+    if (missing.length)
+      throw new Error(
+        `Incomplete Windows runtime; missing required executables: ${missing.join(', ')}`,
+      )
+  }
   const filesByPath = new Map(manifest.files.map((file) => [file.path, file]))
 
   for (const [name, runtimeRelativePath] of Object.entries(manifest.executables)) {
@@ -41,6 +62,8 @@ export async function validateRuntimeDirectory(root) {
       throw error
     }
   }
+
+  if (manifest.platform === 'win32') await verifyWindowsInventory(root, filesByPath)
 
   for (const file of manifest.files) {
     let absolutePath

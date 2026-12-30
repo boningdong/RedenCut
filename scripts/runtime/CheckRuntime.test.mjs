@@ -19,12 +19,14 @@ async function makeRuntime({
   const executableBody = working
     ? '#!/bin/sh\necho "ffmpeg version 7.1.5"\n'
     : '#!/bin/sh\nexit 23\n'
-  for (const name of ['ffmpeg', 'ffprobe']) {
+  const names = ['ffmpeg', 'ffprobe']
+  if (platform === 'win32') names.push('python', 'whisper-cli')
+  for (const name of names) {
     await writeFile(join(root, 'bin', name), executableBody)
     await chmod(join(root, 'bin', name), 0o755)
   }
   const files = await Promise.all(
-    ['ffmpeg', 'ffprobe'].map(async (name) => ({
+    names.map(async (name) => ({
       path: `bin/${name}`,
       sha256: await sha256File(join(root, 'bin', name)),
     })),
@@ -36,7 +38,7 @@ async function makeRuntime({
       runtimeId,
       platform,
       arch,
-      executables: { ffmpeg: 'bin/ffmpeg', ffprobe: 'bin/ffprobe' },
+      executables: Object.fromEntries(names.map((name) => [name, `bin/${name}`])),
       components: [
         {
           name: 'ffmpeg',

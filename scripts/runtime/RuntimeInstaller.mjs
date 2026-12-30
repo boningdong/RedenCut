@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, rename, rm } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
@@ -10,26 +10,28 @@ async function requireReadyRuntime(root) {
   if (result.status !== 'ready') {
     throw new Error(`Runtime readiness probe failed (${result.status}): ${result.message}`)
   }
+  return result.manifest
 }
 
 export async function installRuntimeGeneration({ bundleRoot, destinationRoot }) {
   await validateRuntimeDirectory(bundleRoot)
 
   const parent = dirname(destinationRoot)
-  const stagingRoot = join(parent, `.${basename(destinationRoot)}.staging-${randomUUID()}`)
   const previousRoot = join(parent, `.${basename(destinationRoot)}.previous-${randomUUID()}`)
   await mkdir(parent, { recursive: true })
+  // Nested release staging must leave room for deep Python imports on Windows.
+  const stagingRoot = await mkdtemp(join(parent, '.staging-'))
 
   let movedPrevious = false
   let selectedNew = false
+  let manifest
   try {
     await cp(bundleRoot, stagingRoot, {
       recursive: true,
-      errorOnExist: true,
       force: false,
       verbatimSymlinks: true,
     })
-    await validateRuntimeDirectory(stagingRoot)
+    // checkRuntime verifies the entire staging inventory before launching any probe.
     await requireReadyRuntime(stagingRoot)
     try {
       await rename(destinationRoot, previousRoot)
@@ -39,22 +41,25 @@ export async function installRuntimeGeneration({ bundleRoot, destinationRoot }) 
     }
     await rename(stagingRoot, destinationRoot)
     selectedNew = true
-    await requireReadyRuntime(destinationRoot)
-    if (movedPrevious) await rm(previousRoot, { recursive: true })
-    return JSON.parse(await readFile(join(destinationRoot, 'manifest.json'), 'utf8'))
+    manifest = await requireReadyRuntime(destinationRoot)
   } catch (error) {
-    await rm(stagingRoot, { recursive: true, force: true })
-    if (selectedNew) await rm(destinationRoot, { recursive: true, force: true })
-    if (movedPrevious) {
-      try {
-        await rename(previousRoot, destinationRoot)
-      } catch (rollbackError) {
-        throw new AggregateError(
-          [error, rollbackError],
-          'Runtime installation failed and rollback failed',
-        )
-      }
+    try {
+      if (selectedNew) await rename(destinationRoot, stagingRoot)
+      if (movedPrevious) await rename(previousRoot, destinationRoot)
+    } catch (rollbackError) {
+      throw new AggregateError(
+        [error, rollbackError],
+        'Runtime installation failed and rollback failed',
+      )
     }
+    await rm(stagingRoot, { recursive: true, force: true, maxRetries: 3 })
     throw error
   }
+  // Windows may still hold a DLL open. Never roll back to a partially deleted tree.
+  if (movedPrevious) {
+    await rm(previousRoot, { recursive: true, maxRetries: 3 }).catch((error) => {
+      process.emitWarning(`Installed runtime; could not remove ${previousRoot}: ${error.message}`)
+    })
+  }
+  return manifest
 }

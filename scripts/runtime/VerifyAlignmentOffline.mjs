@@ -18,14 +18,17 @@ export async function verifyAlignmentOffline(runtimeRoot, modelsRoot) {
   const temporaryDirectory = await mkdtemp(join(tmpdir(), 'redencut-alignment-offline-'))
   try {
     const env = createOfflineAlignmentCheckEnvironment(runtimeRoot, temporaryDirectory)
-    env.PYTHONPATH = join(repository, 'speech-worker/src')
+    const bundledWorker = manifest.platform === 'win32'
+    if (!bundledWorker) env.PYTHONPATH = join(repository, 'speech-worker/src')
     const { stdout } = await execute(
       join(runtimeRoot, manifest.executables.python),
       [
         '-B',
         alignmentProbe,
         '--manifest',
-        join(repository, 'speech-worker/models.json'),
+        bundledWorker
+          ? join(runtimeRoot, 'models.json')
+          : join(repository, 'speech-worker/models.json'),
         '--models-root',
         resolve(modelsRoot),
       ],

@@ -22,6 +22,9 @@ import { promisify } from 'node:util'
 
 import { createDarwinArm64BuildPlan, requireSupportedBuildTarget } from './RuntimeBuildPlan.mjs'
 import { buildWindowsAudio } from './BuildWindowsAudio.mjs'
+import { buildWindowsWhisper } from './BuildWindowsWhisper.mjs'
+import { buildWindowsWorker } from './BuildWindowsWorker.mjs'
+import { buildWindowsRuntime } from './BuildWindowsRuntime.mjs'
 import { stageNltkData } from './NltkData.mjs'
 import { readRuntimeLock, verifyPythonDependencyInputs } from './RuntimeLock.mjs'
 import { downloadRuntimeSource } from './DownloadRuntimeSource.mjs'
@@ -648,6 +651,15 @@ function parseArguments(arguments_) {
 export async function buildRuntime({ workDirectory, bundleDirectory, onProgress = () => {} } = {}) {
   onProgress({ label: 'Checking runtime requirements' })
   requireSupportedBuildTarget(process.platform, process.arch)
+  if (process.platform === 'win32')
+    return buildWindowsRuntime({
+      projectRoot,
+      workDirectory,
+      bundleDirectory,
+      onProgress,
+      bootstrapUv,
+      listFiles,
+    })
   const workRoot = resolve(workDirectory ?? join(projectRoot, '.runtime', 'build-cache'))
   const bundleRoot = resolve(
     bundleDirectory ?? join(projectRoot, '.runtime', 'build', 'darwin-arm64-bundle'),
@@ -703,9 +715,14 @@ export async function buildRuntime({ workDirectory, bundleDirectory, onProgress 
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2)
-  const bundleRoot =
-    args.length === 2 && args[0] === '--component' && args[1] === 'audio'
-      ? await buildWindowsAudio(projectRoot)
-      : await buildRuntime(parseArguments(args))
+  const components = new Map([
+    ['audio', buildWindowsAudio],
+    ['whisper', buildWindowsWhisper],
+    ['worker', (root) => buildWindowsWorker(root, bootstrapUv)],
+  ])
+  const component = args.length === 2 && args[0] === '--component' && components.get(args[1])
+  const bundleRoot = component
+    ? await component(projectRoot)
+    : await buildRuntime(parseArguments(args))
   process.stdout.write(`${resolve(bundleRoot)}\n`)
 }

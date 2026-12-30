@@ -27,6 +27,17 @@ test('parses only tools setup arguments and rejects retired model flags', () => 
     assert.throws(() => parseArguments([flag]), /Unknown SetupRuntime argument/)
 })
 
+test('setup refuses nested source and installation paths before copying', async () => {
+  const parent = join(tmpdir(), 'managed-runtime')
+  const child = join(parent, 'child')
+  for (const [bundleRoot, runtimeRoot] of [
+    [parent, child],
+    [child, parent],
+  ]) {
+    await assert.rejects(setupRuntime({ bundleRoot, runtimeRoot }), /non-overlapping/)
+  }
+})
+
 test('rejects missing path flag values before setup can start a build', () => {
   for (const flag of ['--bundle', '--runtime-root']) {
     assert.throws(() => parseArguments([flag]), new RegExp(`${flag} requires`))

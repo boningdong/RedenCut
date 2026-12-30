@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { createManagedPythonEnvironment } from './RuntimeEnvironment.mjs'
+import {
+  createManagedPythonEnvironment,
+  createOfflineAlignmentCheckEnvironment,
+} from './RuntimeEnvironment.mjs'
 
 const execute = promisify(execFile)
 const audioProbe = fileURLToPath(new URL('./probes/check_audio_dependencies.py', import.meta.url))
@@ -48,7 +51,7 @@ async function createProbeAudio(ffmpeg, audioPath, runtimeRoot, environment) {
 async function probePythonAudioDependencies(runtimeRoot, manifest) {
   const temporaryDirectory = await mkdtemp(join(tmpdir(), 'redencut-runtime-probe-'))
   const audioPath = join(temporaryDirectory, 'probe.wav')
-  const environment = createManagedPythonEnvironment(runtimeRoot)
+  const environment = createOfflineAlignmentCheckEnvironment(runtimeRoot, temporaryDirectory)
   try {
     await createProbeAudio(
       join(runtimeRoot, manifest.executables.ffmpeg),
@@ -72,7 +75,10 @@ async function probePythonAudioDependencies(runtimeRoot, manifest) {
 }
 
 export async function probeRuntimeLoads(runtimeRoot, manifest) {
-  for (const [name, relativePath] of Object.entries(manifest.executables))
+  for (const [name, relativePath] of Object.entries(manifest.executables)) {
+    // Its bytes are still checked, but a machine without a Vulkan loader must run on CPU.
+    if (name === 'whisper-vulkan') continue
     await loadExecutable(name, join(runtimeRoot, relativePath), runtimeRoot)
+  }
   if (manifest.executables.python) await probePythonAudioDependencies(runtimeRoot, manifest)
 }

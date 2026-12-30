@@ -14,8 +14,8 @@
     }
   },
   "pythonDependencies": {
-    "pyprojectSha256": "941ac0d7687493c4eab42165ad7230d2b59e5eec33dee28aab7089ad5edd4eb9",
-    "uvLockSha256": "adb64492bb3fb5bdd6774c8a84af28987b202d4a5eb24a26e9cac99a93ffeaf0"
+    "pyprojectSha256": "88e9ea48ed853dad89885ad0cdc4636affd411fc392e58c18a1107a561075eaf",
+    "uvLockSha256": "e3dd19fcc6dfd13c46df12e1904904a1ee25966f0b0712adeac21dd50e3035bc"
   },
   "sources": {
     "ffmpeg": {
@@ -77,7 +77,61 @@
   },
   "platformOverrides": {
     "win32": {
+      "sources": {
+        "pythonDistribution": {
+          "version": "3.11.16+20260901",
+          "license": "PSF-2.0 AND MPL-2.0",
+          "archive": "cpython-3.11.16+20260901-x86_64-pc-windows-msvc-install_only.tar.gz",
+          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.11.16%2B20260901-x86_64-pc-windows-msvc-install_only.tar.gz",
+          "sha256": "6be524fa6752af802146a4adc7d098565425b0b1c166e19a5a7a4c8cccb86bf6"
+        }
+      },
       "buildTools": {
+        "uv": {
+          "version": "0.12.12",
+          "license": "Apache-2.0 OR MIT",
+          "archive": "uv-0.12.12-x86_64-pc-windows-msvc.zip",
+          "url": "https://github.com/astral-sh/uv/releases/download/0.12.12/uv-x86_64-pc-windows-msvc.zip",
+          "sha256": "3d54912924c36e862c14f427d04f2ed70a99e8001d1c30caa101f6d5711626d5",
+          "executable": "uv.exe",
+          "executableSha256": "efb9599543b26b3ea5adc1649bef69788633d9cc25c6cfd97b799e4dfa0c2cfb"
+        },
+        "cmake": {
+          "version": "4.5.2",
+          "archive": "cmake-4.5.2-windows-x86_64.zip",
+          "url": "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-windows-x86_64.zip",
+          "sha256": "146cb18047db605762c0ac1297fc52236d6d03ac0b866a40bbd680534d96d01d"
+        },
+        "ninja": {
+          "version": "1.13.2",
+          "archive": "ninja-win-1.13.2.zip",
+          "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip",
+          "sha256": "07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65"
+        },
+        "vulkanHeaders": {
+          "version": "1.4.370.0-1",
+          "archive": "mingw-w64-clang-x86_64-vulkan-headers-1~1.4.370.0-1-any.pkg.tar.zst",
+          "url": "https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-vulkan-headers-1~1.4.370.0-1-any.pkg.tar.zst",
+          "sha256": "ed7e0a87a3292d1665a1c41202d1227679e85bf80aca40b9ad653e0de1a95113"
+        },
+        "vulkanLoader": {
+          "version": "1.4.370.0-1",
+          "archive": "mingw-w64-clang-x86_64-vulkan-loader-1~1.4.370.0-1-any.pkg.tar.zst",
+          "url": "https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-vulkan-loader-1~1.4.370.0-1-any.pkg.tar.zst",
+          "sha256": "3280a9664681d523bc884ed049481c4c4b802cb4740ead41bb70fcbbb555c2f0"
+        },
+        "spirvHeaders": {
+          "version": "1.4.370.0-1",
+          "archive": "mingw-w64-clang-x86_64-spirv-headers-2~1.4.370.0-1-any.pkg.tar.zst",
+          "url": "https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-spirv-headers-2~1.4.370.0-1-any.pkg.tar.zst",
+          "sha256": "7ff3886ee9582a6d7ae9e3e8f3126703557f205f69d5c112e1ddd77474421e7d"
+        },
+        "shaderc": {
+          "version": "2026.5-1",
+          "archive": "mingw-w64-clang-x86_64-shaderc-2026.5-1-any.pkg.tar.zst",
+          "url": "https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-shaderc-2026.5-1-any.pkg.tar.zst",
+          "sha256": "f19ce2c465f8f7df38012d56afc647398ff876038ee14ca124b272c289d263d8"
+        },
         "msys": {
           "version": "20261216",
           "archive": "msys2-base-x86_64-20261216.tar.xz",

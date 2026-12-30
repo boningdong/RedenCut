@@ -18,15 +18,15 @@ async function makeBundle({
   await mkdir(join(root, 'bin'), { recursive: true })
   const executable =
     executableBody ?? (working ? '#!/bin/sh\necho runtime\n' : '#!/bin/sh\nexit 23\n')
-  await writeFile(join(root, 'bin', 'ffmpeg'), executable)
-  await writeFile(join(root, 'bin', 'ffprobe'), executable)
-  await chmod(join(root, 'bin', 'ffmpeg'), 0o755)
-  await chmod(join(root, 'bin', 'ffprobe'), 0o755)
-
-  const files = manifestFiles ?? [
-    { path: 'bin/ffmpeg', sha256: await sha256File(join(root, 'bin', 'ffmpeg')) },
-    { path: 'bin/ffprobe', sha256: await sha256File(join(root, 'bin', 'ffprobe')) },
-  ]
+  const entries = { ffmpeg: 'bin/ffmpeg', ffprobe: 'bin/ffprobe' }
+  if (platform === 'win32')
+    Object.assign(entries, { python: 'bin/python', 'whisper-cli': 'bin/whisper-cli' })
+  const files = []
+  for (const path of Object.values(entries)) {
+    await writeFile(join(root, path), executable)
+    await chmod(join(root, path), 0o755)
+    files.push({ path, sha256: await sha256File(join(root, path)) })
+  }
   await writeFile(
     join(root, 'manifest.json'),
     `${JSON.stringify(
@@ -35,10 +35,7 @@ async function makeBundle({
         runtimeId: 'test-runtime',
         platform,
         arch: process.arch,
-        executables: executables ?? {
-          ffmpeg: 'bin/ffmpeg',
-          ffprobe: 'bin/ffprobe',
-        },
+        executables: { ...entries, ...executables },
         components: [
           {
             name: 'ffmpeg',
@@ -47,7 +44,7 @@ async function makeBundle({
             sourceUrl: 'https://ffmpeg.org/releases/ffmpeg-7.1.5.tar.xz',
           },
         ],
-        files,
+        files: manifestFiles ?? files,
       },
       null,
       2,

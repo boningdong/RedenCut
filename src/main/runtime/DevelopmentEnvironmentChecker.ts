@@ -67,7 +67,9 @@ export class DevelopmentEnvironmentChecker {
         if (key === 'libraries') {
           paths[key] = relative(
             location.root,
-            join(dirname(executable), '..', 'lib', 'python3.11', 'site-packages'),
+            process.platform === 'win32'
+              ? join(dirname(executable), 'Lib', 'site-packages')
+              : join(dirname(executable), '..', 'lib', 'python3.11', 'site-packages'),
           )
             .split('\\')
             .join('/')

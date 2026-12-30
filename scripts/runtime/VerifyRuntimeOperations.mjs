@@ -49,13 +49,35 @@ function assertPortableDarwinDependencies(serialized, binary) {
   return dependencies
 }
 
+async function darwinDependencies(root, ffmpeg, ffprobe, nativeEnvironment) {
+  const sitePackages = join(root, 'python', 'lib', 'python3.11', 'site-packages')
+  const binaries = [
+    ffmpeg,
+    ffprobe,
+    ...['libavcodec.61.dylib', 'libavformat.61.dylib', 'libmp3lame.0.dylib'].map((name) =>
+      join(root, 'lib', name),
+    ),
+    await findPythonExtension(join(sitePackages, 'av'), '_core.'),
+    join(sitePackages, 'torchcodec', 'libtorchcodec_core7.dylib'),
+  ]
+  const dependencies = {}
+  for (const binary of binaries) {
+    const { stdout } = await run('/usr/bin/otool', ['-L', binary], { env: nativeEnvironment })
+    dependencies[binary.slice(root.length + 1)] = assertPortableDarwinDependencies(stdout, binary)
+  }
+  return dependencies
+}
+
 export async function verifyRuntimeOperations(runtimeRoot) {
   const root = resolve(runtimeRoot)
   const manifest = await validateRuntimeDirectory(root)
   const ffmpeg = join(root, manifest.executables.ffmpeg)
   const ffprobe = join(root, manifest.executables.ffprobe)
   const python = join(root, manifest.executables.python)
-  const nativeEnvironment = createSanitizedRuntimeEnvironment()
+  const nativeEnvironment =
+    process.platform === 'win32'
+      ? createManagedPythonEnvironment(root)
+      : createSanitizedRuntimeEnvironment()
   const temporaryRoot = await mkdtemp(join(tmpdir(), 'redencut-runtime-operations-'))
   try {
     const inputA = join(temporaryRoot, 'tone-a.wav')
@@ -161,21 +183,14 @@ export async function verifyRuntimeOperations(runtimeRoot) {
       { env: createManagedPythonEnvironment(root) },
     )
 
-    const sitePackages = join(root, 'python', 'lib', 'python3.11', 'site-packages')
-    const binaries = [
-      ffmpeg,
-      ffprobe,
-      ...['libavcodec.61.dylib', 'libavformat.61.dylib', 'libmp3lame.0.dylib'].map((name) =>
-        join(root, 'lib', name),
-      ),
-      await findPythonExtension(join(sitePackages, 'av'), '_core.'),
-      join(sitePackages, 'torchcodec', 'libtorchcodec_core7.dylib'),
-    ]
-    const dependencies = {}
-    for (const binary of binaries) {
-      const { stdout } = await run('/usr/bin/otool', ['-L', binary], { env: nativeEnvironment })
-      dependencies[binary.slice(root.length + 1)] = assertPortableDarwinDependencies(stdout, binary)
-    }
+    const dependencies =
+      manifest.platform === 'win32'
+        ? {
+            bundledDlls: manifest.files
+              .filter(({ path }) => path.toLowerCase().endsWith('.dll'))
+              .map(({ path }) => path),
+          }
+        : await darwinDependencies(root, ffmpeg, ffprobe, nativeEnvironment)
     const { stdout: buildConfiguration } = await run(ffmpeg, ['-hide_banner', '-buildconf'], {
       env: nativeEnvironment,
     })

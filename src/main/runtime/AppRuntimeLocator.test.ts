@@ -68,6 +68,19 @@ it('selects only the managed executable, ignoring legacy individual overrides', 
   const f = fixture()
   expect(f.locator().getFfmpegPath()).toBe(join(f.root, 'bin/ffmpeg'))
 })
+it('validates the optional Vulkan path independently of the CPU binary', () => {
+  const f = fixture()
+  Object.assign(f.manifest.executables, {
+    'whisper-cli': 'bin/ffmpeg',
+    'whisper-vulkan': 'bin/vulkan.exe',
+  })
+  writeFileSync(join(f.root, 'bin/vulkan.exe'), 'changed', { mode: 0o755 })
+  f.manifest.files.push({ path: 'bin/vulkan.exe', sha256: '0'.repeat(64) })
+  f.save()
+  const locator = f.locator()
+  expect(() => locator.getWhisperExecutablePath('whisper-vulkan')).toThrow('integrity-failed')
+  expect(locator.getWhisperExecutablePath()).toBe(join(f.root, 'bin/ffmpeg'))
+})
 it('fails without a managed manifest even when a legacy executable is valid', () => {
   const f = fixture()
   rmSync(join(f.root, 'manifest.json'))

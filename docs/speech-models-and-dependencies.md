@@ -36,8 +36,8 @@ The application resolves verified paths and passes them to the Python worker; th
 | English alignment         | `facebook/wav2vec2-base-960h`                            | UI or CLI; public                            | No; user download              |
 | Speaker separation        | `pyannote/speaker-diarization-community-1`               | Authorized developer/release CLI acquisition | Yes; pinned model in Resources |
 
-Model weights are separate from runtime tools.
-`setup:runtime` prepares FFmpeg, FFprobe, whisper-cli, pinned Python and its locked libraries; it does not install model weights or request Hugging Face access.
+The application models listed in `speech-worker/models.json` are provisioned separately from runtime tools.
+`setup:runtime` prepares FFmpeg, FFprobe, whisper-cli, pinned Python and its locked libraries; it does not install those application models or request Hugging Face access.
 Model-free worker unit tests use a separate Python 3.11 environment containing only the locked `unit` dependency group; see [Python unit environment](continuous-integration.md#python-unit-environment).
 Whisper is invoked as a native executable; alignment and diarization run in the managed Python worker with WhisperX, PyTorch and pyannote.audio.
 Prepared inference is offline and does not receive Hugging Face credentials.
@@ -60,6 +60,51 @@ npm run package:mac
 `runtime:build` creates a new bundle and does not use `REDENCUT_RUNTIME_ROOT`; use its `--bundle-dir` option to choose build output.
 Installed applications always use their bundled runtime rather than developer overrides.
 
+### Windows x64 managed runtime
+
+Use native Windows x64 Node at the version in `package.json`, installed project dependencies, and Windows `tar.exe` with the formats listed below.
+Use a short checkout path without spaces for the native builds.
+From PowerShell in the checkout root:
+
+```powershell
+npm.cmd run setup:runtime
+npm.cmd run check:runtime
+node.exe scripts/runtime/VerifyRuntimeOperations.mjs
+```
+
+The first command builds `.runtime\build\win32-x64-bundle` in a private workspace and installs a verified copy under `.runtime\win32-x64` by default.
+`npm.cmd run runtime:build` builds just the bundle.
+These builds need network access to the pinned sources and Python packages.
+They leave existing component outputs alone and refuse to overwrite a bundle.
+For a new build use a fresh `--bundle-dir` on the same volume as the build workspace (`--work-dir` selects its parent).
+To reinstall an existing trusted bundle, including after moving it, use:
+
+```powershell
+npm.cmd run setup:runtime -- --bundle .runtime\build\win32-x64-bundle --runtime-root C:\rc\current
+npm.cmd run check:runtime -- --runtime-root C:\rc\current
+```
+
+Keep the source bundle and installation in separate, non-overlapping directories.
+Setup validates file hashes, stages a copy and probes it before and after replacement.
+`check:runtime` checks the exact Windows file inventory, loads CPU executables and exercises both Python codec import orders without installing anything.
+The manifest covers the optional Vulkan executable when present; readiness does not start it or require a Vulkan loader.
+Windows setup and readiness require `ffmpeg`, `ffprobe`, `python` and the CPU `whisper-cli` in the manifest, with verified files for each.
+An audio-only CI manifest can supply FFmpeg and FFprobe directly to audio tests through `REDENCUT_RUNTIME_ROOT`.
+`setup:runtime` rejects that component before replacing an installation, and `check:runtime` reports it as incomplete even when its audio files are intact.
+Integrity checks assume a trusted manifest and do not authenticate a third-party bundle.
+
+`manifest.json` locates `bin/ffmpeg.exe`, `bin/ffprobe.exe`, `whisper/cpu/whisper-cli.exe`, `whisper/vulkan/whisper-cli.exe` and `python/python.exe`.
+The bundle includes the worker output with its notices, `worker-inputs.json`, audio recipe and `inputs.json`, plus `whisper/inputs.json` and `whisper/LICENSE`.
+Keep the build-only audio SDK outside the bundle.
+The runtime ID is derived from the sorted file inventory and hashes.
+The standalone component commands below remain useful for development.
+
+For local packaging tests, first [prepare the application models](#developer-commands) separately.
+Use `npm.cmd run check:models -- --models-path C:\rc\models` to verify the default set and `npm.cmd run check:runtime -- --models-root C:\rc\models` for offline English and Chinese alignment with the selected runtime.
+Resource staging requires a validated diarization installation with `installation.json` and the corresponding notices.
+Keep the runtime outside `app.asar` at `resources\runtime` and the managed diarization installation under `resources\models`.
+This is a development workflow; binary redistribution still requires review of native libraries, model rights and notices.
+
 ### Windows x64 audio component
 
 From a short local Windows checkout with the Node version in `package.json`, run these commands in PowerShell:
@@ -76,6 +121,9 @@ Remove an invalid cached file before retrying.
 The build uses up to four make jobs and requires no system-wide compiler, Python, GPU or models.
 
 `.runtime/build/win32-x64-audio` contains source and tool metadata, license notices, the build recipe and a relocatable `bin` directory.
+Keep its build-only `sdk` headers and import libraries beside `bin` until the worker is complete.
+The worker checks `inventory.json`, the current audio recipe and the resolved Windows pins before compiling and excludes `sdk` from the portable output.
+Build both components from trusted sources in a fresh directory; the local inventory detects accidental changes and does not authenticate a third-party build.
 Keep the two executables and their DLLs together.
 Move the component aside before rebuilding; the build leaves existing outputs intact.
 The verification command copies `bin` into a temporary Unicode path, restricts PATH to System32 and tests WAV, MP3 and AAC/M4A encoding, probing and decoding.
@@ -107,6 +155,84 @@ Use a fresh PowerShell process for the override and discard the staged copy afte
 The Electron check imports a WAV, splits and mutes a segment, saves and reopens the project in another process, then measures silence and retained audio in the decoded export.
 Real playback capture still requires the Linux Docker harness.
 The Windows job does not run the separate Python and tooling suites or end-to-end recognition, crash recovery or installer checks.
+
+### Windows x64 recognition component
+
+From a short Windows checkout path without spaces, run `npm.cmd run runtime:build -- --component whisper` with the same Node and `tar.exe` prerequisites.
+Move any previous `.runtime/build/win32-x64-whisper` output aside first.
+The build verifies the pinned whisper.cpp source, LLVM-MinGW, CMake, Ninja, SPIR-V headers, Vulkan headers and import library, and `glslc` using the same download cache as audio.
+It limits Ninja to two jobs and each shader generator to two concurrent compilers.
+The build does not install a Vulkan SDK, loader or driver.
+
+The output contains `cpu/whisper-cli.exe`, `vulkan/whisper-cli.exe`, license and build metadata.
+Both binaries target a generic x64 CPU without host-specific instruction selection.
+CPU inference requires no Vulkan libraries.
+Vulkan inference requires an existing system loader and compatible driver.
+The Windows adapter disables cooperative matrix kernels for the Vulkan child because Radeon 780M driver 32.0.12033.1030 reports support but crashes during inference with those kernels.
+For direct CLI comparisons, use the same setting in a disposable PowerShell process.
+With an already provisioned model and 16 kHz mono PCM WAV, run these commands from the output directory:
+
+```powershell
+.\cpu\whisper-cli.exe --no-gpu -m $model -f $audio -l zh -t 4 --output-json-full -of cpu-result
+$env:GGML_VK_DISABLE_COOPMAT = '1'
+.\vulkan\whisper-cli.exe --device 0 -m $model -f $audio -l zh -t 4 --output-json-full -of vulkan-result
+```
+
+Check stderr for the device name and actual `using Vulkan0 backend` selection before reporting GPU results.
+Compare the two JSON files and record the driver, CLI timings and elapsed times on identical inputs.
+This standalone build does not install models or certify full Windows runtime readiness.
+
+### Windows x64 CPU speech worker
+
+Build the audio component first in the same short checkout, then run `npm.cmd run runtime:build -- --component worker`.
+Keep the audio output intact: its `bin` directory supplies FFmpeg for WhisperX and shared libraries for TorchCodec.
+The build checks both dependency files against the runtime lock, verifies standalone CPython and uv, then exports a frozen `pylock.toml` with CPU wheel URLs and hashes.
+Each build uses a fresh package cache and the standalone interpreter's setuptools for the pure Python ANTLR source distribution.
+Python, uv and system media tools need no global installation.
+
+Move `.runtime\build\win32-x64-worker` as a unit before rebuilding.
+It includes `python\python.exe`, the worker under `python\Lib\site-packages`, `models.json`, `nltk_data`, audio tools and build records.
+For a standalone check in a disposable PowerShell session:
+
+```powershell
+$root = (Resolve-Path .runtime\build\win32-x64-worker).Path
+$env:Path = "$root\bin"
+$env:NLTK_DATA = "$root\nltk_data"
+$env:PYANNOTE_METRICS_ENABLED = "0"
+& "$root\python\python.exe" -B -I -X utf8 -m redencut_speech_worker.nltk_resources
+```
+
+For offline inference set `REDENCUT_SPEECH_MANIFEST` to `$root\models.json`, `REDENCUT_MODELS_PATH` to the separately provisioned models directory and both `HF_HUB_OFFLINE` and `TRANSFORMERS_OFFLINE` to `1`.
+Run the same interpreter with `-B -I -X utf8 -m redencut_speech_worker` and supply a worker request on stdin.
+This development component has no runtime installation manifest and excludes the separately provisioned transcription, alignment and diarization weights.
+
+Two Python wheels bundle voice activity detection (VAD) models under `python\Lib\site-packages`.
+Include both files in the license inventory before redistribution:
+
+- faster-whisper: `faster_whisper/assets/silero_vad_v6.onnx`
+- WhisperX: `whisperx/assets/pytorch_model.bin`
+
+#### PyAV and shared FFmpeg
+
+The Windows worker resolves the PyAV 15.1.0 source archive from the verified `speech-worker/uv.lock` and checks its SHA-256 before extraction.
+It compiles the release's generated C with the pinned portable LLVM-MinGW compiler, CPython headers and the audio component's development files.
+The local wheel uses the sibling `bin` DLLs shared with TorchCodec.
+The worker excludes `av` from the frozen dependency export because the upstream Windows wheel bundles another FFmpeg with x264 and x265.
+Only the local wheel is installed for `av`, offline with its build hash, and `uv pip check` verifies the resulting dependency set.
+The build needs no Visual Studio installation.
+
+Before staging completes, fresh processes import PyAV and TorchCodec in both orders, decode a test WAV, inspect loaded DLL paths and check the FFmpeg configuration and license.
+Repeat after relocation from the repository root with `$root` pointing at the relocated worker:
+
+```powershell
+& "$root\python\python.exe" -B -I -X utf8 scripts\runtime\windows\verify_worker.py
+```
+
+For a local rebuild or replacement, move both build directories aside, use the source URLs and digests from `inputs.json` and `worker-inputs.json`, and rerun the audio and worker commands above.
+For a compatible FFmpeg source change, review the source pin and recipe first, then rebuild both components together and verify the relocated result.
+Keep `build.sh`, `build_pyav.py`, the repository revision, verified source archives and notices with the release evidence.
+PyAV's BSD license is under `python\Lib\site-packages\av-*.dist-info\licenses`; FFmpeg and LAME notices are in the worker root.
+Final redistribution still requires the complete dependency and data rights review, corresponding sources and replacement instructions, and clean installer verification.
 
 ## Shared directory and path selection
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { join } from 'node:path'
 
 import {
   createManagedPythonEnvironment,
@@ -24,8 +25,8 @@ test('managed Python environment disables user/global and loader-path fallback',
 
   assert.equal(environment.PYTHONNOUSERSITE, '1')
   assert.equal(environment.PYTHONDONTWRITEBYTECODE, '1')
-  assert.equal(environment.PATH, '/runtime/bin')
-  assert.equal(environment.NLTK_DATA, '/runtime/nltk_data')
+  assert.equal(environment.PATH, join('/runtime', 'bin'))
+  assert.equal(environment.NLTK_DATA, join('/runtime', 'nltk_data'))
   for (const key of [
     'PYTHONHOME',
     'PYTHONUSERBASE',
@@ -62,8 +63,8 @@ test('offline alignment check ignores explicit host cache locations', () => {
     'HF_XET_CACHE',
   ])
     assert.equal(key in environment, false)
-  assert.equal(environment.TORCH_HOME, '/temporary-check/torch')
-  assert.equal(environment.HF_HOME, '/temporary-check/hf')
+  assert.equal(environment.TORCH_HOME, join('/temporary-check', 'torch'))
+  assert.equal(environment.HF_HOME, join('/temporary-check', 'hf'))
 })
 
 test('offline alignment check isolates home and caches without changing the supplied environment', () => {
@@ -83,9 +84,9 @@ test('offline alignment check isolates home and caches without changing the supp
     sourceEnvironment,
   )
   assert.equal(environment.HOME, '/temporary-check')
-  assert.equal(environment.XDG_CACHE_HOME, '/temporary-check/cache')
-  assert.equal(environment.MPLCONFIGDIR, '/temporary-check/matplotlib')
-  assert.equal(environment.NLTK_DATA, '/runtime/nltk_data')
+  assert.equal(environment.XDG_CACHE_HOME, join('/temporary-check', 'cache'))
+  assert.equal(environment.MPLCONFIGDIR, join('/temporary-check', 'matplotlib'))
+  assert.equal(environment.NLTK_DATA, join('/runtime', 'nltk_data'))
   assert.equal(environment.HF_HUB_OFFLINE, '1')
   assert.equal(environment.TRANSFORMERS_OFFLINE, '1')
   for (const key of ['HF_TOKEN', 'API_SECRET', 'SERVICE_PASSWORD'])

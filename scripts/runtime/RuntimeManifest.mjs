@@ -2,7 +2,14 @@ import { assertSafeRuntimeRelativePath } from './RuntimePaths.mjs'
 
 const platforms = new Set(['darwin', 'linux', 'win32'])
 const architectures = new Set(['arm64', 'x64'])
-const executableNames = new Set(['ffmpeg', 'ffprobe', 'whisper-cli', 'python', 'uv'])
+const executableNames = new Set([
+  'ffmpeg',
+  'ffprobe',
+  'whisper-cli',
+  'whisper-vulkan',
+  'python',
+  'uv',
+])
 const sha256Pattern = /^[a-f0-9]{64}$/
 const runtimeIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 

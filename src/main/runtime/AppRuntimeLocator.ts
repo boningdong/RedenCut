@@ -40,8 +40,8 @@ export class AppRuntimeLocator {
   getFfprobePath(): string {
     return this.validator.resolve('ffprobe')
   }
-  getWhisperExecutablePath(): string {
-    return this.validator.resolve('whisper-cli')
+  getWhisperExecutablePath(variant: 'whisper-cli' | 'whisper-vulkan' = 'whisper-cli'): string {
+    return this.validator.resolve(variant)
   }
   getUvPath(): string {
     return this.validator.resolve('uv')
@@ -53,6 +53,7 @@ export class AppRuntimeLocator {
       NLTK_DATA: join(this.location.root, 'nltk_data'),
       PYTHONNOUSERSITE: '1',
       PYTHONDONTWRITEBYTECODE: '1',
+      ...(process.platform === 'win32' ? { PYTHONUTF8: '1', PYANNOTE_METRICS_ENABLED: '0' } : {}),
     }
   }
   getSpeechPythonPath(): string {
@@ -77,9 +78,11 @@ export function getFfmpegPath(): string {
 export function getFfprobePath(): string {
   return runtime().getFfprobePath()
 }
-export function getWhisperPath(): string | null {
+export function getWhisperPath(
+  variant: 'whisper-cli' | 'whisper-vulkan' = 'whisper-cli',
+): string | null {
   try {
-    return runtime().getWhisperExecutablePath()
+    return runtime().getWhisperExecutablePath(variant)
   } catch {
     return null
   }

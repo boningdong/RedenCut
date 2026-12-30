@@ -4,9 +4,9 @@ const removedVariables = ['PYTHONHOME', 'PYTHONUSERBASE', 'PYTHONPATH']
 
 export function createSanitizedRuntimeEnvironment(sourceEnvironment = process.env) {
   const environment = { ...sourceEnvironment }
-  for (const variable of removedVariables) delete environment[variable]
   for (const variable of Object.keys(environment)) {
-    if (/^(?:LD_|DYLD_)/.test(variable)) delete environment[variable]
+    if (removedVariables.includes(variable.toUpperCase()) || /^(?:LD_|DYLD_)/.test(variable))
+      delete environment[variable]
   }
   return environment
 }
@@ -15,6 +15,14 @@ export function createManagedPythonEnvironment(runtimeRoot, sourceEnvironment = 
   const environment = createSanitizedRuntimeEnvironment(sourceEnvironment)
   environment.PYTHONNOUSERSITE = '1'
   environment.PYTHONDONTWRITEBYTECODE = '1'
+  if (process.platform === 'win32') {
+    for (const key of Object.keys(environment)) {
+      if (/^(path|nltk_data|pythonutf8|pyannote_metrics_enabled)$/i.test(key))
+        delete environment[key]
+    }
+    environment.PYTHONUTF8 = '1'
+    environment.PYANNOTE_METRICS_ENABLED = '0'
+  }
   environment.PATH = join(runtimeRoot, 'bin')
   environment.NLTK_DATA = join(runtimeRoot, 'nltk_data')
   return environment
@@ -40,6 +48,7 @@ export function createOfflineAlignmentCheckEnvironment(
   return {
     ...environment,
     HOME: temporaryDirectory,
+    ...(process.platform === 'win32' ? { USERPROFILE: temporaryDirectory } : {}),
     HF_HOME: join(temporaryDirectory, 'hf'),
     XDG_CACHE_HOME: join(temporaryDirectory, 'cache'),
     TORCH_HOME: join(temporaryDirectory, 'torch'),
