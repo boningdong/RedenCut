@@ -1,8 +1,18 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
-import { cp, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import {
+  cp,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
+import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { require as tsRequire } from 'tsx/cjs/api'
@@ -169,8 +179,9 @@ export async function stageReleaseResources(args = process.argv.slice(2)) {
       (process.env.REDENCUT_RUNTIME_ROOT ||
         join(defaultRepository, '.runtime', `${process.platform}-${process.arch}`)),
   )
-  const staging = join(dirname(destination), `.redencut-release-${randomUUID()}`)
-  await mkdir(staging, { recursive: true })
+  // Runtime setup adds another staging directory before importing Python packages.
+  await mkdir(dirname(destination), { recursive: true })
+  const staging = await mkdtemp(join(dirname(destination), '.s-'))
   try {
     execFileSync(
       process.execPath,
@@ -185,7 +196,7 @@ export async function stageReleaseResources(args = process.argv.slice(2)) {
     )
     await cp(join(defaultRepository, 'speech-worker/src'), join(staging, 'speech-worker/src'), {
       recursive: true,
-      filter: (path) => !path.split('/').includes('__pycache__') && !path.endsWith('.pyc'),
+      filter: (path) => !path.split(sep).includes('__pycache__') && !path.endsWith('.pyc'),
     })
     await cp(
       join(defaultRepository, 'speech-worker/models.json'),
