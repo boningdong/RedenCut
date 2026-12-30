@@ -8,7 +8,7 @@ import {
   unlinkSync,
 } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { join, relative, isAbsolute, dirname } from 'node:path'
+import { join, relative, isAbsolute, dirname, sep } from 'node:path'
 import {
   HarnessDialogRequestSchema,
   type HarnessDialogRequest,
@@ -28,7 +28,7 @@ function filename(value: string): string {
 function contained(root: string, path: string): string {
   const canonical = realpathSync(path)
   const suffix = relative(realpathSync(root), canonical)
-  if (suffix === '..' || suffix.startsWith('../') || isAbsolute(suffix))
+  if (suffix === '..' || suffix.startsWith(`..${sep}`) || isAbsolute(suffix))
     throw new Error('SELECTION_OUTSIDE_ROOT')
   return canonical
 }
