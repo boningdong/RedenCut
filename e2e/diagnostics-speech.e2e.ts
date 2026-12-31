@@ -21,16 +21,27 @@ test('typed alignment failure exposes a diagnostic report through the real UI', 
     },
   })
   await session.call('browser_click', { target: 'button:text-is("+ Add Track")' })
+  const { page } = session
+  const generate = 'button:has-text("Generate")'
+  const enabledGenerate = page.locator(generate).and(page.getByRole('button', { disabled: false }))
+  // The filename can appear while import is still in progress.
   await expect
-    .poll(() => session!.page.locator('text=mandarin-short-female.wav').count(), {
-      timeout: 40_000,
-    })
-    .toBeGreaterThan(0)
-  await session.call('browser_click', { target: 'button:has-text("Generate")' })
+    .poll(
+      async () => ({
+        filename: (await page.locator('text=mandarin-short-female.wav').count()) > 0,
+        waveforms: await page.locator('.waveform-clip canvas').count(),
+        idle: await page.locator('[data-redencut-busy="false"]').count(),
+        ready: await enabledGenerate.isVisible(),
+      }),
+      { timeout: 40_000 },
+    )
+    .toEqual({ filename: true, waveforms: 1, idle: 1, ready: true })
+  await session.call('browser_click', { target: generate })
   await session.call('browser_click', { target: 'button:text-is("Start processing")' })
   await expect
     .poll(() => session!.page.getByText('Analysis finished with issues').count(), {
       timeout: 150_000,
+      interval: 500,
     })
     .toBeGreaterThan(0)
   await session.call('browser_click', { target: 'button:text-is("Review failed sources")' })
@@ -118,6 +129,7 @@ test('two failed sources keep distinct IDs and one combined report', async () =>
   await expect
     .poll(() => session!.page.getByRole('button', { name: 'Review failed sources' }).isVisible(), {
       timeout: 220_000,
+      interval: 500,
     })
     .toBe(true)
   await session.call('browser_click', { target: 'button:text-is("Review failed sources")' })
