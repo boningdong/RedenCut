@@ -2,15 +2,13 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
-using System.Security.AccessControl;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Threading;
 
 internal static class Acquisition {
-    const string Source = "https://download.visualstudio.microsoft.com/download/pr/78d061c5-9ef3-42ab-98ed-3309d1095dc4/9C02C9ED120F671B900E6B9471D890E3B2414117A7E53F4AE2E855466FA2B7C9/VC_redist.x64.exe";
+    internal const string Source = "https://download.visualstudio.microsoft.com/download/pr/78d061c5-9ef3-42ab-98ed-3309d1095dc4/9C02C9ED120F671B900E6B9471D890E3B2414117A7E53F4AE2E855466FA2B7C9/VC_redist.x64.exe";
     const string Digest = "9C02C9ED120F671B900E6B9471D890E3B2414117A7E53F4AE2E855466FA2B7C9";
-    const int Size = 18863624;
+    internal const int Size = 18863624;
     internal const string InstallArguments = "/install /norestart";
 
     // Building a launch description grants no permission to run it.
@@ -23,8 +21,20 @@ internal static class Acquisition {
     }
 
     internal static void CheckResponse(HttpStatusCode status, string uri, long length) {
-        if (status != HttpStatusCode.OK || uri != Source || length != Size)
+        if (status != HttpStatusCode.OK || uri != Source || length > Size || length < 0)
             throw new InvalidDataException();
+        if (length < Size) throw new EndOfStreamException();
+    }
+
+    internal static void CopyResponse(Stream input, Stream output, CancellationToken deadline) {
+        byte[] buffer = new byte[65536];
+        int count;
+        while ((count = input.Read(buffer, 0, buffer.Length)) != 0) {
+            deadline.ThrowIfCancellationRequested();
+            if (output.Length + count > Size) throw new InvalidDataException();
+            output.Write(buffer, 0, count);
+        }
+        if (output.Length != Size) throw new EndOfStreamException();
     }
 
     internal static string Hash(Stream input) {
@@ -45,16 +55,8 @@ internal static class Acquisition {
             deadline.CancelAfter(120000);
             using (var response = (HttpWebResponse)request.GetResponse()) {
                 CheckResponse(response.StatusCode, response.ResponseUri.AbsoluteUri, response.ContentLength);
-                using (var input = response.GetResponseStream()) {
-                    byte[] buffer = new byte[65536];
-                    int count;
-                    while ((count = input.Read(buffer, 0, buffer.Length)) != 0) {
-                        deadline.Token.ThrowIfCancellationRequested();
-                        if (output.Length + count > Size) throw new InvalidDataException();
-                        output.Write(buffer, 0, count);
-                    }
-                    if (output.Length != Size) throw new EndOfStreamException();
-                }
+                using (var input = response.GetResponseStream())
+                    CopyResponse(input, output, deadline.Token);
             }
         }
     }
@@ -68,61 +70,67 @@ internal static class Acquisition {
         Trust.Verify(path);
     }
 
-    static string PrivateDirectory() {
-        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        var acl = new DirectorySecurity();
-        acl.SetAccessRuleProtection(true, false);
-        acl.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User,
-            FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-            PropagationFlags.None, AccessControlType.Allow));
-        if (Directory.Exists(path)) throw new IOException();
-        Directory.CreateDirectory(path, acl);
-        return path;
-    }
-
     internal static Outcome Run(CancellationToken token, Action handoff) {
 #if !INERT_FIXTURE
         return Outcome.Unmet;
 #else
-        string folder = PrivateDirectory();
-        string path = Path.Combine(folder, "Setup.exe");
-        bool active = false, created = false;
-        Outcome error = Outcome.Transfer;
-        try {
-            using (var output = File.Open(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
-                created = true;
-                Fixture.Transfer(output, token);
-            }
-            error = Outcome.Trust;
-            using (var guard = new PathGuard(path)) {
-                token.ThrowIfCancellationRequested();
-                Fixture.Verify(path, guard.File, token);
-                token.ThrowIfCancellationRequested();
-                Outcome state = Prerequisite.Probe();
-                if (state != Outcome.Absent) return state;
-                using (var controller = Process.GetCurrentProcess())
-                    if (!SystemProbe.Released(controller)) return Outcome.Infrastructure;
-                handoff();
-                token.ThrowIfCancellationRequested();
-                guard.Recheck();
-                error = Outcome.Infrastructure;
-                var plan = InstallPlan(path);
-                plan.Arguments = "standin";
-                using (var child = Process.Start(plan)) {
-                    active = true;
-                    child.WaitForExit();
-                    active = false;
-                    return RuntimePolicy.Completion(child.ExitCode, Prerequisite.Probe);
-                }
-            }
-        } catch (Exception) {
-            return token.IsCancellationRequested ? Outcome.Cancel : error;
-        } finally {
-            if (!active) {
-                if (created) File.Delete(path);
-                Directory.Delete(folder);
-            }
+        var guard = new PathGuard();
+        Outcome result;
+        using (guard) result = RunFixture(guard, token, handoff);
+        if (guard.CleanupFailed) {
+            Fixture.ReportCleanupFailure();
+            if (result == Outcome.Ready) return Outcome.Infrastructure;
         }
+        return result;
 #endif
     }
+
+#if INERT_FIXTURE
+    static Outcome RunFixture(PathGuard guard, CancellationToken token, Action handoff) {
+        Outcome error = Outcome.Transfer;
+        try {
+            guard.Receive(output => Fixture.Transfer(output, token));
+            error = Outcome.Trust;
+            token.ThrowIfCancellationRequested();
+            Fixture.Verify(guard.Target, guard.File, token);
+            token.ThrowIfCancellationRequested();
+            Outcome state = Prerequisite.Probe();
+            if (state != Outcome.Absent) return state;
+            using (var controller = Process.GetCurrentProcess())
+                if (!SystemProbe.Released(controller)) return Outcome.Infrastructure;
+            handoff();
+            token.ThrowIfCancellationRequested();
+            guard.Recheck();
+            error = Outcome.Infrastructure;
+            var plan = InstallPlan(guard.Target);
+            plan.Arguments = "standin";
+            Fixture.ConfigureLaunch(plan);
+            using (var child = Process.Start(plan)) {
+                error = Outcome.Servicing;
+                WaitForCompletion(child);
+                return RuntimePolicy.Completion(child.ExitCode, Prerequisite.Probe);
+            }
+        } catch (InvalidDataException) { return Outcome.Trust; }
+        catch (Exception) {
+            return token.IsCancellationRequested ? Outcome.Cancel : error;
+        }
+    }
+
+    // Do not leave the guard's scope after an interrupted wait. Retain the original
+    // process handle (never reacquire by PID) and only proceed after verified exit.
+    static void WaitForCompletion(Process child) {
+        try {
+            Fixture.BeforeWait();
+            child.WaitForExit();
+            return;
+        } catch (Exception) {
+            for (;;) {
+                try { if (child.HasExited) return; }
+                catch (System.ComponentModel.Win32Exception) { }
+                catch (InvalidOperationException) { }
+                Thread.Sleep(100);
+            }
+        }
+    }
+#endif
 }

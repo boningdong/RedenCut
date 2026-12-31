@@ -29,24 +29,34 @@ internal static class Trust {
   [DllImport("wintrust.dll", ExactSpelling=true)]
   static extern IntPtr WTHelperGetProvSignerFromChain(IntPtr provider, uint index, bool counter, uint number);
 
+  internal static void RequireSigner(bool timestamp, string publisher, bool countersigned) {
+    if (!timestamp && publisher != "Microsoft Corporation")
+      throw new InvalidDataException("Publisher mismatch");
+    if (!timestamp && !countersigned)
+      throw new InvalidDataException("Missing trusted timestamp");
+  }
+
+  internal static void RequireChain(bool built, X509ChainStatus[] status) {
+    if (!built || status == null || Array.Exists(status, item => item.Status != X509ChainStatusFlags.NoError))
+      throw new InvalidDataException("Chain or revocation check failed");
+  }
+
   static string Chain(IntPtr provider, bool timestamp, DateTime time) {
     var p = WTHelperGetProvSignerFromChain(provider,0,timestamp,0);
     if(p==IntPtr.Zero) throw new Exception("Missing signer or timestamp");
     var signer=(Signer)Marshal.PtrToStructure(p,typeof(Signer));
-    if(signer.error!=0 || signer.count==0 || (!timestamp && signer.counters==0))
+    if(signer.error!=0 || signer.count==0)
       throw new Exception("Untrusted or untimestamped");
     var cert=(Cert)Marshal.PtrToStructure(signer.chain,typeof(Cert));
     using(var leaf=new X509Certificate2(cert.context))
     using(var chain=new X509Chain()) {
-      if(!timestamp && leaf.GetNameInfo(X509NameType.SimpleName,false)!="Microsoft Corporation")
-        throw new Exception("Publisher mismatch");
+      RequireSigner(timestamp,leaf.GetNameInfo(X509NameType.SimpleName,false),signer.counters!=0);
       chain.ChainPolicy.RevocationMode=X509RevocationMode.Online;
       chain.ChainPolicy.RevocationFlag=X509RevocationFlag.ExcludeRoot;
       chain.ChainPolicy.VerificationTime=time;
       chain.ChainPolicy.ApplicationPolicy.Add(new System.Security.Cryptography.Oid(
         timestamp ? "1.3.6.1.5.5.7.3.8" : "1.3.6.1.5.5.7.3.3"));
-      if(!chain.Build(leaf)) throw new Exception("Chain/revocation failed: "+
-        String.Join(",", Array.ConvertAll(chain.ChainStatus,s=>s.Status.ToString())));
+      RequireChain(chain.Build(leaf),chain.ChainStatus);
       string result=timestamp?"timestamp":"publisher";
       foreach(X509ChainElement item in chain.ChainElements)
         result+=" | "+item.Certificate.Subject+" "+item.Certificate.Thumbprint;

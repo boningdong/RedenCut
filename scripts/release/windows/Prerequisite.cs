@@ -8,10 +8,13 @@ using System.Threading;
 using System.Windows.Forms;
 
 internal static class Prerequisite {
+    [DllImport("kernel32.dll")]
+    static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")]
-    static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
-    [DllImport("user32.dll")]
-    static extern bool CloseDesktop(IntPtr desktop);
+    static extern IntPtr GetThreadDesktop(uint thread);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool GetUserObjectInformation(IntPtr desktop, int index, out int value,
+                                                int length, out int needed);
 
     internal static string Text(string english, string chinese) {
         return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh" ? chinese : english;
@@ -19,8 +22,13 @@ internal static class Prerequisite {
 
     static bool Interactive() {
         if (!Environment.UserInteractive) return false;
-        var desktop = OpenInputDesktop(0, false, 1);
-        return desktop != IntPtr.Zero && CloseDesktop(desktop);
+        // A visible station can contain an inactive desktop. Query our own borrowed handle.
+        const int UOI_IO = 6;
+        IntPtr desktop = GetThreadDesktop(GetCurrentThreadId());
+        int receiving, needed;
+        return desktop != IntPtr.Zero &&
+            GetUserObjectInformation(desktop, UOI_IO, out receiving, sizeof(int), out needed) &&
+            receiving == 1;
     }
 
     internal static Outcome Probe() {
@@ -104,7 +112,11 @@ internal static class Prerequisite {
 
     static Outcome Check(bool interactive) {
         Outcome result = Probe();
-        if (!interactive || !Interactive()) return result == Outcome.Absent ? Outcome.Unmet : result;
+        bool canPrompt = interactive && Interactive();
+#if INERT_FIXTURE
+        Fixture.RecordMode(interactive, canPrompt);
+#endif
+        if (!canPrompt) return result == Outcome.Absent ? Outcome.Unmet : result;
         if (result == Outcome.Absent) {
 #if INERT_FIXTURE
             result = Fixture.Interact();
@@ -113,7 +125,7 @@ internal static class Prerequisite {
             result = Outcome.Unmet;
 #endif
         }
-        if (result != Outcome.Ready && result != Outcome.Cancel) {
+        if (result != Outcome.Ready && result != Outcome.Cancel && Interactive()) {
             string message = Text("RedenCut was not installed. ", "未安装 RedenCut。") + Guidance(result);
             MessageBox.Show(message + " (" + (int)result + ")", "RedenCut Setup");
         }

@@ -1,7 +1,9 @@
 using System;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 
 internal enum Outcome {
     Ready = 7110, Absent = 7111, Cancel = 1602, Restart = 3010,
@@ -27,25 +29,37 @@ internal static class RuntimePolicy {
         return new Version(values[0], values[1], values[2], values[3]);
     }
 
-    // Null denotes confirmed absence only. Access failures and invalid records must stop Setup.
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    static extern int RegOpenKeyEx(SafeRegistryHandle root, string path, int options,
+                                    int access, out SafeRegistryHandle result);
+
+    // Only ERROR_FILE_NOT_FOUND authorizes absence. Managed OpenSubKey may also
+    // return null for other native failures.
     internal static Version Read(RegistryKey root, string path) {
-        using (var key = root.OpenSubKey(path)) {
-            if (key == null) return null;
-            if (key.GetValueKind("Installed") != RegistryValueKind.DWord ||
-                !object.Equals(key.GetValue("Installed"), 1) ||
-                key.GetValueKind("Version") != RegistryValueKind.String)
-                throw new InvalidOperationException();
-            var version = Parse(key.GetValue("Version") as string);
-            if (version == null) throw new InvalidOperationException();
-            string[] names = { "Major", "Minor", "Bld", "Rbld" };
-            int[] fields = { version.Major, version.Minor, version.Build, version.Revision };
-            for (int i = 0; i < fields.Length; i++) {
-                var value = key.GetValue(names[i]);
-                if (value != null && (key.GetValueKind(names[i]) != RegistryValueKind.DWord ||
-                    !value.Equals(fields[i]))) throw new InvalidOperationException();
-            }
-            return version;
+        SafeRegistryHandle handle;
+        int error = RegOpenKeyEx(root.Handle, path, 0, 0x20019 | (int)root.View, out handle);
+        using (handle) {
+            if (error == 2) return null;
+            if (error != 0) throw new System.ComponentModel.Win32Exception(error);
+            using (var key = RegistryKey.FromHandle(handle, root.View)) return ReadValues(key);
         }
+    }
+
+    static Version ReadValues(RegistryKey key) {
+        if (key.GetValueKind("Installed") != RegistryValueKind.DWord ||
+            !object.Equals(key.GetValue("Installed"), 1) ||
+            key.GetValueKind("Version") != RegistryValueKind.String)
+            throw new InvalidOperationException();
+        var version = Parse(key.GetValue("Version") as string);
+        if (version == null) throw new InvalidOperationException();
+        string[] names = { "Major", "Minor", "Bld", "Rbld" };
+        int[] fields = { version.Major, version.Minor, version.Build, version.Revision };
+        for (int i = 0; i < fields.Length; i++) {
+            var value = key.GetValue(names[i]);
+            if (value != null && (key.GetValueKind(names[i]) != RegistryValueKind.DWord ||
+                !value.Equals(fields[i]))) throw new InvalidOperationException();
+        }
+        return version;
     }
 
     static bool Meets(Version value, Version floor) {
