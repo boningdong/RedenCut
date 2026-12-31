@@ -14,6 +14,8 @@ internal static class SystemProbe {
     static extern uint GetModuleFileName(IntPtr module, StringBuilder path, int capacity);
     [DllImport("kernel32.dll")]
     static extern bool FreeLibrary(IntPtr module);
+    [DllImport("kernel32.dll")]
+    static extern bool SetThreadErrorMode(uint mode, out uint previous);
 
     internal static bool Native() {
         ushort machine, native;
@@ -24,7 +26,13 @@ internal static class SystemProbe {
 
     internal static void CheckOrigin(string path) {
         const uint SearchSystem32 = 0x800;
-        var module = LoadLibraryEx(path, IntPtr.Zero, SearchSystem32);
+        // A bad image must return an error without a loader dialog on a hidden desktop.
+        const uint FailCriticalErrors = 1;
+        uint previous, ignored;
+        if (!SetThreadErrorMode(FailCriticalErrors, out previous)) throw new InvalidOperationException();
+        IntPtr module;
+        try { module = LoadLibraryEx(path, IntPtr.Zero, SearchSystem32); }
+        finally { SetThreadErrorMode(previous, out ignored); }
         if (module == IntPtr.Zero) throw new InvalidOperationException();
         try {
             var actual = new StringBuilder(1024);
@@ -37,6 +45,14 @@ internal static class SystemProbe {
         }
     }
 
+    internal static void RequireX64(BinaryReader reader) {
+        if (reader.ReadUInt16() != 0x5a4d) throw new InvalidDataException();
+        reader.BaseStream.Position = 0x3c;
+        reader.BaseStream.Position = reader.ReadUInt32();
+        if (reader.ReadUInt32() != 0x4550 || reader.ReadUInt16() != 0x8664)
+            throw new InvalidDataException();
+    }
+
     static Version Component(string name) {
         string path = Path.Combine(Environment.SystemDirectory, name);
         FileAttributes attributes;
@@ -46,11 +62,7 @@ internal static class SystemProbe {
             throw new InvalidDataException();
         using (var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
         using (var reader = new BinaryReader(file)) {
-            if (reader.ReadUInt16() != 0x5a4d) throw new InvalidDataException();
-            file.Position = 0x3c;
-            file.Position = reader.ReadUInt32();
-            if (reader.ReadUInt32() != 0x4550 || reader.ReadUInt16() != 0x8664)
-                throw new InvalidDataException();
+            RequireX64(reader);
             Trust.VerifySystem(path);
             CheckOrigin(path);
             var info = FileVersionInfo.GetVersionInfo(path);

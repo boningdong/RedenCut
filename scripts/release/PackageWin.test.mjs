@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
+import { URL } from 'node:url'
 import configuration from '../../electron-builder.config.cjs'
 import { createBundleConfig } from '../PackageMac.mjs'
 import { packageWindows, windowsBuildOptions, windowsPlan } from '../PackageWin.mjs'
@@ -87,8 +88,10 @@ test('locked NSIS source places customInit before app shutdown and replacement',
   assertOrder(init, [
     'Function .onInit',
     'SetOutPath $INSTDIR',
+    '!insertmacro preInit',
     '!ifdef BUILD_UNINSTALLER',
     'WriteUninstaller',
+    '!insertmacro check64BitAndSetRegView',
     '!insertmacro initMultiUser',
     '!insertmacro customInit',
     'FunctionEnd',
@@ -109,6 +112,27 @@ test('locked NSIS source places customInit before app shutdown and replacement',
     order.map((step) => `!insertmacro ${step}`),
   )
   for (const step of order) assert.ok(!installer.includes(`!insertmacro ${step}`), step)
+})
+
+test('fixture rejects unsupported architecture before builder UI and defaults to detection', async () => {
+  const adapter = await readFile(new URL('./windows/Prerequisite.nsh', import.meta.url), 'utf8')
+  assertOrder(adapter, [
+    '!macro preInit',
+    '${IfNot} ${RunningX64}',
+    'SetErrorLevel 5101',
+    'Quit',
+    'IfSilent rcModeDone',
+    "System::Call 'user32::GetThreadDesktop(i r0) p.r0'",
+    "System::Call 'user32::GetUserObjectInformationW(p r0,i 6,p r1,i 4,*i .r2) i.r0'",
+    'StrCmp $0 1 rcRestore',
+    'rcSilent:',
+    'SetSilent silent',
+    'rcRestore:',
+    '!macro customInit',
+    'IfSilent 0 +2',
+    'StrCpy $2 "detect"',
+    'ExecWait',
+  ])
 })
 
 async function workspace(t) {

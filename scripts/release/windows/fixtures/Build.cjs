@@ -34,6 +34,7 @@ if (version === '2.0.0')
     'Delete "$PLUGINSDIR\\Prerequisite.exe"\n  StrCpy $2 "interactive"',
   )
 if (version === '3.0.0') adapter = adapter.replace('NDP\\v4\\Full', 'NDP\\RCFixtureMissing')
+if (version === '4.0.0') adapter = adapter.replace('${IfNot} ${RunningX64}', '${If} 1 = 1')
 writeFileSync('fixture.nsh', `!define RC_HELPER "${path.resolve('Prerequisite.exe')}"\n` + adapter)
 writeFileSync(`${version}.nsh`, adapter)
 build({

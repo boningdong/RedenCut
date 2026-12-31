@@ -53,5 +53,7 @@ The disabled prerequisite policy uses 14.52.37029.0 as a tested support baseline
 It checks the x64 machine registration, `MSVCP140.dll` and `VCOMP140.dll` independently in the native system directory.
 Healthy newer v14 components can satisfy those checks offline.
 Older or damaged systems need Microsoft or IT provisioning before retrying; a same-version app reinstall grants no permission to repair shared software.
-Silent or desktop-less detection must stop on unmet requirements without downloading or elevating.
+Silent detection and launches on a desktop that cannot be confirmed to receive input must stop on unmet requirements without prompting, downloading or elevating.
+The offline fixture injects response and certificate failures, interrupts the wait for an inert process and tests cleanup of read-only files.
+Cleanup must preserve cancellation and leave substituted objects untouched.
 No shared component may be removed on uninstall.

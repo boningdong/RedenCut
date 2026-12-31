@@ -1,25 +1,35 @@
 ; Opt-in only. The regular package:win target supplies neither this include nor a helper.
 !ifndef BUILD_UNINSTALLER
 !macro preInit
-  ; Let the rest of the wrapper inherit silent mode on a noninteractive window station.
+  ; common.nsh shows an unconditional architecture MessageBox after preInit.
+  ; Exit before that branch even for silent and inaccessible desktops.
+  ${IfNot} ${RunningX64}
+    SetErrorLevel 5101
+    Quit
+  ${EndIf}
+  IfSilent rcModeDone
   Push $0
   Push $1
-  System::Call 'user32::GetProcessWindowStation() p.r0'
+  Push $2
+  ; UOI_IO (6) asks whether this thread's own desktop is receiving input.
+  System::Call 'kernel32::GetCurrentThreadId() i.r0'
+  System::Call 'user32::GetThreadDesktop(i r0) p.r0'
   StrCmp $0 0 rcSilent
-  System::Alloc 12
+  System::Alloc 4
   Pop $1
   StrCmp $1 0 rcSilent
-  System::Call 'user32::GetUserObjectInformationW(p r0,i 1,p r1,i 12,p 0) i.r0'
+  System::Call 'user32::GetUserObjectInformationW(p r0,i 6,p r1,i 4,*i .r2) i.r0'
   StrCmp $0 0 +2
-  System::Call '*$1(i,i,i.r0)'
+  System::Call '*$1(i.r0)'
   System::Free $1
-  IntOp $0 $0 & 1
-  StrCmp $0 1 rcModeDone
+  StrCmp $0 1 rcRestore
   rcSilent:
   SetSilent silent
-  rcModeDone:
+  rcRestore:
+  Pop $2
   Pop $1
   Pop $0
+  rcModeDone:
 !macroend
 
 !macro customInit
