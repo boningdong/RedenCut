@@ -30,7 +30,7 @@ test('Windows packaging rejects unsupported hosts and ambiguous options before s
 })
 
 test('Windows builds keep explicit x64 targets and unsigned per-user identity across Mac builds', () => {
-  const original = structuredClone(configuration)
+  const original = globalThis.structuredClone(configuration)
   for (const target of ['nsis', 'dir']) {
     const plan = windowsPlan(target === 'dir' ? ['--dir'] : [], windows)
     const { config, targets, publish } = windowsBuildOptions(plan.target, '模型 resources')
@@ -43,6 +43,10 @@ test('Windows builds keep explicit x64 targets and unsigned per-user identity ac
     assert.equal(config.directories.output, 'dist-electron/windows')
     assert.equal(config.nsis.perMachine, false)
     assert.equal(config.nsis.deleteAppDataOnUninstall, false)
+    assert.equal(config.nsis.oneClick, true)
+    assert.equal(config.nsis.include, undefined)
+    assert.equal(config.nsis.script, undefined)
+    assert.deepEqual(config.files, ['out/**/*', 'package.json'])
     assert.deepEqual(config.win.extraResources, [
       { from: '模型 resources', to: '.' },
       original.mac.extraResources[0],
@@ -54,6 +58,57 @@ test('Windows builds keep explicit x64 targets and unsigned per-user identity ac
     assert.equal(mac.win, undefined)
   }
   assert.deepEqual(configuration, original)
+})
+
+function assertOrder(source, steps) {
+  const lines = source.split(/\r?\n/).map((line) => line.trim())
+  let previous = -1
+  for (const step of steps) {
+    const index = lines.findIndex((line) => line === step || line.startsWith(`${step} `))
+    assert.ok(index > previous, `missing or out of order: ${step}`)
+    previous = index
+  }
+}
+
+test('locked NSIS source places customInit before app shutdown and replacement', async () => {
+  const require = createRequire(import.meta.url)
+  const resolveBuilder = createRequire(require.resolve('electron-builder'))
+  const manifest = resolveBuilder.resolve('app-builder-lib/package.json')
+  const builder = JSON.parse(await readFile(manifest, 'utf8'))
+  const lock = require('../../package-lock.json')
+  assert.equal(builder.version, lock.packages['node_modules/app-builder-lib'].version)
+  const templates = join(dirname(manifest), 'templates/nsis')
+  const source = (name) => readFile(join(templates, name), 'utf8')
+  const installer = await source('installer.nsi')
+  const section = await source('installSection.nsh')
+  const user = await source('multiUser.nsh')
+  assert.match(user, /KF_FLAG_CREATE[\s\S]+!insertmacro GetDParameter/)
+  const init = installer.slice(installer.indexOf('Function .onInit'))
+  assertOrder(init, [
+    'Function .onInit',
+    'SetOutPath $INSTDIR',
+    '!ifdef BUILD_UNINSTALLER',
+    'WriteUninstaller',
+    '!insertmacro initMultiUser',
+    '!insertmacro customInit',
+    'FunctionEnd',
+    '!include "installSection.nsh"',
+  ])
+  assert.match(init, /!insertmacro quitSuccess\s+!else\s+!insertmacro check64BitAndSetRegView/)
+  const order = [
+    'CHECK_APP_RUNNING',
+    'uninstallOldVersion',
+    'installApplicationFiles',
+    'registryAddInstallInfo',
+    'addStartMenuLink',
+    'addDesktopLink',
+    'customInstall',
+  ]
+  assertOrder(
+    section,
+    order.map((step) => `!insertmacro ${step}`),
+  )
+  for (const step of order) assert.ok(!installer.includes(`!insertmacro ${step}`), step)
 })
 
 async function workspace(t) {

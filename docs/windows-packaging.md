@@ -40,3 +40,18 @@ Check shortcut launch, onboarding, model download, then offline transcription, p
 Upgrade from an older version with the same app ID and confirm one registration, preserved preferences, models and project access.
 Uninstall and verify removal of program files, shortcuts and registration with user data retained.
 Fixture builds cannot establish full runtime readiness, installer capacity or guest behavior.
+
+## Prerequisite verification fixtures
+
+The ordinary packaging command excludes `scripts/release/windows/` and does not install a shared runtime.
+The isolated NSIS fixture requires an offline AMD64 Windows Sandbox, the locked electron-builder and NSIS toolchain, Windows PowerShell and the in-box .NET Framework 4.8 or later with `Framework64\v4.0.30319\csc.exe`.
+Compile the helper for x64 with UTF-8 source decoding and the fixture source only in the `INERT_FIXTURE` build.
+Keep the disposable `RCFixture` payload and registry records separate from RedenCut.
+Never point the fixture at an existing install, run the installer on the host or ship the fixture code.
+
+The disabled prerequisite policy uses 14.52.37029.0 as a tested support baseline.
+It checks the x64 machine registration, `MSVCP140.dll` and `VCOMP140.dll` independently in the native system directory.
+Healthy newer v14 components can satisfy those checks offline.
+Older or damaged systems need Microsoft or IT provisioning before retrying; a same-version app reinstall grants no permission to repair shared software.
+Silent or desktop-less detection must stop on unmet requirements without downloading or elevating.
+No shared component may be removed on uninstall.
